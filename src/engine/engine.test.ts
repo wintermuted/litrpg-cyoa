@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkSave, choose, combatAction, enterPassage, newGame, rollCheck, spendStatPoints } from './engine';
+import { checkSave, choose, combatAction, editPlaytestState, enterPassage, jumpToPassage, newGame, rollCheck, spendStatPoints, type PlaytestEdits } from './engine';
+import { createRng } from './rng';
 import { combatBook, compileFixture, COMBAT_YAML, COMBAT_MD, TEST_MD, TEST_YAML, testBook } from './testFixtures';
 import type { GameState } from './types';
 
@@ -12,6 +13,114 @@ const choiceId = (s: GameState, text: string) => {
 const checkId = (s: GameState, label: string) => s.scene.checks.find((c) => c.label === label)!.id;
 
 describe('engine', () => {
+  describe('playtesting', () => {
+    it('forces every check die, preserves the seeded draw count and never mutates undo snapshots', () => {
+      const out = compileFixture(TEST_YAML, TEST_MD.replace('dex + 1d6 >= 4', '2d6 >= 7'));
+      if (!out.book) throw new Error(out.errors.join('\n'));
+      const book = out.book;
+      const state = newGame(book, 42);
+      const snapshot = structuredClone(state);
+      const low = rollCheck(book, state, 0, 'min');
+      const high = rollCheck(book, state, 0, 'max');
+      expect(low.scene.passageId).toBe('lose');
+      expect(high.scene.passageId).toBe('win');
+      expect(low.scene.lastRoll!.rolls[0].values).toEqual([1, 1]);
+      expect(high.scene.lastRoll!.rolls[0].values).toEqual([6, 6]);
+      expect(rollCheck(book, state, 0, 4).scene.lastRoll!.rolls[0].values).toEqual([4, 4]);
+      const normal = rollCheck(book, state, 0);
+      expect(low.rng).toBe(normal.rng);
+      expect(high.rng).toBe(normal.rng);
+      expect(state).toEqual(snapshot);
+      expect(rollCheck(book, state, 0, undefined)).toEqual(normal);
+      expect(() => rollCheck(book, state, 0, 7)).toThrow(/between 1 and 6/);
+      expect(() => rollCheck(book, state, 0, NaN)).toThrow(/whole number/);
+      expect(() => rollCheck(book, state, 0, 1.5)).toThrow(/whole number/);
+      expect(checkSave(book, JSON.parse(JSON.stringify(high)))).toEqual({ ok: true, state: high });
+      const resumed = jumpToPassage(book, high, 'start');
+      const loaded = checkSave(book, JSON.parse(JSON.stringify(resumed)));
+      if (!loaded.ok) throw new Error(loaded.reason);
+      expect(rollCheck(book, loaded.state, 0)).toEqual(rollCheck(book, resumed, 0));
+    });
+
+    it('forces combat attack, damage, enemy and flee dice without saving the override', () => {
+      const book = combatBook();
+      const state = newGame(book, 42);
+      const high = combatAction(book, state, { kind: 'attack' }, 'max');
+      expect(high.combat!.hp).toBe(12);
+      expect(high.stats.hp).toBe(8);
+      expect(high.combat!.log.join('\n')).toContain('Attack 22');
+      expect(high.combat!.log.join('\n')).toContain('attack 20');
+      const rng = createRng(state.rng);
+      rng.int(1, 20);
+      rng.int(1, 6);
+      rng.int(1, 20);
+      expect(high.rng).toBe(rng.seed);
+      const low = combatAction(book, state, { kind: 'attack' }, 'min');
+      expect(low.combat!.hp).toBe(20);
+      expect(low.stats.hp).toBe(10);
+      expect(combatAction(book, state, { kind: 'flee' }, 'max').scene.passageId).toBe('escape');
+      expect(combatAction(book, state, { kind: 'flee' }, 'min').scene.passageId).toBe('fight');
+      expect(() => combatAction(book, state, { kind: 'attack' }, 20)).toThrow(/between 1 and 6/);
+      expect(state.combat!.round).toBe(0);
+      const loaded = checkSave(book, JSON.parse(JSON.stringify(high)));
+      if (!loaded.ok) throw new Error(loaded.reason);
+      expect(combatAction(book, loaded.state, { kind: 'defend' })).toEqual(combatAction(book, high, { kind: 'defend' }));
+    });
+
+    it('jumps past locked routes, applies entry rules and resets combat immutably', () => {
+      const state = newGame(book, 42);
+      const snapshot = structuredClone(state);
+      expect(jumpToPassage(book, state, 'shop').scene.passageId).toBe('shop');
+      const door = jumpToPassage(book, state, 'door');
+      expect(door.flags.opened).toBe(true);
+      expect(door.visited.door).toBe(1);
+      expect(door.turn).toBe(state.turn + 1);
+      expect(jumpToPassage(book, state, 'hurt').scene.passageId).toBe('dead');
+      expect(() => jumpToPassage(book, state, 'missing')).toThrow(/Unknown passage/);
+      expect(state).toEqual(snapshot);
+      const fight = combatBook();
+      const round = combatAction(fight, newGame(fight, 1), { kind: 'attack' }, 'max');
+      expect(jumpToPassage(fight, round, 'fight').combat).toMatchObject({ hp: 20, round: 0 });
+      const escaped = jumpToPassage(fight, round, 'escape');
+      expect(escaped.combat).toBeUndefined();
+      expect(escaped.scene.combatLog).toBeUndefined();
+      expect(checkSave(fight, JSON.parse(JSON.stringify(escaped)))).toEqual({ ok: true, state: escaped });
+    });
+
+    it('edits live state, clamps stats and refreshes branches without replaying effects or dice', () => {
+      const out = compileFixture(`${TEST_YAML}\nleveling:\n  thresholds: [0, 25, 75]\n  pointsPerLevel: 2`,
+        TEST_MD.replace('You have {{gold}} gold.', 'Text roll {{1d6}}.'));
+      if (!out.book) throw new Error(out.errors.join('\n'));
+      const book = out.book;
+      const state = newGame(book, 42);
+      const snapshot = structuredClone(state);
+      const edits = { stats: { hp: 100, dex: 6 }, inventory: { gold: 9 }, flags: { opened: true, note: 'test', score: 2 },
+        xp: 25, level: 2, statPoints: 2 };
+      const next = editPlaytestState(book, state, edits);
+      expect(next).toMatchObject({ stats: { hp: 5, dex: 6 }, inventory: { gold: 9 }, xp: 25, level: 2, statPoints: 2 });
+      expect(next.scene.choices.find((c) => c.text === 'Secret path')).toBeDefined();
+      expect(next.scene.choices.find((c) => c.text === 'Buy a sword')!.locked).toBe(false);
+      expect(next.scene.choices.find((c) => c.text === 'Open the door')!.locked).toBe(true);
+      expect(next.scene.markdown).toBe(state.scene.markdown);
+      expect(next.rng).toBe(state.rng);
+      expect(next.visited).toEqual(state.visited);
+      expect(state).toEqual(snapshot);
+      expect(checkSave(book, JSON.parse(JSON.stringify(next)))).toEqual({ ok: true, state: next });
+      expect(spendStatPoints(book, next, { dex: 0 }).scene.choices.find((c) => c.text === 'Secret path')).toBeDefined();
+      const invalid: Partial<PlaytestEdits>[] = [
+        { stats: { hp: NaN, dex: 1 } }, { stats: { hp: 1 } }, { stats: { ...edits.stats, unknown: 2 } },
+        { inventory: { gold: -1 } }, { inventory: { gold: 1.5 } }, { inventory: { missing: 1 } },
+        { flags: { hp: true } }, { flags: { score: Infinity } }, { xp: 25, level: 1 }, { statPoints: 3 },
+      ];
+      for (const patch of invalid) {
+        expect(() => editPlaytestState(book, state, { ...edits, ...patch })).toThrow();
+      }
+      const fight = combatBook();
+      const active = newGame(fight, 42);
+      expect(() => editPlaytestState(fight, active, { ...active, stats: { ...active.stats, hp: 0 } })).toThrow(/combat data/);
+    });
+  });
+
   describe('leveling', () => {
     const yaml = `${TEST_YAML}\nleveling:\n  thresholds: [0, 25, 75]\n  pointsPerLevel: 2\n`;
     const makeBook = (reward = '+25') => {

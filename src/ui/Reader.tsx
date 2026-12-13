@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { marked } from 'marked';
-import { checkSave, choose, combatAction, newGame, rollCheck, spendStatPoints, type BookDef, type GameState } from '../engine';
+import { checkSave, choose, combatAction, newGame, rollCheck, spendStatPoints, type BookDef, type DiceOverride, type GameState } from '../engine';
 import { CharacterSheet } from './CharacterSheet';
 import { DiceRoll } from './DiceRoll';
 import { SaveMenu } from './SaveMenu';
 import { LevelUp } from './LevelUp';
+import { PlaytestPanel } from './PlaytestPanel';
 import { AUTOSAVE, AUTOSAVE_BACKUP, readSave, writeSave } from './storage';
 
 const MAX_UNDO = 50;
@@ -40,6 +41,9 @@ export function Reader({ book }: { book: BookDef }) {
   const [showSaves, setShowSaves] = useState(false);
   const [showFlags, setShowFlags] = useState(false);
   const logRef = useRef<HTMLOListElement>(null);
+  const debug = new URLSearchParams(window.location.search).has('debug');
+  const [diceOverride, setDiceOverride] = useState<DiceOverride>();
+  const override = debug ? diceOverride : undefined;
 
   useEffect(() => {
     const list = logRef.current;
@@ -131,6 +135,10 @@ export function Reader({ book }: { book: BookDef }) {
             {notice}
           </p>
         )}
+        {debug && (
+          <PlaytestPanel key={JSON.stringify(state)} book={book} state={state} override={override}
+            onOverride={setDiceOverride} onMove={attempt} />
+        )}
         {scene.lastRoll && <DiceRoll key={state.turn} roll={scene.lastRoll} />}
 
         {showLevelUp && (
@@ -150,15 +158,15 @@ export function Reader({ book }: { book: BookDef }) {
             <p>Enemy health: {state.combat.hp} / {enemy.hp} · Round {state.combat.round + 1}</p>
             <progress aria-label="Enemy health" value={state.combat.hp} max={enemy.hp} />
             <div className="toolbar-actions">
-              <button onClick={() => attempt(() => combatAction(book, state, { kind: 'attack' }))}>Attack</button>
-              <button onClick={() => attempt(() => combatAction(book, state, { kind: 'defend' }))}>Defend</button>
-              <button disabled={!state.combat.flee} onClick={() => attempt(() => combatAction(book, state, { kind: 'flee' }))}>Flee</button>
+              <button onClick={() => attempt(() => combatAction(book, state, { kind: 'attack' }, override))}>Attack</button>
+              <button onClick={() => attempt(() => combatAction(book, state, { kind: 'defend' }, override))}>Defend</button>
+              <button disabled={!state.combat.flee} onClick={() => attempt(() => combatAction(book, state, { kind: 'flee' }, override))}>Flee</button>
             </div>
             <fieldset>
               <legend>Use item</legend>
               {book.items.filter((item) => item.heal).map((item) => (
                 <button key={item.id} disabled={!(state.inventory[item.id] > 0)}
-                  onClick={() => attempt(() => combatAction(book, state, { kind: 'item', item: item.id }))}>
+                  onClick={() => attempt(() => combatAction(book, state, { kind: 'item', item: item.id }, override))}>
                   {item.name} ({state.inventory[item.id] ?? 0})
                 </button>
               ))}
@@ -179,7 +187,7 @@ export function Reader({ book }: { book: BookDef }) {
           <ul className="choices">
             {scene.checks.map((c) => (
               <li key={`check-${c.id}`}>
-                <button className="choice check" onClick={() => attempt(() => rollCheck(book, state, c.id))}>
+                <button className="choice check" onClick={() => attempt(() => rollCheck(book, state, c.id, override))}>
                   <span>🎲 {c.label}</span>
                   <span className="hint">{c.source}</span>
                 </button>

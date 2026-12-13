@@ -13,6 +13,7 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
 - **XP and leveling** from passage rewards and combat victories, with configurable thresholds and a level-up screen to spend stat points.
 - **Triggers** such as "if health drops to 0, go to the death passage".
 - **Autosave, undo, three save slots and export/import** of saves, all stored in `localStorage`. There is no backend.
+- **Hidden author playtesting:** passage jumps, live state edits and forced check/combat dice, enabled with `?debug`.
 - **Build-time validation:** broken links, typos in names, unreachable passages and syntax errors fail the build with the file and line.
 
 ## Writing a book
@@ -28,6 +29,16 @@ A guard blocks the gate. You have {{gold}} gold.
 ```
 
 See [docs/story-format.md](docs/story-format.md) for the full syntax, and [books/sunken-vault](books/sunken-vault) for a complete example.
+
+## Playtesting
+
+Add `?debug` **before the hash** in the reader URL, for example
+`http://localhost:5173/?debug#/book/sunken-vault`. The author panel can jump to any
+passage, edit stats/inventory/flags as JSON, edit XP and level, and force dice to
+their minimum, maximum or an exact value. Normal readers never see the panel.
+Edits and jumps use normal autosave and undo; export a backup before experimenting.
+Remove `?debug` to return to normal rolls; forced dice settings are never saved.
+See [playtest details](docs/story-format.md#author-playtesting) for entry and dice rules.
 
 ## Development
 

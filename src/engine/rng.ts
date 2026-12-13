@@ -4,8 +4,10 @@ export interface Rng {
   readonly seed: number;
 }
 
+export type DiceOverride = 'min' | 'max' | number;
+
 /** Seedable mulberry32 generator. `seed` exposes the current state so it can be persisted. */
-export function createRng(seed: number): Rng {
+export function createRng(seed: number, override?: DiceOverride): Rng {
   let s = seed >>> 0;
   const next = () => {
     s = (s + 0x6d2b79f5) >>> 0;
@@ -16,7 +18,14 @@ export function createRng(seed: number): Rng {
   };
   return {
     next,
-    int: (min, max) => min + Math.floor(next() * (max - min + 1)),
+    int: (min, max) => {
+      const forced = override === 'min' ? min : override === 'max' ? max : override;
+      if (forced !== undefined && (!Number.isSafeInteger(forced) || forced < min || forced > max)) {
+        throw new Error(`Forced die must be a whole number between ${min} and ${max}`);
+      }
+      const rolled = min + Math.floor(next() * (max - min + 1));
+      return forced ?? rolled;
+    },
     get seed() {
       return s;
     },

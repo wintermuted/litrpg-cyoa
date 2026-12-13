@@ -1,7 +1,7 @@
 import { evaluate, splitRef, toNum, truthy, type EvalContext } from './expr';
-import { createRng, randomSeed } from './rng';
+import { createRng, randomSeed, type DiceOverride } from './rng';
 import { walkNodes } from './passage';
-import type { BookDef, Combat, CombatAction, CombatState, DiceRoll, Effect, Expr, GameState, RollResult, Scene, SceneCheck, SceneChoice, SceneEvalContext, StoryNode } from './types';
+import { ID_RE, type BookDef, type Combat, type CombatAction, type CombatState, type DiceRoll, type Effect, type Expr, type GameState, type RollResult, type Scene, type SceneCheck, type SceneChoice, type SceneEvalContext, type StoryNode, type Value } from './types';
 
 const MAX_TRIGGER_DEPTH = 5;
 const COMPARISONS = ['<', '<=', '>', '>=', '==', '!='];
@@ -89,9 +89,11 @@ function snapshotSceneContext(state: GameState): SceneEvalContext {
   };
 }
 
-function evaluateGate(expr: Expr, ctx: EvalContext & { state: GameState }, key: string, refresh: boolean): boolean {
+type RenderContext = EvalContext & { state: GameState; resnapshotGates?: boolean };
+
+function evaluateGate(expr: Expr, ctx: RenderContext, key: string, refresh: boolean): boolean {
   let state = ctx.state;
-  if (refresh) {
+  if (refresh && !ctx.resnapshotGates) {
     const saved = state.sceneContexts[key];
     if (saved) state = { ...state, ...structuredClone(saved), stats: state.stats };
   } else {
@@ -133,9 +135,14 @@ export function spendStatPoints(book: BookDef, state: GameState, allocations: Re
   if (!Number.isSafeInteger(spent) || spent > state.statPoints) throw new Error('Not enough stat points');
   next.statPoints -= spent;
   next.turn++;
+  refreshChoices(book, next);
+  return next;
+}
+
+function refreshChoices(book: BookDef, next: GameState, resnapshotGates = false): void {
   // Refresh requirements and conditional choices without replaying effects, combat or text dice.
   const out: RenderOut = { markdown: '', choices: [], checks: [] };
-  render(book.passages[next.scene.passageId].body, book, { book, state: next, rng: createRng(next.sceneSeed) }, out, true);
+  render(book.passages[next.scene.passageId].body, book, { book, state: next, rng: createRng(next.sceneSeed), resnapshotGates }, out, true);
   next.scene.choices = out.choices;
   next.scene.checks = out.checks;
   if (!next.combat && out.combat) {
@@ -144,7 +151,57 @@ export function spendStatPoints(book: BookDef, state: GameState, allocations: Re
     next.combat = { ...out.combat, hp: enemy.hp, round: 0, log: [`${enemy.name} blocks your path.`] };
   }
   next.scene.ending = !next.combat && !out.combat && !out.choices.length && !out.checks.length;
+}
+
+export interface PlaytestEdits {
+  stats: Record<string, number>;
+  inventory: Record<string, number>;
+  flags: Record<string, Value>;
+  xp: number;
+  level: number;
+  statPoints: number;
+}
+
+/** Reversible author edits without replaying passage effects or consuming dice. */
+export function editPlaytestState(book: BookDef, state: GameState, edits: PlaytestEdits): GameState {
+  const record = (value: unknown): value is Record<string, unknown> =>
+    !!value && typeof value === 'object' && !Array.isArray(value);
+  if (!record(edits.stats) || !record(edits.inventory) || !record(edits.flags)) {
+    throw new Error('Stats, inventory and flags must be JSON objects');
+  }
+  const stats = Object.fromEntries(book.stats.map((stat) => {
+    const value = edits.stats[stat.id];
+    if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`Invalid stat '${stat.id}'`);
+    return [stat.id, clampStat(book, stat.id, value)];
+  }));
+  for (const id of Object.keys(edits.stats)) {
+    if (!book.stats.some((s) => s.id === id)) throw new Error(`Unknown stat '${id}'`);
+  }
+  for (const [id, value] of Object.entries(edits.inventory)) {
+    if (!book.items.some((i) => i.id === id) || !Number.isSafeInteger(value) || value < 0) {
+      throw new Error(`Invalid inventory count for '${id}'`);
+    }
+  }
+  for (const [id, value] of Object.entries(edits.flags)) {
+    if (!ID_RE.test(id) || ['xp', 'level', '__proto__', 'constructor', 'prototype'].includes(id) ||
+      book.stats.some((s) => s.id === id) || book.items.some((i) => i.id === id) ||
+      !['number', 'string', 'boolean'].includes(typeof value) || (typeof value === 'number' && !Number.isFinite(value))) {
+      throw new Error(`Invalid flag '${id}'`);
+    }
+  }
+  const next = structuredClone(state);
+  Object.assign(next, { stats, inventory: { ...edits.inventory }, flags: { ...book.flags, ...edits.flags },
+    xp: edits.xp, level: edits.level, statPoints: edits.statPoints });
+  const result = checkSave(book, next);
+  if (!result.ok) throw new Error(result.reason);
+  next.turn++;
+  refreshChoices(book, next, true);
   return next;
+}
+
+/** Uses normal entry rules, including effects, fresh combat and triggers. */
+export function jumpToPassage(book: BookDef, state: GameState, id: string): GameState {
+  return enterPassage(book, state, id);
 }
 
 export function escapeHtml(s: string): string {
@@ -158,7 +215,7 @@ interface RenderOut {
   combat?: Combat;
 }
 
-function render(nodes: StoryNode[], book: BookDef, ctx: EvalContext & { state: GameState }, out: RenderOut, refresh = false, path = 'root'): void {
+function render(nodes: StoryNode[], book: BookDef, ctx: RenderContext, out: RenderOut, refresh = false, path = 'root'): void {
   nodes.forEach((n, index) => {
     const key = `${path}.${index}`;
     if (refresh && ['text', 'interp', 'effect'].includes(n.kind)) return;
@@ -262,12 +319,12 @@ export function choose(book: BookDef, state: GameState, choiceId: number): GameS
   return enterPassage(book, state, choice.target);
 }
 
-export function rollCheck(book: BookDef, state: GameState, checkId: number): GameState {
+export function rollCheck(book: BookDef, state: GameState, checkId: number, override?: DiceOverride): GameState {
   if (state.combat) throw new Error('Finish combat before rolling a check');
   const check = state.scene.checks[checkId];
   if (!check) throw new Error('That check is not available');
   const next = structuredClone(state);
-  const rng = createRng(next.rng);
+  const rng = createRng(next.rng, override);
   const rolls: DiceRoll[] = [];
   const ctx = { book, state: next, rng, rolls };
   const e = check.expr;
@@ -286,7 +343,7 @@ export function rollCheck(book: BookDef, state: GameState, checkId: number): Gam
   return enterPassage(book, next, result.success ? check.success : check.failure, result);
 }
 
-export function combatAction(book: BookDef, state: GameState, action: CombatAction): GameState {
+export function combatAction(book: BookDef, state: GameState, action: CombatAction, override?: DiceOverride): GameState {
   if (!state.combat) throw new Error('No combat is active');
   const enemy = book.enemies.find((e) => e.id === state.combat!.enemy);
   if (!enemy) throw new Error(`Unknown enemy '${state.combat.enemy}'`);
@@ -295,7 +352,7 @@ export function combatAction(book: BookDef, state: GameState, action: CombatActi
   if (action.kind === 'item' && (!item?.heal || !(state.inventory[action.item] > 0))) throw new Error('That healing item is not available');
   const next = structuredClone(state);
   const combat = next.combat!;
-  const rng = createRng(next.rng);
+  const rng = createRng(next.rng, override);
   const roll = (sides: number) => rng.int(1, sides);
   combat.round++;
   next.turn++;
