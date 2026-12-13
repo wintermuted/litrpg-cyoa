@@ -1,4 +1,5 @@
 import { createRng, type Rng } from './rng';
+import { npcStanding } from './standing';
 import type { BinOp, BookDef, DiceRoll, Expr, GameState, Value } from './types';
 
 /**
@@ -212,6 +213,7 @@ const NAMESPACES: Record<string, string> = {
   items: 'item',
   visited: 'visited',
   player: 'player',
+  npc: 'npc',
 };
 
 /** Splits `stat.hp` into `['stat', 'hp']`; bare names return `[undefined, name]`. */
@@ -231,9 +233,9 @@ export function nameArg(e: Expr | undefined): string | undefined {
 }
 
 export interface EvalContext {
-  book: Pick<BookDef, 'items'>;
+  book: Pick<BookDef, 'items' | 'npcs'>;
   state: Pick<GameState, 'stats' | 'flags' | 'inventory' | 'visited' | 'player'> &
-    Partial<Pick<GameState, 'xp' | 'level' | 'sceneDice' | 'equipment'>>;
+    Partial<Pick<GameState, 'xp' | 'level' | 'sceneDice' | 'equipment' | 'standing'>>;
   rng?: Rng;
   rolls?: DiceRoll[];
   diceCacheKey?: string;
@@ -268,6 +270,8 @@ function resolveIdent(name: string, ctx: EvalContext): Value {
       return state.inventory[key] ?? 0;
     case 'visited':
       return state.visited[key] ?? 0;
+    case 'npc':
+      return npcStanding(book, state, key);
     case 'player':
       if (key === 'name') return state.player.name;
       if (key === 'origin') return state.player.origin ?? '';

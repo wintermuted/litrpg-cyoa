@@ -17,7 +17,11 @@ export function Journal({
   const recent = view.path.slice(-RECENT).reverse();
   const older = view.path.slice(0, -RECENT).reverse();
   const empty =
-    !view.path.length && !view.decisions.length && !view.discoveries.length && !view.leads.length;
+    !view.path.length &&
+    !view.decisions.length &&
+    !view.discoveries.length &&
+    !view.leads.length &&
+    !view.npcs.length;
   const summary = [
     book.journal?.leads.length ? `${open.length} open ${open.length === 1 ? 'lead' : 'leads'}` : '',
     view.discoveries.length
@@ -34,6 +38,18 @@ export function Journal({
         Journal <span className="muted">{summary}</span>
       </summary>
       {empty && <p className="muted">Nothing recorded yet. Your choices will appear here.</p>}
+      {view.npcs.length > 0 && (
+        <section aria-label="People">
+          <h3>People</h3>
+          <ul>
+            {view.npcs.map((npc) => (
+              <li key={npc.id}>
+                {npc.name}: {npc.label} ({npc.standing})
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {view.leads.length > 0 && (
         <section aria-label="Leads">
           <h3>Leads</h3>

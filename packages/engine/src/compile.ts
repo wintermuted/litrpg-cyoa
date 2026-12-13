@@ -12,6 +12,7 @@ import {
   type JournalNote,
   type MerchantDef,
   type MerchantOffer,
+  type NpcDef,
   type OriginDef,
   type Passage,
   type StatDef,
@@ -50,6 +51,7 @@ const RESERVED = new Set<string>([
   'items',
   'player',
   'visited',
+  'npc',
   ...FUNCTIONS,
 ]);
 const ARITY: Record<string, [number, number]> = {
@@ -235,6 +237,43 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
   }
   const itemIds = new Set(items.map((i) => i.id));
   const statIds = new Set(stats.map((s) => s.id));
+
+  const npcs: NpcDef[] = [];
+  for (const [id, def] of Object.entries(mapping('npcs'))) {
+    if (
+      !ID_RE.test(id) ||
+      ['__proto__', 'constructor', 'prototype'].includes(id) ||
+      !isObj(def) ||
+      typeof def.name !== 'string' ||
+      !def.name.trim()
+    ) {
+      err('book.yaml', `NPC '${id}' needs a valid id and a non-empty name`);
+      continue;
+    }
+    if (def.standing !== undefined && (!isNum(def.standing) || !Number.isSafeInteger(def.standing)))
+      err('book.yaml', `NPC '${id}' standing must be a safe whole number`);
+    const thresholds: Record<string, number> = Object.create(null);
+    const rawThresholds =
+      def.thresholds === undefined
+        ? { hostile: -10, wary: -1, neutral: 0, friendly: 3, trusted: 6 }
+        : mapping('thresholds', def, `npcs.${id}.thresholds`);
+    for (const [label, minimum] of Object.entries(rawThresholds)) {
+      if (!ID_RE.test(label) || !isNum(minimum) || !Number.isSafeInteger(minimum)) {
+        err('book.yaml', `NPC '${id}' thresholds need valid labels and safe whole-number minima`);
+      } else if (Object.values(thresholds).includes(minimum)) {
+        err('book.yaml', `NPC '${id}' threshold minima must be distinct`);
+      } else thresholds[label] = minimum;
+    }
+    if (!Object.keys(thresholds).length)
+      err('book.yaml', `NPC '${id}' needs at least one threshold`);
+    npcs.push({
+      id,
+      name: def.name,
+      ...(isNum(def.standing) ? { standing: def.standing } : {}),
+      thresholds,
+    });
+  }
+  const npcIds = new Set(npcs.map((npc) => npc.id));
 
   const merchants: MerchantDef[] = [];
   for (const [id, def] of Object.entries(mapping('merchants'))) {
@@ -494,6 +533,8 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
             if (!itemIds.has(key)) err(where, `Unknown item '${key}'`);
           } else if (ns === 'visited') {
             if (!passages[key]) err(where, `Unknown passage '${key}'`);
+          } else if (ns === 'npc') {
+            if (!npcIds.has(key)) err(where, `Unknown NPC '${key}'`);
           } else if (ns === 'player') {
             if (key !== 'name' && key !== 'origin')
               err(where, `Unknown reference '${e.name}' (use player.name or player.origin)`);
@@ -640,7 +681,8 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
             const [ns, key] = splitRef(ef.target);
             if (ns === 'stat' && !statIds.has(key)) err(where, `Unknown stat '${key}'`);
             else if (ns === 'item' && !itemIds.has(key)) err(where, `Unknown item '${key}'`);
-            else if (ns !== undefined && !['stat', 'item', 'flag'].includes(ns))
+            else if (ns === 'npc' && !npcIds.has(key)) err(where, `Unknown NPC '${key}'`);
+            else if (ns !== undefined && !['stat', 'item', 'flag', 'npc'].includes(ns))
               err(where, `Can't set '${ef.target}'`);
             return checkExpr(ef.value, where);
           }
@@ -705,6 +747,7 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
     ...(endings.length ? { endings } : {}),
     ...(journal ? { journal } : {}),
     ...(merchants.length ? { merchants } : {}),
+    ...(npcs.length ? { npcs } : {}),
   };
   return { book: { ...content, version: hash(JSON.stringify(content)) }, errors, warnings };
 }

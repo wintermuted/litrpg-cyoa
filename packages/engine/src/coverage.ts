@@ -88,6 +88,7 @@ export function* coverageSteps(
           state.stats,
           state.inventory,
           state.flags,
+          state.standing,
           state.visited,
           state.equipment,
           state.shopStock,

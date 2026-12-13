@@ -129,6 +129,15 @@ export interface MerchantDef {
   inventory: MerchantOffer[];
 }
 
+export interface NpcDef {
+  id: string;
+  name: string;
+  /** Omit to keep the NPC unknown until a standing effect introduces them. */
+  standing?: number;
+  /** Label -> minimum standing; the lowest label also covers lower values. */
+  thresholds: Record<string, number>;
+}
+
 export interface OriginDef {
   id: string;
   name: string;
@@ -191,6 +200,7 @@ export interface BookDef {
   items: ItemDef[];
   enemies: EnemyDef[];
   merchants?: MerchantDef[];
+  npcs?: NpcDef[];
   leveling?: { thresholds: number[]; pointsPerLevel: number };
   origins?: OriginDef[];
   endings?: EndingDef[];
@@ -249,6 +259,7 @@ export interface Scene {
 }
 
 export interface SceneEvalContext {
+  standing?: Record<string, number>;
   flags: Record<string, Value>;
   inventory: Record<string, number>;
   visited: Record<string, number>;
@@ -269,6 +280,8 @@ export interface GameState {
   equipment?: string;
   /** Remaining finite stock by merchant and item; missing entries use authored stock. */
   shopStock?: Record<string, Record<string, number>>;
+  /** Known NPCs only; missing entries read the authored starting value or zero. */
+  standing?: Record<string, number>;
   /** Current RNG state, so rolls are reproducible across save/load. */
   rng: number;
   turn: number;

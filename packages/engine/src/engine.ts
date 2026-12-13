@@ -45,6 +45,11 @@ export function newGame(book: BookDef, seed: number = randomSeed(), originId?: s
     stats: { ...Object.fromEntries(book.stats.map((s) => [s.id, s.default])), ...origin?.stats },
     inventory: { ...book.inventory, ...origin?.inventory },
     flags: { ...book.flags },
+    standing: Object.fromEntries(
+      (book.npcs ?? [])
+        .filter((npc) => npc.standing !== undefined)
+        .map((npc) => [npc.id, npc.standing!]),
+    ),
     visited: {},
     player: { name: book.player.name, ...(origin ? { origin: origin.id } : {}) },
     rng: seed >>> 0,
@@ -82,7 +87,13 @@ function applyEffect(effect: Effect, book: BookDef, ctx: EvalContext & { state: 
     case 'set': {
       const value = evaluate(effect.value, ctx);
       const [ns, key] = splitRef(effect.target);
-      if (ns === 'stat' || (!ns && key in state.stats))
+      if (ns === 'npc') {
+        if (!book.npcs?.some((npc) => npc.id === key)) throw new Error(`Unknown NPC '${key}'`);
+        if (typeof value !== 'number' || !Number.isSafeInteger(value))
+          throw new Error(`NPC '${key}' standing must be a safe whole number`);
+        state.standing ??= {};
+        state.standing[key] = value;
+      } else if (ns === 'stat' || (!ns && key in state.stats))
         state.stats[key] = clampStat(book, key, toNum(value));
       else if (ns === 'item' || (!ns && book.items.some((i) => i.id === key))) {
         state.inventory[key] = Math.max(0, Math.floor(toNum(value)));
@@ -117,6 +128,7 @@ function levelForXp(book: BookDef, xp: number): number {
 
 function snapshotSceneContext(state: GameState): SceneEvalContext {
   return {
+    standing: { ...state.standing },
     flags: structuredClone(state.flags),
     inventory: { ...state.inventory },
     visited: { ...state.visited },
@@ -628,6 +640,21 @@ export type SaveCheck =
   | { ok: true; state: GameState; warning?: string }
   | { ok: false; reason: string };
 
+function validStanding(value: unknown): value is Record<string, number> {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    Object.entries(value).every(
+      ([id, n]) =>
+        ID_RE.test(id) &&
+        !['__proto__', 'constructor', 'prototype'].includes(id) &&
+        typeof n === 'number' &&
+        Number.isSafeInteger(n),
+    )
+  );
+}
+
 function validSceneCaches(
   value: unknown,
 ): value is { sceneDice: GameState['sceneDice']; sceneContexts: GameState['sceneContexts'] } {
@@ -659,6 +686,7 @@ function validSceneCaches(
     const record = (candidate: unknown) =>
       !!candidate && typeof candidate === 'object' && !Array.isArray(candidate);
     return (
+      (snapshot.standing === undefined || validStanding(snapshot.standing)) &&
       record(snapshot.flags) &&
       Object.values(snapshot.flags as Record<string, unknown>).every(
         (v) =>
@@ -721,6 +749,21 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     };
   }
   const updated = s.bookVersion !== book.version;
+  const npcIds = new Set(book.npcs?.map((npc) => npc.id));
+  if (
+    s.standing !== undefined &&
+    (!validStanding(s.standing) ||
+      (!updated && Object.keys(s.standing).some((id) => !npcIds.has(id))))
+  )
+    return { ok: false, reason: 'This save has damaged or incompatible NPC standing.' };
+  const migrateStanding = (saved: Record<string, number> = {}) => ({
+    ...Object.fromEntries(
+      (book.npcs ?? [])
+        .filter((npc) => npc.standing !== undefined)
+        .map((npc) => [npc.id, npc.standing!]),
+    ),
+    ...Object.fromEntries(Object.entries(saved).filter(([id]) => npcIds.has(id))),
+  });
   const record = (value: unknown): value is Record<string, unknown> =>
     !!value && typeof value === 'object' && !Array.isArray(value);
   if (s.shopStock !== undefined) {
@@ -856,6 +899,13 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     return { ok: false, reason: 'This save has damaged passage evaluation data.' };
   }
   if (
+    !updated &&
+    Object.values(s.sceneContexts ?? {}).some((context) =>
+      Object.keys(context.standing ?? {}).some((id) => !npcIds.has(id)),
+    )
+  )
+    return { ok: false, reason: 'This save has incompatible NPC passage evaluation data.' };
+  if (
     typeof level !== 'number' ||
     !Number.isSafeInteger(level) ||
     level < 1 ||
@@ -878,6 +928,7 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     },
     inventory: { ...(s.inventory ?? {}) },
     flags: { ...book.flags, ...(s.flags ?? {}) },
+    standing: migrateStanding(s.standing),
     visited: { ...(s.visited ?? {}) },
     player: {
       name: typeof s.player?.name === 'string' ? s.player.name : book.player.name,
@@ -889,7 +940,12 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     turn: typeof s.turn === 'number' ? s.turn : 0,
     sceneSeed,
     sceneDice: structuredClone((s.sceneDice ?? {}) as GameState['sceneDice']),
-    sceneContexts: structuredClone((s.sceneContexts ?? {}) as GameState['sceneContexts']),
+    sceneContexts: Object.fromEntries(
+      Object.entries(s.sceneContexts ?? {}).map(([key, context]) => [
+        key,
+        { ...structuredClone(context), standing: migrateStanding(context.standing) },
+      ]),
+    ),
     scene: structuredClone(scene),
     xp,
     level,

@@ -88,6 +88,7 @@ describe('run journal', () => {
     const book = journalBook();
     const start = newGame(book, 3);
     expect(journalView(book, start)).toEqual({
+      npcs: [],
       path: [],
       decisions: [],
       discoveries: [{ id: 'key', text: 'A brass key was waiting at the start.' }],

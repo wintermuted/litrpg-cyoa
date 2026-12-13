@@ -1,4 +1,5 @@
 import { evaluate, truthy } from './expr';
+import { knownNpcs } from './standing';
 import type { BookDef, Expr, GameState, JournalEntry, JournalNote } from './types';
 
 export interface JournalLead {
@@ -8,6 +9,7 @@ export interface JournalLead {
 }
 
 export interface JournalView {
+  npcs: ReturnType<typeof knownNpcs>;
   /** Moves made this run, oldest first. */
   path: JournalEntry[];
   decisions: { id: string; text: string }[];
@@ -31,6 +33,7 @@ export function journalView(book: BookDef, state: GameState): JournalView {
   const shown = (notes: JournalNote[] = []) =>
     notes.filter((note) => holds(book, state, note.cond));
   return {
+    npcs: knownNpcs(book, state),
     path: state.journal ?? [],
     decisions: shown(book.journal?.decisions).map(({ id, text }) => ({ id, text })),
     discoveries: shown(book.journal?.discoveries).map(({ id, text }) => ({ id, text })),

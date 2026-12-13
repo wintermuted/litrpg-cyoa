@@ -52,6 +52,9 @@ Pell catches your eyes on the page and slams the book shut. "Out."
 
 ## docks
 {stat: hours -1}
+{if: visited.docks == 1}
+{set: npc.dagny = -1}
+{/if}
 Salvage crews are hauling sodden bales of spice up the slipway. Their captain, Dagny Rusk, watches you with arms folded. Nearby, old Brannoc is wrestling a torn net.
 {if: player.origin == "constable"}
 
@@ -59,8 +62,9 @@ Salvage crews are hauling sodden bales of spice up the slipway. Their captain, D
 {/if}
 
 {if: !has(dagny_statement)}
+[[Ask as Brannoc's friend (no favor owed) -> dagny_talks | req: npc.dagny >= 3]]
 [[Ask Dagny what she saw last night -> dagny_favor | req: favors >= 1]]
-{check: wits + 2d6 >= 9 -> dagny_talks | dagny_clams | Catch her in a lie about the salvage}
+{check: wits + npc.dagny + 2d6 >= 9 -> dagny_talks | dagny_clams | Catch her in a lie about the salvage}
 {/if}
 [[Help Brannoc mend his nets (one hour) -> brannoc | if: !helped_brannoc && hours > 0]]
 [[Back to the quay -> quay]]
@@ -69,6 +73,7 @@ Salvage crews are hauling sodden bales of spice up the slipway. Their captain, D
 {stat: hours -1}
 {stat: favors +1}
 {set: helped_brannoc = true}
+{set: npc.dagny = max(npc.dagny, 3)}
 You spend an hour knotting twine beside Brannoc. He says little, but when you stand he grips your hand. "Dagny listens to me. Tell her I sent you."
 
 [[Back to Dagny -> docks_return]]
@@ -76,8 +81,12 @@ You spend an hour knotting twine beside Brannoc. He says little, but when you st
 
 ## docks_return
 Dagny has watched the whole hour. "Brannoc vouches for you, then."
+{if: npc.dagny >= 3}
+"A friend of his is a friend of mine. No favors needed."
+{/if}
 
 {if: !has(dagny_statement)}
+[[Ask as Brannoc's friend (no favor owed) -> dagny_talks | req: npc.dagny >= 3]]
 [[Ask Dagny what she saw last night -> dagny_favor | req: favors >= 1]]
 {/if}
 [[Back to the quay -> quay]]
@@ -95,6 +104,7 @@ You remind Dagny that you kept quiet about her last "salvage." She grunts.
 ## dagny_talks
 {if: !has(dagny_statement)}
 {give: dagny_statement}
+{set: npc.dagny = max(npc.dagny, 3)}
 {/if}
 "I was waiting off the point," Dagny admits. "A ship founders, salvage is honest money. But I wasn't the only one out. At dusk I saw Vell's skiff, the green one, row to the lighthouse and back before the lamp was even lit."
 
@@ -103,6 +113,7 @@ She shrugs. "I'll say it to the magistrate. I didn't put that ship on the rocks.
 [[Back to the quay -> quay]]
 
 ## dagny_clams
+{set: npc.dagny = npc.dagny - 1}
 "Nice try," Dagny says, and turns her back on you.
 
 [[Back to the quay -> quay]]

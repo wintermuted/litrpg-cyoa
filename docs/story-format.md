@@ -158,6 +158,58 @@ Editing a book's YAML changes its content hash, so existing saves show the "book
 notice. The bounded coverage checker explores legal buys and sells as well as equipment changes,
 so shop-reachable items can unlock choices and endings.
 
+## NPC standing
+
+Declare people in `book.yaml` using an `npcs` mapping:
+
+```yaml
+npcs:
+  dagny:
+    name: Dagny Rusk
+    # Optional: starts known to the player. Omit to introduce her in a passage.
+    standing: 0
+    thresholds: { hostile: -3, wary: -1, neutral: 0, friendly: 3, trusted: 5 }
+```
+
+NPC ids use letters, digits and `_` and are always referenced as `npc.<id>`, separately
+from stats, items and flags. `name` is required. Starting standing defaults to zero for
+expressions; omitting it keeps the NPC out of the character sheet and journal until the
+first `{set: npc.id = ...}` effect. Merely testing or displaying a value does not reveal them.
+
+Standing and threshold minima must be signed safe whole numbers. Optional `thresholds`
+map identifier labels to distinct minima. The highest reached minimum supplies the current
+label; values below every minimum keep the lowest label. Without thresholds the defaults
+are `hostile: -10`, `wary: -1`, `neutral: 0`, `friendly: 3`, `trusted: 6`. Custom thresholds
+replace those defaults and must contain at least one entry. Labels are descriptive, not
+expression constants: compare standing to the corresponding number.
+
+Use the existing effect syntax to set, raise or lower standing, including in the target
+passage of a choice. Effects run on every visit; guard one-time rewards with flags or visits.
+
+```markdown
+## help_nets
+
+{if: !helped_brannoc}
+{set: npc.dagny = max(npc.dagny, 3)}
+{set: helped_brannoc = true}
+{/if}
+[[Ask for testimony -> statement | req: npc.dagny >= 3]]
+```
+
+`npc.dagny` works in all expression positions: `{if}` text/shops, choice `if`/`req`,
+checks (`wits + npc.dagny + 2d6 >= 9`), effects, interpolation and journal/trigger
+conditions. Shop prices remain fixed; gate shop access with an `{if: npc.dagny >= 3}`
+block or author separate merchant passages for different price lists.
+
+Known NPC names, scores and threshold labels appear in both the character sheet and
+journal. Standing persists across saves and undo; older saves without it load authored
+starting values without replaying effects. Updated books retain surviving NPC values,
+discard removed NPCs and initialize newly declared starting relationships. As with other
+YAML edits, adding NPCs changes the content hash and old saves show the book-updated notice.
+The bounded coverage checker includes standing in its state identity and explores
+standing-gated paths through normal moves. Gull Point's Dagny rewards helping Brannoc
+with a no-favor testimony option; a failed accusation makes her less cooperative.
+
 ## Choices
 
 | Syntax                                                         | Meaning                                                                          |
