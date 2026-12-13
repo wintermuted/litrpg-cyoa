@@ -1,0 +1,28 @@
+instructions: |
+  This is an npm workspaces + Nx monorepo: `packages/engine` (story engine), `apps/reader`
+  (Vite + React reader), and `books/` (Markdown/YAML book sources, see docs/story-format.md).
+  Use npm (not yarn/pnpm/bun). Run single projects with `npx nx run <project>:<target>`.
+  Lint, typecheck and format checks run in CI; don't run them locally unless asked.
+
+scripts:
+  - name: Setup
+    command: npm ci
+    triggers:
+      - session.create
+  - name: Dev server
+    command: npm run dev
+  - name: Test
+    command: npm test
+  - name: Build
+    command: npm run build
+  - name: Preview build
+    command: npm run preview
+  - name: Format
+    command: npm run format
+  - name: Archive cleanup
+    command: npx nx reset
+    triggers:
+      - session.archive
+
+server_ready_pattern: '(?i)Local\b.*?localhost:(?:\x1b\[[0-9;]*m)*(\d+)'
+auto_open_in_browser: true
