@@ -1,6 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { choose, compileBook, newGame } from '@litrpg-cyoa/engine';
-import { readEndings, readLibraryProgress, recordEnding, writeSave } from './storage';
+import {
+  AUTOSAVE,
+  MAX_UNDO,
+  MAX_UNDO_BYTES,
+  boundUndo,
+  createAutosaver,
+  readEndings,
+  readLibraryProgress,
+  readSave,
+  recordEnding,
+  restoreUndo,
+  writeAutosave,
+  writeSave,
+} from './storage';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -56,6 +69,123 @@ describe('library progress', () => {
     vi.stubGlobal('localStorage', {
       getItem: (key: string) => storage.get(key) ?? null,
       setItem: (key: string, value: string) => storage.set(key, value),
+    });
+  });
+
+  describe('persisted undo', () => {
+    const result = compileBook('undo-book', 'title: Undo\nstart: start', [
+      { file: 'story.md', text: '## start\n[[Walk -> road]]\n## road\n[[Return -> start]]' },
+    ]);
+    if (!result.book) throw new Error(result.errors.join('\n'));
+    const book = result.book;
+    const start = newGame(book, 42);
+    const road = choose(book, start, 0);
+    let storage: Map<string, string>;
+
+    beforeEach(() => {
+      storage = new Map();
+      vi.stubGlobal('localStorage', {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => storage.set(key, value),
+      });
+    });
+
+    it('round-trips the state and snapshots atomically per book without changing save format', () => {
+      expect(writeAutosave(book.slug, road, [start])).toBeUndefined();
+      const saved = readSave(book.slug, AUTOSAVE)!;
+      expect(saved.state).toEqual(road);
+      expect(saved.state.format).toBe(1);
+      expect(restoreUndo(book, saved.undo)).toEqual([start]);
+      expect(readSave('other', AUTOSAVE)).toBeNull();
+      writeSave(book.slug, '1', road);
+      expect(readSave(book.slug, '1')?.undo).toBeUndefined();
+      writeAutosave(book.slug, start, []);
+      expect(readSave(book.slug, AUTOSAVE)?.undo).toEqual([]);
+    });
+
+    it('accepts legacy saves and drops damaged, wrong-book and incompatible snapshots independently', () => {
+      writeSave(book.slug, AUTOSAVE, road);
+      expect(restoreUndo(book, readSave(book.slug, AUTOSAVE)?.undo)).toEqual([]);
+      expect(restoreUndo(book, {})).toEqual([]);
+      const invalid = [
+        null,
+        { ...start, bookSlug: 'other' },
+        { ...start, scene: { ...start.scene, choices: [null] } },
+        { ...start, bookVersion: 'old', scene: { ...start.scene, passageId: 'removed' } },
+      ];
+      expect(restoreUndo(book, [start, ...invalid, road])).toEqual([start, road]);
+      expect(restoreUndo(book, [{ ...start, bookVersion: 'old' }])).toEqual([start]);
+    });
+
+    it('retains the newest 50 moves and bounds serialized UTF-8 bytes on write and restore', () => {
+      const history = Array.from({ length: MAX_UNDO + 5 }, (_, turn) => ({ ...start, turn }));
+      expect(boundUndo(history)).toEqual(history.slice(5));
+      const large = {
+        ...start,
+        scene: { ...start.scene, markdown: '😀'.repeat(MAX_UNDO_BYTES / 8) },
+      };
+      const bounded = boundUndo([start, large, large, road]);
+      expect(new TextEncoder().encode(JSON.stringify(bounded)).length).toBeLessThanOrEqual(
+        MAX_UNDO_BYTES,
+      );
+      expect(bounded.at(-1)).toEqual(road);
+      expect(history).toHaveLength(MAX_UNDO + 5);
+      expect(restoreUndo(book, history)).toHaveLength(MAX_UNDO);
+      writeAutosave(book.slug, road, history);
+      expect(readSave(book.slug, AUTOSAVE)?.undo).toHaveLength(MAX_UNDO);
+      expect(
+        boundUndo([{ ...large, scene: { ...large.scene, markdown: 'x'.repeat(MAX_UNDO_BYTES) } }]),
+      ).toEqual([]);
+    });
+
+    it('falls back to a current-state-only save on quota failure, removing stale history', () => {
+      writeAutosave(book.slug, road, [start]);
+      const setItem = vi.fn((key: string, value: string) => {
+        if (JSON.parse(value).undo) throw new DOMException('Full', 'QuotaExceededError');
+        storage.set(key, value);
+      });
+      vi.stubGlobal('localStorage', {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem,
+      });
+      expect(writeAutosave(book.slug, start, [road])).toContain('undo history could not be saved');
+      expect(setItem).toHaveBeenCalledTimes(2);
+      expect(readSave(book.slug, AUTOSAVE)?.state).toEqual(start);
+      expect(readSave(book.slug, AUTOSAVE)?.undo).toBeUndefined();
+    });
+
+    it('preserves the previous atomic save and reports failure when storage is unavailable', () => {
+      writeAutosave(book.slug, road, [start]);
+      const before = [...storage];
+      vi.stubGlobal('localStorage', {
+        setItem: () => {
+          throw new Error('Storage disabled');
+        },
+      });
+      expect(writeAutosave(book.slug, start, [])).toContain('Export a save before closing');
+      expect([...storage]).toEqual(before);
+    });
+
+    it('notifies subscribers of save failures and recovery without leaking errors between readers', () => {
+      const autosaver = createAutosaver(book.slug);
+      const listener = vi.fn();
+      const unsubscribe = autosaver.subscribe(listener);
+      vi.stubGlobal('localStorage', {
+        setItem: () => {
+          throw new Error('Storage disabled');
+        },
+      });
+      autosaver.write(road, [start]);
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(autosaver.getSnapshot()).toContain('Could not autosave');
+      expect(createAutosaver(book.slug).getSnapshot()).toBeUndefined();
+      vi.stubGlobal('localStorage', {
+        setItem: (key: string, value: string) => storage.set(key, value),
+      });
+      autosaver.write(road, [start]);
+      expect(listener).toHaveBeenCalledTimes(2);
+      expect(autosaver.getSnapshot()).toBeUndefined();
+      unsubscribe();
     });
   });
 

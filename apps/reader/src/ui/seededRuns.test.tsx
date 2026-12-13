@@ -4,7 +4,7 @@ import { choose, compileBook, newGame, rollCheck } from '@litrpg-cyoa/engine';
 import { clearSeededRunLink, readSeededRun, runLink, validateSeededRun } from './seededRuns';
 import { RunIdentity, SeededRunForm } from './SeededRun';
 import { Reader } from './Reader';
-import { readLibraryProgress, writeSave } from './storage';
+import { readLibraryProgress, writeAutosave, writeSave } from './storage';
 
 const result = compileBook(
   'seed-book',
@@ -103,6 +103,48 @@ describe('seeded run input', () => {
 });
 
 describe('seeded run reader', () => {
+  it('restores autosave undo on mount but never attaches it to a manual slot or debug session', () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    });
+    const start = newGame(book, 42, 'scout');
+    const road = choose(book, start, 0);
+    writeAutosave(book.slug, road, [start]);
+    writeSave(book.slug, '1', newGame(book, 123));
+    vi.stubGlobal('window', { location: new URL(`${baseUrl}#/book/seed-book`) });
+    const html = renderToStaticMarkup(<Reader book={book} reducedMotion={false} />);
+    expect(html).toMatch(/<button class="ghost" title="Undo your last move">/);
+    const manual = renderToStaticMarkup(
+      <Reader book={book} resumeSlot="1" reducedMotion={false} />,
+    );
+    expect(manual).toMatch(/disabled="" title="Undo your last move"/);
+    writeAutosave(book.slug, road, [start]);
+    const before = [...storage];
+    vi.stubGlobal('window', { location: new URL(`${baseUrl}?debug#/book/seed-book`) });
+    const debug = renderToStaticMarkup(<Reader book={book} reducedMotion={false} />);
+    expect(debug).toMatch(/disabled="" title="Undo your last move"/);
+    expect([...storage]).toEqual(before);
+  });
+
+  it('starts a new run without origins with empty undo rather than restoring the previous run', () => {
+    const storage = new Map<string, string>();
+    const setItem = (key: string, value: string) => storage.set(key, value);
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem,
+    });
+    vi.stubGlobal('window', { location: new URL(`${baseUrl}#/book/seed-book`) });
+    const start = newGame(book, 42);
+    writeAutosave(book.slug, choose(book, start, 0), [start]);
+    const html = renderToStaticMarkup(
+      <Reader book={{ ...book, origins: undefined }} startNew reducedMotion={false} />,
+    );
+    expect(html).toMatch(/disabled="" title="Undo your last move"/);
+    expect(html).toContain('Default (no origin)');
+  });
+
   it.each(['seed=0&origin=scout', 'seed=invalid', 'origin=missing'])(
     'previews linked input %s without changing autosave, slots or collections',
     (query) => {

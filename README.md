@@ -50,6 +50,13 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
 - **XP and leveling** from passage rewards and combat victories, with configurable thresholds and a level-up screen to spend stat points.
 - **Triggers** such as "if health drops to 0, go to the death passage".
 - **Autosave, undo, three save slots and export/import** of saves, all stored in `localStorage`. There is no backend.
+  Undo survives reloads and reopening the app, including offline. Each book's autosave
+  stores up to 50 previous moves within a 512 KB undo budget (oldest snapshots are dropped).
+  Starting or confirming a new run clears undo; cancelling an origin or seed picker keeps it.
+  Older saves load without undo, and incompatible snapshots are discarded after book updates.
+  Manual slots and exported saves keep their existing format without undo history.
+  If storage fills up, the reader tries saving the current run without history and shows
+  a warning; if that also fails, export a save before closing.
 - **Hidden author playtesting:** passage jumps, live state edits and forced check/combat dice, enabled with `?debug`.
 - **Build-time validation:** broken links, typos in names, unreachable passages and syntax errors fail the build with the file and line.
 
@@ -75,7 +82,7 @@ Add `?debug` **before the hash** in the reader URL, for example
 passage, edit stats/inventory/flags as JSON, edit XP and level, and force dice to
 their minimum, maximum or an exact value. A story map shows every passage and outcome;
 select a passage to jump there. Normal readers never see the panel or the map.
-Edits and jumps use normal autosave and undo; export a backup before experimenting.
+Debug sessions support in-memory undo but never overwrite autosave or its undo history.
 Remove `?debug` to return to normal rolls; forced dice settings are never saved.
 See [playtest details](docs/story-format.md#author-playtesting) for entry and dice rules.
 
