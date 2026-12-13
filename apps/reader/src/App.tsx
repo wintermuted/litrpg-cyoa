@@ -2,6 +2,13 @@ import { useEffect, useState } from 'react';
 import books from 'virtual:books';
 import { Library } from './ui/Library';
 import { Reader } from './ui/Reader';
+import { ReadingSettings, useSystemPreferences } from './ui/ReaderPreferences';
+import {
+  readReadingSettings,
+  resolveReadingSettings,
+  writeReadingSettings,
+  type ReadingSettings as Settings,
+} from './ui/readingSettings';
 
 function useHash(): string {
   const [hash, setHash] = useState(window.location.hash);
@@ -14,6 +21,24 @@ function useHash(): string {
 }
 
 export function App() {
+  const [preferences, setPreferences] = useState(readReadingSettings);
+  const { prefersDark, prefersReducedMotion } = useSystemPreferences();
+  const { theme, reducedMotion } = resolveReadingSettings(
+    preferences.settings,
+    prefersDark,
+    prefersReducedMotion,
+  );
+  const { textSize, lineSpacing } = preferences.settings;
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = theme;
+    root.dataset.textSize = textSize;
+    root.dataset.lineSpacing = lineSpacing;
+    root.dataset.reducedMotion = String(reducedMotion);
+  }, [theme, textSize, lineSpacing, reducedMotion]);
+  const changeSettings = (settings: Settings) => {
+    setPreferences({ settings, error: writeReadingSettings(settings) });
+  };
   const hash = useHash();
   const match = /^#\/book\/([\w-]+)/.exec(hash);
   const book = match ? books.find((b) => b.slug === match[1]) : undefined;
@@ -35,6 +60,11 @@ export function App() {
           Art credits
         </a>
       </header>
+      <ReadingSettings
+        settings={preferences.settings}
+        error={preferences.error}
+        onChange={changeSettings}
+      />
       {match ? (
         book ? (
           <Reader
@@ -42,6 +72,7 @@ export function App() {
             book={book}
             resumeSlot={params.get('slot') ?? undefined}
             startNew={params.has('new')}
+            reducedMotion={reducedMotion}
           />
         ) : (
           <main className="empty">

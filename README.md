@@ -16,6 +16,11 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   Continue resumes the autosave, or the newest active save slot if there is no active autosave.
   Progress stays in this browser; incompatible older saves are left intact, and books without
   named endings simply show their run status. The library only reads progress, including in `?debug`.
+- **Reading settings** for app-wide text size, line spacing, light/dark/sepia themes and reduced
+  motion. Theme and motion follow your system preference by default and update when it changes.
+  Open the keyboard-accessible Reading settings disclosure above the library or any book to
+  override them. Reduced motion disables animations, transitions and smooth passage scrolling.
+  Preferences persist separately in browser storage; they never change game saves or book versions.
 - **Flags** for story state, plus conditional text and choices that are hidden or locked until a condition is met.
 - **Dice and skill checks** such as `dex + 2d6 >= 9`, with an animated result.
 - **Round-based combat** against enemy stat blocks: Attack, Defend, Use item and Flee, with enemy health and a persistent combat log.
