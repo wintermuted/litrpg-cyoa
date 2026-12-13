@@ -3,6 +3,7 @@ import books from 'virtual:books';
 import { Library } from './ui/Library';
 import { Reader } from './ui/Reader';
 import { ReadingSettings, useSystemPreferences } from './ui/ReaderPreferences';
+import { OfflineStatus } from './ui/OfflineStatus';
 import {
   readReadingSettings,
   resolveReadingSettings,
@@ -40,6 +41,9 @@ export function App() {
     root.dataset.textSize = textSize;
     root.dataset.lineSpacing = lineSpacing;
     root.dataset.reducedMotion = String(reducedMotion);
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', getComputedStyle(root).getPropertyValue('--bg').trim());
   }, [theme, textSize, lineSpacing, reducedMotion]);
   const changeSettings = (settings: Settings) => {
     setPreferences({ settings, error: writeReadingSettings(settings) });
@@ -73,6 +77,7 @@ export function App() {
           Art credits
         </a>
       </header>
+      <OfflineStatus />
       <ReadingSettings
         settings={preferences.settings}
         error={preferences.error}

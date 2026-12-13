@@ -33,6 +33,17 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   Open the keyboard-accessible Reading settings disclosure above the library or any book to
   override them. Reduced motion disables animations, transitions and smooth passage scrolling.
   Preferences persist separately in browser storage; they never change game saves or book versions.
+- **Install and read offline:** on HTTPS (or localhost), use your browser's Install app or
+  Add to Home Screen action. Wait for **Ready offline** on your first online visit before
+  disconnecting. The complete bundled library, compiled books and portraits are cached,
+  including books you have not opened yet. Install is optional; offline reading also
+  works in a normal browser tab. Browser storage eviction or clearing site data removes
+  offline assets (and may remove saves); export important saves separately.
+- **Safe app updates:** new versions download in the background and show **Update available**.
+  Choose **Later** to keep the current run open or **Reload to update** at a stopping point.
+  Updating reloads open reader tabs and uses existing autosaves; it never edits or clears
+  `localStorage`, manual saves or ending collections. An updated book may not accept an
+  older save, so export a backup before updating a long-running adventure.
 - **Flags** for story state, plus conditional text and choices that are hidden or locked until a condition is met.
 - **Dice and skill checks** such as `dex + 2d6 >= 9`, with an animated result.
 - **Round-based combat** against enemy stat blocks: Attack, Defend, Use item and Flee, with enemy health and a persistent combat log.
@@ -86,6 +97,19 @@ npm run dev
 
 The npm commands run Nx targets. To run one project, use `npx nx run engine:test` or `npx nx run reader:test`.
 Pushing to `main` checks formatting, runs lint, type-check, tests and the build with Nx, then deploys the reader to GitHub Pages (see `.github/workflows/deploy.yml`).
+
+The production build generates a manifest and a prompt-based Workbox service worker with
+`vite-plugin-pwa`. Relative manifest URLs and worker scope support the GitHub Pages subpath
+and other Vite base paths. Books live in the precached JS bundle; public portraits, icons
+and credits are also precached. Navigation falls back to the cached app shell, preserving
+`?debug` and hash-based book/seed links. The manifest splash uses the dark reading theme;
+browser chrome follows the selected light/dark/sepia theme. The original geometric icon
+source is `apps/reader/public/icons/book.svg` (CC0, see Art credits).
+
+Service workers are disabled in Vite development. To check offline behavior, build and
+use `npm run preview` on a separate port, wait for **Ready offline**, then disable the
+network and reload a book link. Use a fresh browser profile when comparing builds;
+previously registered production workers on the same origin can still control that origin.
 
 ## Layout
 

@@ -28,6 +28,7 @@
     "oxlint": "1.94.0",
     "typescript": "^5.9.3",
     "vite": "^5.4.21",
+    "vite-plugin-pwa": "^2.0.0",
     "vitest": "^2.1.9"
   }
 }
