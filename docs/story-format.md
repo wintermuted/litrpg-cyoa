@@ -172,6 +172,36 @@ Conditions, amounts and interpolations share one small expression language. It i
 - **Operators:** `+ - * / %` (division rounds toward zero), `== != < <= > >=`, `&& || !`, or the words `and or not`, and parentheses.
 - **Functions:** `has(item)` or `has(item, 3)`, `count(item)`, `visited(passage)`, `min(a, b, …)`, `max(a, b, …)`, `abs(n)`.
 
+## Author playtesting
+
+Add `?debug` before the URL hash, for example `/?debug#/book/sunken-vault`.
+Without this query parameter there is no playtest panel and all dice use the normal
+seeded generator. This is an author convenience, not an access-control boundary.
+
+- **Jump:** select any passage, bypassing choice locks and active combat. Normal entry
+  effects (including XP), visits and triggers still run; triggers may redirect you.
+  Jumping back into an encounter starts a fresh fight.
+- **Edit state:** stats, inventory and flags use JSON objects. Include all stat ids,
+  even hidden stats; stats clamp to the book's bounds. Inventory accepts known item ids
+  with non-negative whole counts; omitted items have zero count. Flags accept boolean,
+  finite number or text values; omitted declared flags reset to their book defaults.
+  Changing XP automatically aligns level; changing level sets XP to its threshold.
+  Unspent points must fit that level's earned allowance. Books without leveling keep
+  XP/level/points at 0/1/0. Active combat cannot have zero player health: jump out first.
+- **Force dice:** minimum, maximum or an exact face applies to every die in subsequent
+  checks and combat rounds, including damage and enemy attacks. An exact value outside
+  any rolled die's range rejects the entire move. Passage text/effect dice are not
+  forced. Each forced die still advances the seeded RNG once, just as a normal die.
+  Different outcomes may naturally change which dice are rolled.
+
+Edits refresh available choices/checks, but do not replay passage text, effects,
+triggers or combat initialization. Jump again to refresh rendered text. Every edit
+and jump uses normal autosave, save slots, export/import and undo. Export a backup
+before experimenting: playtesting shares the reader's saves. The dice setting is
+session-only UI state, not part of a save or undo snapshot; set it back to normal,
+reload, or remove `?debug` to disable forcing. Edited game state remains until undone,
+loaded or restarted.
+
 ## Saves
 
 Progress autosaves to the browser after every move. Players can also:
