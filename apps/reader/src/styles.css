@@ -129,6 +129,23 @@ button.ghost,
   outline-offset: 2px;
 }
 
+.offline-status {
+  margin: 1rem auto;
+  padding: 0.75rem 1rem;
+  max-width: 72rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.offline-status p {
+  margin: 0 0 0.5rem;
+}
+
+.offline-status button + button {
+  margin-left: 0.5rem;
+}
+
 .muted {
   color: var(--muted);
 }
