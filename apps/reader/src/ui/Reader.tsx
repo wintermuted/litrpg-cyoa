@@ -4,6 +4,7 @@ import {
   checkSave,
   choose,
   combatAction,
+  jumpToPassage,
   newGame,
   rollCheck,
   setEquipment,
@@ -17,6 +18,8 @@ import { DiceRoll } from './DiceRoll';
 import { SaveMenu } from './SaveMenu';
 import { LevelUp } from './LevelUp';
 import { PlaytestPanel } from './PlaytestPanel';
+import { Journal } from './Journal';
+import { StoryMap } from './StoryMap';
 import {
   AUTOSAVE,
   AUTOSAVE_BACKUP,
@@ -60,6 +63,8 @@ function initialState(book: BookDef): {
 
 export function Reader({ book }: { book: BookDef }) {
   const [initial] = useState(() => initialState(book));
+  // Open the journal when resuming a run so the player can see where they left off.
+  const [resumed] = useState(() => (initial.state?.journal.length ?? 0) > 0);
   const [state, setState] = useState<GameState | null>(initial.state);
   const [history, setHistory] = useState<GameState[]>([]);
   const [notice, setNotice] = useState(initial.notice);
@@ -303,6 +308,7 @@ export function Reader({ book }: { book: BookDef }) {
           </p>
         )}
         {endingCollection}
+        <Journal book={book} state={state} defaultOpen={resumed} />
         {debug && (
           <PlaytestPanel
             key={JSON.stringify(state)}
@@ -311,6 +317,13 @@ export function Reader({ book }: { book: BookDef }) {
             override={override}
             onOverride={setDiceOverride}
             onMove={attempt}
+          />
+        )}
+        {debug && (
+          <StoryMap
+            book={book}
+            state={state}
+            onJump={(id) => attempt(() => jumpToPassage(book, state, id))}
           />
         )}
         {scene.lastRoll && <DiceRoll key={state.turn} roll={scene.lastRoll} />}

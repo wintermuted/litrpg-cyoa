@@ -11,6 +11,7 @@ import {
   type Effect,
   type Expr,
   type GameState,
+  type JournalEntry,
   type RollResult,
   type Scene,
   type SceneCheck,
@@ -22,6 +23,14 @@ import {
 
 const MAX_TRIGGER_DEPTH = 5;
 const COMPARISONS = ['<', '<=', '>', '>=', '==', '!='];
+export const MAX_JOURNAL = 200;
+
+const JOURNAL_KINDS = new Set<JournalEntry['kind']>(['choice', 'check', 'combat']);
+
+function withJournal(state: GameState, kind: JournalEntry['kind'], text: string): GameState {
+  const entry: JournalEntry = { turn: state.turn, passage: state.scene.passageId, kind, text };
+  return { ...state, journal: [...(state.journal ?? []), entry].slice(-MAX_JOURNAL) };
+}
 
 const hasPassage = (book: BookDef, id: unknown): id is string =>
   typeof id === 'string' && Object.hasOwn(book.passages, id);
@@ -46,6 +55,7 @@ export function newGame(book: BookDef, seed: number = randomSeed(), originId?: s
     xp: 0,
     level: 1,
     statPoints: 0,
+    journal: [],
     scene: { passageId: book.start, markdown: '', choices: [], checks: [], ending: false },
   };
   return enterPassage(book, state, book.start);
@@ -435,7 +445,7 @@ export function choose(book: BookDef, state: GameState, choiceId: number): GameS
     throw new Error(
       `That choice is locked (requires ${choice.requirement ?? 'something you lack'})`,
     );
-  return enterPassage(book, state, choice.target);
+  return enterPassage(book, withJournal(state, 'choice', choice.text), choice.target);
 }
 
 export function rollCheck(
@@ -472,7 +482,12 @@ export function rollCheck(
     result = { label: check.label, source: check.source, rolls, success: truthy(evaluate(e, ctx)) };
   }
   next.rng = rng.seed;
-  return enterPassage(book, next, result.success ? check.success : check.failure, result);
+  const logged = withJournal(
+    next,
+    'check',
+    `${check.label}: ${result.success ? 'succeeded' : 'failed'}`,
+  );
+  return enterPassage(book, logged, result.success ? check.success : check.failure, result);
 }
 
 export function combatAction(
@@ -496,9 +511,9 @@ export function combatAction(
   next.turn++;
   delete next.scene.lastRoll;
   const log = (text: string) => combat.log.push(`Round ${combat.round}: ${text}`);
-  const finish = (target: string) => {
+  const finish = (target: string, outcome: string) => {
     next.rng = rng.seed;
-    const result = enterPassage(book, next, target);
+    const result = enterPassage(book, withJournal(next, 'combat', outcome), target);
     result.scene.combatLog = [...combat.log];
     return result;
   };
@@ -517,7 +532,7 @@ export function combatAction(
           awardXp(book, next, enemy.xp);
           log(`Gained ${enemy.xp} XP.`);
         }
-        return finish(combat.victory);
+        return finish(combat.victory, `Defeated ${enemy.name}`);
       }
       break;
     }
@@ -535,7 +550,7 @@ export function combatAction(
     case 'flee': {
       const escape = roll(20) + effectiveStat(book, next, 'dex');
       log(`Flee ${escape} vs ${enemy.fleeDc}: ${escape >= enemy.fleeDc ? 'escaped' : 'failed'}.`);
-      if (escape >= enemy.fleeDc) return finish(combat.flee!);
+      if (escape >= enemy.fleeDc) return finish(combat.flee!, `Fled from ${enemy.name}`);
       break;
     }
     default:
@@ -549,7 +564,7 @@ export function combatAction(
   } else log(`${enemy.name} attack ${hit} vs ${defense}: missed.`);
   if (next.stats.hp <= 0) {
     log('You were defeated.');
-    return finish(combat.defeat);
+    return finish(combat.defeat, `Defeated by ${enemy.name}`);
   }
   next.rng = rng.seed;
   return next;
@@ -709,6 +724,24 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     return { ok: false, reason: 'This save has a damaged combat log.' };
   }
   const legacy = s.xp === undefined && s.level === undefined && s.statPoints === undefined;
+  const journal = s.journal ?? [];
+  if (
+    !Array.isArray(journal) ||
+    journal.length > MAX_JOURNAL ||
+    !journal.every(
+      (entry: Partial<JournalEntry> | null) =>
+        !!entry &&
+        typeof entry === 'object' &&
+        typeof entry.turn === 'number' &&
+        Number.isSafeInteger(entry.turn) &&
+        entry.turn >= 0 &&
+        typeof entry.passage === 'string' &&
+        typeof entry.text === 'string' &&
+        JOURNAL_KINDS.has(entry.kind!),
+    )
+  ) {
+    return { ok: false, reason: 'This save has a damaged journal.' };
+  }
   const xp = legacy ? 0 : s.xp;
   const changedBook = s.bookVersion !== book.version;
   if (typeof xp !== 'number' || !Number.isSafeInteger(xp) || xp < 0) {
@@ -769,6 +802,7 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     xp,
     level,
     statPoints,
+    journal: journal.map(({ turn, passage, kind, text }) => ({ turn, passage, kind, text })),
     ...(combat ? { combat } : {}),
   };
   const warning = updated

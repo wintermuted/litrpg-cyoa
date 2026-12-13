@@ -34,14 +34,15 @@ A guard blocks the gate. You have {{gold}} gold.
 {check: dex + 2d6 >= 9 -> inside | caught | Sneak past}
 ```
 
-See [docs/story-format.md](docs/story-format.md) for the full syntax, and [books/sunken-vault](books/sunken-vault) for a complete example.
+See [docs/story-format.md](docs/story-format.md) for the full syntax, [books/sunken-vault](books/sunken-vault) for a complete dungeon example and [books/gull-point-light](books/gull-point-light) for a short mystery driven by clues, favors and time instead of combat.
 
 ## Playtesting
 
 Add `?debug` **before the hash** in the reader URL, for example
 `http://localhost:5173/?debug#/book/sunken-vault`. The author panel can jump to any
 passage, edit stats/inventory/flags as JSON, edit XP and level, and force dice to
-their minimum, maximum or an exact value. Normal readers never see the panel.
+their minimum, maximum or an exact value. A story map shows every passage and outcome;
+select a passage to jump there. Normal readers never see the panel or the map.
 Edits and jumps use normal autosave and undo; export a backup before experimenting.
 Remove `?debug` to return to normal rolls; forced dice settings are never saved.
 See [playtest details](docs/story-format.md#author-playtesting) for entry and dice rules.

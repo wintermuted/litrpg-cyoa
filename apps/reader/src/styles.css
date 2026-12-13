@@ -418,6 +418,230 @@ a:focus-visible {
   margin-block: 0.5rem 0.25rem;
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Journal */
+.journal {
+  margin: 1rem 0;
+  max-width: 68ch;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.6rem;
+}
+
+.journal summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.journal summary span {
+  margin-inline-start: 0.4rem;
+  font-weight: normal;
+}
+
+.journal h3 {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  margin: 1rem 0 0.35rem;
+}
+
+.journal :is(ul, ol) {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+
+.journal li + li {
+  margin-top: 0.2rem;
+}
+
+.journal .resolved {
+  color: var(--muted);
+}
+
+.journal details {
+  margin-top: 0.4rem;
+}
+
+.journal details summary {
+  font-weight: normal;
+  font-size: 0.9rem;
+}
+
+.journal-path li::marker {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.journal-path .path-check {
+  font-style: italic;
+}
+
+.journal-path .path-combat {
+  color: var(--accent);
+}
+
+/* Story map (author playtest only) */
+.story-map-scroll {
+  overflow: auto;
+  max-height: 32rem;
+  margin-top: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.story-map svg {
+  display: block;
+  font-family: var(--sans);
+}
+
+.story-map .edge {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 1.5;
+}
+
+.story-map .edge.good {
+  stroke: rgb(111 191 115 / 0.65);
+}
+
+.story-map .edge.bad {
+  stroke: rgb(224 103 94 / 0.65);
+}
+
+.story-map .edge.flee {
+  stroke: var(--muted);
+}
+
+.story-map .edge.active {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.story-map .edge.conditional {
+  stroke-dasharray: 5 4;
+}
+
+.story-map .arrow {
+  fill: var(--border);
+}
+
+.story-map .arrow.good {
+  fill: rgb(111 191 115 / 0.65);
+}
+
+.story-map .arrow.bad {
+  fill: rgb(224 103 94 / 0.65);
+}
+
+.story-map .arrow.flee {
+  fill: var(--muted);
+}
+
+.story-map .arrow.active {
+  fill: var(--accent);
+}
+
+.story-map .node {
+  cursor: pointer;
+  outline: none;
+}
+
+.story-map .node rect {
+  fill: var(--surface);
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.story-map .node.visited rect {
+  fill: var(--surface-2);
+}
+
+.story-map .node.ending rect {
+  stroke-dasharray: 3 2;
+}
+
+.story-map .node.current rect {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+
+.story-map .node:is(:hover, :focus-visible) rect {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.story-map .node-id {
+  fill: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.story-map .node-sub {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.story-map .node.current :is(.node-id, .node-sub) {
+  fill: var(--accent-ink);
+}
+
+.story-map-legend {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  font-size: 0.85rem;
+}
+
+.story-map-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.story-map-legend .swatch {
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+}
+
+.story-map-legend .swatch.current {
+  background: var(--accent);
+}
+
+.story-map-legend .swatch.visited {
+  background: var(--surface-2);
+}
+
+.story-map-legend .line {
+  width: 1.4rem;
+  border-top: 2px solid var(--border);
+}
+
+.story-map-legend .line.good {
+  border-color: var(--success);
+}
+
+.story-map-legend .line.bad {
+  border-color: var(--failure);
+}
+
+.story-map-legend .line.conditional {
+  border-top-style: dashed;
+}
+
 .origins h2,
 .origin-options h3 {
   font-family: var(--serif);

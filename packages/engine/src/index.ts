@@ -15,6 +15,9 @@ export {
   escapeHtml,
   type SaveCheck,
   type PlaytestEdits,
+  MAX_JOURNAL,
 } from './engine';
+export { journalView, type JournalView, type JournalLead } from './journal';
+export { storyMap, type StoryMap, type MapNode, type MapEdge, type MapEdgeKind } from './storyMap';
 export { compileBook, type CompileOutput, type SourceFile } from './compile';
 export { createRng, randomSeed, type Rng, type DiceOverride } from './rng';

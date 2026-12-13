@@ -227,6 +227,31 @@ Conditions, amounts and interpolations share one small expression language. It i
 - **Operators:** `+ - * / %` (division rounds toward zero), `== != < <= > >=`, `&& || !`, or the words `and or not`, and parentheses.
 - **Functions:** `has(item)` or `has(item, 3)`, `count(item)`, `visited(passage)`, `min(a, b, …)`, `max(a, b, …)`, `abs(n)`.
 
+## Run journal
+
+The reader keeps a journal for every run. It always records the player's path: each choice,
+check result and combat outcome, newest first. Books can add a `journal` section with notes that
+appear while their conditions hold:
+
+```yaml
+journal:
+  decisions:
+    guard_bribed: The chapel guard has agreed to let you pass. # shown while guard_bribed is truthy
+  discoveries:
+    sigil: A coral-crusted sigil matches the hollow in the vault door. # an item id works too
+    gauntlet_found: { text: A dead delver's gauntlet could force the door., if: visited(rubble_ok) }
+  leads:
+    open_vault:
+      text: Find a way through the bronze vault door.
+      if: visited(vault_door) # when the lead appears
+      until: visited(vault) # when it is resolved (shown struck through)
+```
+
+Each entry needs `text`. The shorthand `id: text` uses the id itself as the `if` condition, so
+the id must name a stat, flag or item. Only leads can use `until`. Conditions use the expression
+language without dice. Notes are derived from the current state, so they follow undo, loading and
+playtest edits. The path (up to 200 moves) is part of the save; older saves start with an empty path.
+
 ## Author playtesting
 
 Add `?debug` before the URL hash, for example `/?debug#/book/sunken-vault`.
@@ -248,6 +273,12 @@ seeded generator. This is an author convenience, not an access-control boundary.
   any rolled die's range rejects the entire move. Passage text/effect dice are not
   forced. Each forced die still advances the seeded RNG once, just as a normal die.
   Different outcomes may naturally change which dice are rolled.
+- **Story map:** a read-only graph of every passage, laid out left to right by the
+  fewest moves from the start. Arrows show choices, check success/failure and combat
+  victory/defeat/flee; dashed arrows are conditional. The current passage is
+  highlighted, visited passages are shaded and rounded boxes are endings (⚡ marks
+  trigger targets). Hover for the source file and outcomes. Selecting a passage uses
+  the same rules as **Jump**. The map is only shown with `?debug`.
 
 Edits refresh available choices/checks, but do not replay passage text, effects,
 triggers or combat initialization. Jump again to refresh rendered text. Every edit
@@ -269,4 +300,5 @@ Saves remember the dice RNG state and passage-gate rolls, so reloading a save do
 XP, level and unspent stat points are saved too. Legacy saves without these fields start at level 1
 with zero XP and points; loading never replays passage effects or combat rewards.
 The player's origin and equipped gear are part of the save. Ending discoveries are stored separately
-in the browser and are not included in exported saves.
+in the browser and are not included in exported saves. The journal's path is saved with the run;
+save slots show its last move.

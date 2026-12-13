@@ -8,6 +8,8 @@ import {
   type EnemyDef,
   type Expr,
   type ItemDef,
+  type JournalDef,
+  type JournalNote,
   type OriginDef,
   type Passage,
   type StatDef,
@@ -466,6 +468,54 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
 
   triggers.forEach((t, i) => checkExpr(t.cond, `book.yaml triggers[${i}]`, false));
 
+  let journal: JournalDef | undefined;
+  if (meta.journal !== undefined) {
+    const config = mapping('journal');
+    journal = { decisions: [], discoveries: [], leads: [] };
+    for (const key of Object.keys(config)) {
+      if (!['decisions', 'discoveries', 'leads'].includes(key))
+        err('book.yaml', `Unknown journal section '${key}' (use decisions, discoveries or leads)`);
+    }
+    for (const section of ['decisions', 'discoveries', 'leads'] as const) {
+      for (const [id, def] of Object.entries(mapping(section, config, `journal.${section}`))) {
+        const where = `book.yaml journal.${section}.${id}`;
+        const entry: Obj | undefined =
+          typeof def === 'string' ? { text: def, if: id } : isObj(def) ? def : undefined;
+        if (
+          !ID_RE.test(id) ||
+          !entry ||
+          typeof entry.text !== 'string' ||
+          !entry.text.trim() ||
+          (entry.if !== undefined && typeof entry.if !== 'string') ||
+          (entry.until !== undefined && typeof entry.until !== 'string')
+        ) {
+          err(
+            'book.yaml',
+            `Journal entry '${section}.${id}' needs a valid id, text and text conditions`,
+          );
+          continue;
+        }
+        if (entry.until !== undefined && section !== 'leads') {
+          err('book.yaml', `Journal entry '${section}.${id}': only leads can use 'until'`);
+          continue;
+        }
+        const source = (entry.if as string | undefined) ?? id;
+        try {
+          const note: JournalNote = { id, text: entry.text, cond: parseExpr(source), source };
+          checkExpr(note.cond, where, false);
+          if (typeof entry.until === 'string') {
+            note.until = parseExpr(entry.until);
+            note.untilSource = entry.until;
+            checkExpr(note.until, where, false);
+          }
+          journal[section].push(note);
+        } catch (e) {
+          err('book.yaml', `journal.${section}.${id}: ${(e as Error).message}`);
+        }
+      }
+    }
+  }
+
   for (const p of Object.values(passages)) {
     const where = `${p.file}:${p.line} (${p.id})`;
     let combats = 0;
@@ -582,6 +632,7 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
     ...(leveling ? { leveling } : {}),
     ...(origins.length ? { origins } : {}),
     ...(endings.length ? { endings } : {}),
+    ...(journal ? { journal } : {}),
   };
   return { book: { ...content, version: hash(JSON.stringify(content)) }, errors, warnings };
 }

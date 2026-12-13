@@ -78,3 +78,21 @@ flags:
 triggers:
   - if: hp <= 0
     goto: death
+
+journal:
+  decisions:
+    guard_bribed: The chapel guard has agreed to let you pass.
+  discoveries:
+    sigil: A coral-crusted sigil from the flooded altar matches the hollow in the vault door.
+    gauntlet_found:
+      text: A dead delver's iron gauntlet could give you the grip to force the vault door.
+      if: visited(rubble_ok)
+  leads:
+    open_vault:
+      text: Find a way through the green bronze vault door.
+      if: visited(vault_door)
+      until: visited(vault)
+    carry_out:
+      text: Get the Chalice of the Tide past the guard and out of the chapel.
+      if: has(chalice)
+      until: visited(escape)

@@ -1,0 +1,143 @@
+import type { BookDef, StoryNode } from './types';
+
+export type MapEdgeKind = 'choice' | 'success' | 'failure' | 'victory' | 'defeat' | 'flee';
+
+export interface MapEdge {
+  from: string;
+  to: string;
+  kind: MapEdgeKind;
+  label: string;
+  /** Hidden or locked behind a condition, or inside an `{if}` branch. */
+  conditional: boolean;
+}
+
+export interface MapNode {
+  id: string;
+  file: string;
+  line: number;
+  /** Shortest number of moves from the start (trigger-only passages follow the deepest column). */
+  depth: number;
+  start: boolean;
+  /** Has no choices, checks or combat in any branch. */
+  terminal: boolean;
+  endingTitle?: string;
+  /** Global triggers can send the player here from anywhere. */
+  triggerTarget: boolean;
+}
+
+export interface StoryMap {
+  nodes: MapNode[];
+  edges: MapEdge[];
+}
+
+function outgoing(id: string, nodes: StoryNode[], conditional: boolean, edges: MapEdge[]): void {
+  for (const n of nodes) {
+    switch (n.kind) {
+      case 'if':
+        outgoing(id, n.then, true, edges);
+        outgoing(id, n.else, true, edges);
+        break;
+      case 'choice':
+        edges.push({
+          from: id,
+          to: n.choice.target,
+          kind: 'choice',
+          label: n.choice.text,
+          conditional: conditional || !!n.choice.cond,
+        });
+        break;
+      case 'check': {
+        const label = n.check.label ?? n.check.source;
+        edges.push(
+          {
+            from: id,
+            to: n.check.success,
+            kind: 'success',
+            label: `${label}: success`,
+            conditional,
+          },
+          {
+            from: id,
+            to: n.check.failure,
+            kind: 'failure',
+            label: `${label}: failure`,
+            conditional,
+          },
+        );
+        break;
+      }
+      case 'combat':
+        edges.push(
+          {
+            from: id,
+            to: n.combat.victory,
+            kind: 'victory',
+            label: `Defeat ${n.combat.enemy}`,
+            conditional,
+          },
+          {
+            from: id,
+            to: n.combat.defeat,
+            kind: 'defeat',
+            label: `Lose to ${n.combat.enemy}`,
+            conditional,
+          },
+        );
+        if (n.combat.flee)
+          edges.push({
+            from: id,
+            to: n.combat.flee,
+            kind: 'flee',
+            label: `Flee ${n.combat.enemy}`,
+            conditional,
+          });
+        break;
+      default:
+        break;
+    }
+  }
+}
+
+/** A read-only graph of passages and their outcomes, for author tools. */
+export function storyMap(book: BookDef): StoryMap {
+  const edges: MapEdge[] = [];
+  for (const passage of Object.values(book.passages))
+    outgoing(passage.id, passage.body, false, edges);
+
+  const depth = new Map<string, number>();
+  const order: string[] = [];
+  const visit = (roots: string[], base: number) => {
+    const queue = roots.filter((id) => !depth.has(id) && book.passages[id]);
+    for (const id of queue) depth.set(id, base);
+    while (queue.length) {
+      const id = queue.shift()!;
+      order.push(id);
+      for (const edge of edges) {
+        if (edge.from === id && !depth.has(edge.to) && book.passages[edge.to]) {
+          depth.set(edge.to, depth.get(id)! + 1);
+          queue.push(edge.to);
+        }
+      }
+    }
+  };
+  visit([book.start], 0);
+  const triggerTargets = new Set(book.triggers.map((trigger) => trigger.goto));
+  visit([...triggerTargets], Math.max(0, ...depth.values()) + 1);
+  visit(Object.keys(book.passages), Math.max(0, ...depth.values()) + 1);
+
+  const nodes = order.map((id): MapNode => {
+    const passage = book.passages[id];
+    const ending = book.endings?.find((entry) => entry.passage === id);
+    return {
+      id,
+      file: passage.file,
+      line: passage.line,
+      depth: depth.get(id)!,
+      start: id === book.start,
+      terminal: !edges.some((edge) => edge.from === id),
+      ...(ending ? { endingTitle: ending.title } : {}),
+      triggerTarget: triggerTargets.has(id),
+    };
+  });
+  return { nodes, edges };
+}

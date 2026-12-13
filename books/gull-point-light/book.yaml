@@ -1,0 +1,97 @@
+title: The Light at Gull Point
+author: wintermuted
+description: A short harbor mystery. The lighthouse went dark, a ship ran aground and the keeper hangs at dawn. Follow the clues, call in favors and spend your hours wisely.
+cover:
+  emoji: "🕯️"
+  color: "#3d3350"
+start: quay
+player:
+  name: Ilse Marrow
+
+origins:
+  constable:
+    name: Harbor constable
+    description: Your warrant opens ledgers, but the docks don't talk to a badge.
+    stats: { wits: 3, favors: 0 }
+    inventory: { warrant: 1 }
+  regular:
+    name: Tavern regular
+    description: Half the quay owes you a drink, and the other half owes you a secret.
+    stats: { wits: 2, favors: 3 }
+  clerk:
+    name: Former insurance clerk
+    description: You've read a thousand policies and know a padded one at a glance.
+    stats: { wits: 4, favors: 1 }
+    inventory: { loupe: 1 }
+
+endings:
+  justice: The Lantern Relit
+  unproven: Case Unproven
+  wrong_name: The Wrong Name
+  bargain: A Quiet Bargain
+
+stats:
+  hours: { name: Hours until dawn, default: 5, min: 0, max: 5 }
+  favors: { name: Favors owed to you, default: 1, min: 0, max: 5 }
+  wits: { name: Wits, default: 3, min: 0, max: 6 }
+
+items:
+  warrant: { name: Constable's warrant, description: Lets you demand to see a merchant's records. }
+  loupe:
+    name: Jeweler's loupe
+    description: Faint stains and small print become plain. Equip it to read closely.
+    equip: { wits: 1 }
+  watered_oil:
+    name: Sample of lamp oil
+    description: Cloudy and separated. Someone cut it with seawater.
+  ledger_page:
+    name: Chandlery ledger page
+    description: Twelve gallons of lamp oil, delivered to Gull Point, charged to C. Vell.
+  dagny_statement:
+    name: Dagny's statement
+    description: She saw Vell's skiff row out to the lighthouse at dusk.
+  policy_copy:
+    name: Copy of the Marigold's policy
+    description: The cargo is insured for three times its worth. The beneficiary is C. Vell.
+  vell_purse: { name: Vell's purse, description: Heavy with silver. }
+
+flags:
+  talked_tamsin: false
+  helped_brannoc: false
+  refused_bribe: false
+  accused: ""
+
+journal:
+  decisions:
+    helped_brannoc: You spent an hour mending nets with old Brannoc. He owes you a favor.
+    refused_bribe: You refused Corwin Vell's purse.
+    took_bribe: { text: You took Corwin Vell's purse., if: has(vell_purse) }
+  discoveries:
+    tamsin_sober:
+      text: Tamsin was sober. She swears the lamp guttered out on new oil delivered that morning.
+      if: talked_tamsin
+    watered_oil: The lamp oil was cut with seawater. It could never have burned all night.
+    ledger_page: The chandlery ledger charges the new oil to Corwin Vell's account.
+    dagny_statement: Dagny saw Vell's skiff row out to the lighthouse at dusk.
+    policy_copy: Vell insured the Marigold's cargo for three times its worth.
+  leads:
+    check_lamp:
+      text: Examine the lamp at Gull Point before the magistrate's men scrub it clean.
+      if: visited(quay)
+      until: has(watered_oil)
+    who_paid:
+      text: Find out who paid for Tamsin's new oil. The chandlery keeps a ledger.
+      if: talked_tamsin
+      until: has(ledger_page)
+    dagny_saw:
+      text: Dagny the salvager was on the water that night. What did she see?
+      if: visited(docks)
+      until: has(dagny_statement)
+    vell_motive:
+      text: Why would anyone want the Marigold wrecked? Her factor, Corwin Vell, keeps a counting house on the quay.
+      if: has(ledger_page) || has(dagny_statement)
+      until: has(policy_copy)
+    name_culprit:
+      text: Name the guilty party to the magistrate before the keeper hangs at dawn.
+      if: visited(quay)
+      until: accused != ""

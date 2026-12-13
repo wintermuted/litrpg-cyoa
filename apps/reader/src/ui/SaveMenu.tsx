@@ -9,6 +9,14 @@ interface Props {
   onClose: () => void;
 }
 
+/** Slot data is unvalidated, so only show the last move if it looks like one. */
+function lastMove(state: GameState): string | undefined {
+  const journal: unknown = state.journal;
+  if (!Array.isArray(journal)) return undefined;
+  const text: unknown = journal[journal.length - 1]?.text;
+  return typeof text === 'string' ? text : undefined;
+}
+
 export function SaveMenu({ book, state, onLoad, onClose }: Props) {
   const [, setRevision] = useState(0);
   const [message, setMessage] = useState('');
@@ -77,6 +85,9 @@ export function SaveMenu({ book, state, onLoad, onClose }: Props) {
                       ? `Turn ${save.state.turn} · ${new Date(save.savedAt).toLocaleString()}`
                       : 'Empty'}
                   </span>
+                  {save && lastMove(save.state) && (
+                    <span className="muted">Last move: {lastMove(save.state)}</span>
+                  )}
                 </div>
                 <div className="toolbar-actions">
                   <button
