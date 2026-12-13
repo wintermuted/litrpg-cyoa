@@ -1,5 +1,5 @@
 import type { BookDef } from '@litrpg-cyoa/engine';
-import { AUTOSAVE, readSave } from './storage';
+import { AUTOSAVE, readLibraryProgress } from './storage';
 
 export function Library({ books }: { books: BookDef[] }) {
   return (
@@ -18,11 +18,12 @@ export function Library({ books }: { books: BookDef[] }) {
       ) : (
         <ul className="shelf">
           {books.map((b) => {
-            const save = readSave(b.slug, AUTOSAVE);
-            const inProgress = save && save.state.turn > 1 && !save.state.scene?.ending;
+            const progress = readLibraryProgress(b);
+            const run = progress.resume;
+            const query = run ? (run.slot === AUTOSAVE ? '' : `?slot=${run.slot}`) : '?new';
             return (
               <li key={b.slug}>
-                <a className="card" href={`#/book/${b.slug}`}>
+                <a className="card" href={`#/book/${b.slug}${query}`}>
                   <div className="cover" style={{ background: b.cover.color }} aria-hidden="true">
                     {b.cover.emoji}
                   </div>
@@ -30,9 +31,23 @@ export function Library({ books }: { books: BookDef[] }) {
                     <h2>{b.title}</h2>
                     {b.author && <p className="byline">by {b.author}</p>}
                     {b.description && <p>{b.description}</p>}
-                    <span className="cta">
-                      {inProgress ? `Continue (turn ${save.state.turn})` : 'Begin'}
-                    </span>
+                    <div className="book-progress">
+                      <p>
+                        {run
+                          ? `Run in progress · Turn ${run.state.turn}${run.slot === AUTOSAVE ? '' : ` · Slot ${run.slot}`}`
+                          : 'No run in progress'}
+                      </p>
+                      {progress.total > 0 && !progress.error && (
+                        <p>
+                          {progress.found} of {progress.total} endings found
+                        </p>
+                      )}
+                      {progress.error && <p>{progress.error}</p>}
+                      {progress.unavailableSave && (
+                        <p>A saved run could not be restored. Your saves have not been changed.</p>
+                      )}
+                    </div>
+                    <span className="cta">{run ? 'Continue' : 'Start'}</span>
                   </div>
                 </a>
               </li>

@@ -17,6 +17,7 @@ export function App() {
   const hash = useHash();
   const match = /^#\/book\/([\w-]+)/.exec(hash);
   const book = match ? books.find((b) => b.slug === match[1]) : undefined;
+  const params = new URLSearchParams(hash.split('?')[1]);
 
   const inLibrary = !match;
 
@@ -36,7 +37,12 @@ export function App() {
       </header>
       {match ? (
         book ? (
-          <Reader key={book.slug} book={book} />
+          <Reader
+            key={`${book.slug}:${hash}`}
+            book={book}
+            resumeSlot={params.get('slot') ?? undefined}
+            startNew={params.has('new')}
+          />
         ) : (
           <main className="empty">
             <h1>Book not found</h1>
