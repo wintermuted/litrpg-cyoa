@@ -83,7 +83,12 @@ You set your shoulder to the bronze and heave. Hinges shriek. Barnacles burst. T
 [[Squeeze inside -> vault]]
 
 ## vault
-The vault is dry, impossibly so. On a plinth sits a chalice of pale blue glass that holds no water, though it sounds like the sea.
+The vault is dry, impossibly so. A goblin guards a plinth, brandishing a rusted blade.
+
+{combat: goblin -> treasure | death | vault_door}
+
+## treasure
+On the unguarded plinth sits a chalice of pale blue glass that holds no water, though it sounds like the sea.
 {give: chalice}
 {if: wits >= 3}
 

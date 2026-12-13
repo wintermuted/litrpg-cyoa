@@ -21,10 +21,15 @@ items:
   gauntlet: { name: Iron gauntlet, description: "Heavy and old. Grants +2 Strength." }
   sigil: { name: Drowned sigil, description: A coral-crusted medallion. It feels like a key. }
   chalice: { name: Chalice of the Tide }
+  potion: { name: Healing potion, description: Restores 4 health in combat., heal: 4 }
+
+enemies:
+  goblin: { name: Vault goblin, hp: 8, attack: 2, defense: 11, damage: 2, fleeDc: 10 }
 
 inventory:
   gold: 5
   torch: 1
+  potion: 1
 
 flags:
   guard_bribed: false

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { marked } from 'marked';
-import { checkSave, choose, newGame, rollCheck, type BookDef, type GameState } from '../engine';
+import { checkSave, choose, combatAction, newGame, rollCheck, type BookDef, type GameState } from '../engine';
 import { CharacterSheet } from './CharacterSheet';
 import { DiceRoll } from './DiceRoll';
 import { SaveMenu } from './SaveMenu';
@@ -58,6 +58,8 @@ export function Reader({ book }: { book: BookDef }) {
   };
 
   const { scene } = state;
+  const enemy = book.enemies.find((e) => e.id === state.combat?.enemy);
+  const combatLog = state.combat?.log ?? scene.combatLog;
   return (
     <div className="reader">
       <main className="story">
@@ -85,7 +87,38 @@ export function Reader({ book }: { book: BookDef }) {
 
         <article className="passage" dangerouslySetInnerHTML={{ __html: html }} />
 
-        {(scene.choices.length > 0 || scene.checks.length > 0) && (
+        {state.combat && enemy && (
+          <section className="combat" aria-label="Combat encounter">
+            <h2>{enemy.name}</h2>
+            <p>Enemy health: {state.combat.hp} / {enemy.hp} · Round {state.combat.round + 1}</p>
+            <progress aria-label="Enemy health" value={state.combat.hp} max={enemy.hp} />
+            <div className="toolbar-actions">
+              <button onClick={() => attempt(() => combatAction(book, state, { kind: 'attack' }))}>Attack</button>
+              <button onClick={() => attempt(() => combatAction(book, state, { kind: 'defend' }))}>Defend</button>
+              <button disabled={!state.combat.flee} onClick={() => attempt(() => combatAction(book, state, { kind: 'flee' }))}>Flee</button>
+            </div>
+            <fieldset>
+              <legend>Use item</legend>
+              {book.items.filter((item) => item.heal).map((item) => (
+                <button key={item.id} disabled={!(state.inventory[item.id] > 0)}
+                  onClick={() => attempt(() => combatAction(book, state, { kind: 'item', item: item.id }))}>
+                  {item.name} ({state.inventory[item.id] ?? 0})
+                </button>
+              ))}
+              {!book.items.some((item) => item.heal) && <p>No healing items in this book.</p>}
+            </fieldset>
+          </section>
+        )}
+        {combatLog && (
+          <section className="combat-log" aria-label="Combat log">
+            <h3>Combat log</h3>
+            <ol aria-live="polite" aria-relevant="additions">
+              {combatLog.map((line, index) => <li key={index}>{line}</li>)}
+            </ol>
+          </section>
+        )}
+
+        {!state.combat && (scene.choices.length > 0 || scene.checks.length > 0) && (
           <ul className="choices">
             {scene.checks.map((c) => (
               <li key={`check-${c.id}`}>

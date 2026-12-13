@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compileFixture, TEST_MD, TEST_YAML } from './testFixtures';
+import { compileFixture, COMBAT_MD, COMBAT_YAML, TEST_MD, TEST_YAML } from './testFixtures';
 
 const errorsFor = (md: string, yaml = TEST_YAML) => compileFixture(yaml, md).errors.join('\n');
 
@@ -39,5 +39,20 @@ describe('book compiler', () => {
     expect(errors).toContain("Start passage 'nope' does not exist");
     expect(errors).toContain('Dice rolls are not allowed here');
     expect(errorsFor(TEST_MD, TEST_YAML.replace('dex: 3', 'dex: 3\n  key: 1'))).toContain("'key' is used as both a stat and a item");
+  });
+
+  it('validates combat ids, outcomes, stat blocks and reachability', () => {
+    const compile = (yaml = COMBAT_YAML, md = COMBAT_MD) => compileFixture(yaml, md).errors.join('\n');
+    expect(compile()).toBe('');
+    expect(compile(COMBAT_YAML, COMBAT_MD.replace('[[Leave -> escape]]', '').replace('{check: 1d6 > 0 -> win | lose}', ''))).toBe('');
+    expect(compile(COMBAT_YAML, COMBAT_MD.replace('combat: goblin', 'combat: dragon'))).toContain("Unknown enemy 'dragon'");
+    expect(compile(COMBAT_YAML, COMBAT_MD.replace('win | lose | escape}', 'absent | lose | escape}'))).toContain("Combat goes to unknown passage 'absent'");
+    expect(compile(COMBAT_YAML.replace('hp: 20', 'hp: -1'))).toContain('hp must be a positive whole number');
+    expect(compile(COMBAT_YAML.replace('heal: 4', 'heal: 0'))).toContain('heal must be a positive whole number');
+    expect(compile(COMBAT_YAML.replace('defense: 10', 'defense: nope'))).toContain('defense must be a non-negative whole number');
+    expect(compile(COMBAT_YAML.replace('  hp: { default: 10, min: 0, max: 10 }\n', ''))).toContain("require an 'hp' stat");
+    expect(compile(COMBAT_YAML, COMBAT_MD.replace('[[Leave -> escape]]', '{combat: goblin -> win | lose}'))).toContain('Only one combat');
+    expect(compile(COMBAT_YAML, COMBAT_MD.replace('combat: goblin -> win | lose | escape}', 'combat: goblin -> win}'))).toContain('Combat needs');
+    expect(compile(COMBAT_YAML, '## fight\n{combat: goblin -> win | lose')).toContain('Unclosed directive');
   });
 });

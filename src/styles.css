@@ -204,6 +204,39 @@ a:focus-visible {
   gap: 0.5rem;
 }
 
+.combat {
+  padding: 1rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.combat h2 {
+  margin-top: 0;
+}
+
+.combat progress {
+  width: 100%;
+  accent-color: var(--failure);
+  margin-bottom: 1rem;
+}
+
+.combat fieldset {
+  margin-top: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.combat fieldset button {
+  margin: 0.25rem;
+}
+
+.combat-log ol {
+  max-height: 16rem;
+  overflow-y: auto;
+  color: var(--muted);
+}
+
 .passage {
   font-family: var(--serif);
   font-size: 1.15rem;

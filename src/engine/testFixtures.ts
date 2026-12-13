@@ -65,3 +65,37 @@ export function testBook(): BookDef {
   if (!out.book) throw new Error(out.errors.join('\n'));
   return out.book;
 }
+
+export const COMBAT_YAML = `
+title: Combat book
+start: fight
+stats:
+  hp: { default: 10, min: 0, max: 10 }
+  str: 2
+  dex: 3
+items:
+  potion: { name: Potion, heal: 4 }
+inventory: { potion: 1 }
+enemies:
+  goblin: { name: Goblin, hp: 20, attack: 0, defense: 10, damage: 2, fleeDc: 10 }
+`;
+
+export const COMBAT_MD = `
+## fight
+{give: potion}
+{combat: goblin -> win | lose | escape}
+[[Leave -> escape]]
+{check: 1d6 > 0 -> win | lose}
+## win
+Victory.
+## lose
+Defeat.
+## escape
+Escaped.
+`;
+
+export function combatBook(yaml = COMBAT_YAML, md = COMBAT_MD): BookDef {
+  const out = compileFixture(yaml, md);
+  if (!out.book) throw new Error(out.errors.join('\n'));
+  return out.book;
+}
