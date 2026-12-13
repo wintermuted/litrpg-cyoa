@@ -22,6 +22,7 @@ Create `books/<your-book>/book.yaml` and one or more `.md` files:
 
 ```markdown
 ## gate
+
 A guard blocks the gate. You have {{gold}} gold.
 
 [[Bribe her -> inside | req: gold >= 3]]
@@ -47,23 +48,25 @@ npm install
 npm run dev
 ```
 
-| Command | What it does |
-|---|---|
-| `npm run dev` | Dev server. Reloads when you save a book and shows validation errors in an overlay. |
-| `npm test` | Engine, parser and compiler tests, plus a check that every bundled book compiles. |
-| `npm run build` | Type-checks and builds the static site into `dist/`. |
-| `npm run lint` / `npm run typecheck` | ESLint / TypeScript. |
+| Command                                   | What it does                                                                        |
+| ----------------------------------------- | ----------------------------------------------------------------------------------- |
+| `npm run dev`                             | Dev server. Reloads when you save a book and shows validation errors in an overlay. |
+| `npm test`                                | Engine, parser and compiler tests, plus a check that every bundled book compiles.   |
+| `npm run build`                           | Type-checks and builds the static site into `dist/apps/reader/`.                    |
+| `npm run preview`                         | Serves the built reader locally.                                                    |
+| `npm run lint` / `npm run typecheck`      | Oxlint / TypeScript.                                                                |
+| `npm run format` / `npm run format:check` | Apply / check Oxfmt formatting. Book sources in `books/` are excluded.              |
 
-Pushing to `main` runs lint, type-check, tests and the build, then deploys to GitHub Pages (see `.github/workflows/deploy.yml`).
+The npm commands run Nx targets. To run one project, use `npx nx run engine:test` or `npx nx run reader:test`.
+Pushing to `main` checks formatting, runs lint, type-check, tests and the build with Nx, then deploys the reader to GitHub Pages (see `.github/workflows/deploy.yml`).
 
 ## Layout
 
-| Path | Contents |
-|---|---|
-| `src/engine/` | Framework-free TypeScript: the expression language, passage parser, book compiler and game state. Shared by the build and the reader, and ready for a future editor. |
-| `src/build/` | The Vite plugin that compiles `books/` into the `virtual:books` module. |
-| `src/ui/` | React reader: library, passage view, character sheet, dice and saves. |
-| `books/` | The books. |
+| Path               | Contents                                                                                                                                     |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/reader/`     | React reader and the Vite plugin that compiles `books/` into `virtual:books`.                                                                |
+| `packages/engine/` | Framework-free TypeScript library for expressions, parsing, book compilation and game state. The reader imports it as `@litrpg-cyoa/engine`. |
+| `books/`           | The books.                                                                                                                                   |
 
 ## Roadmap
 
