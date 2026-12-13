@@ -151,4 +151,4 @@ Progress autosaves to the browser after every move. Players can also:
 - use three manual save slots
 - export a save to a JSON file and import it again
 
-Saves remember the dice RNG state, so reloading a save doesn't let the player reroll. If you edit a book, older saves still load as long as the passage they're on still exists. The reader warns that the book has changed.
+Saves remember the dice RNG state, so reloading a save doesn't let the player reroll. If you edit a book, older saves still load as long as the passage they're on still exists. The reader warns that the book has changed. A save made mid-fight adopts the passage's current combat outcomes, and enemy health is capped at the enemy's new maximum. If an autosave can't be restored, the reader keeps it as a backup and starts a new run.

@@ -6,6 +6,8 @@ import type { BookDef, Combat, CombatAction, CombatState, DiceRoll, Effect, Game
 const MAX_TRIGGER_DEPTH = 5;
 const COMPARISONS = ['<', '<=', '>', '>=', '==', '!='];
 
+const hasPassage = (book: BookDef, id: unknown): id is string => typeof id === 'string' && Object.hasOwn(book.passages, id);
+
 export function newGame(book: BookDef, seed: number = randomSeed()): GameState {
   const state: GameState = {
     format: 1,
@@ -125,7 +127,7 @@ function render(nodes: StoryNode[], book: BookDef, ctx: EvalContext & { state: G
  * to death") are evaluated afterwards.
  */
 export function enterPassage(book: BookDef, prev: GameState, id: string, lastRoll?: RollResult, depth = 0): GameState {
-  const passage = book.passages[id];
+  const passage = hasPassage(book, id) ? book.passages[id] : undefined;
   if (!passage) throw new Error(`Unknown passage '${id}'`);
   const state = structuredClone(prev);
   delete state.combat;
@@ -210,6 +212,7 @@ export function combatAction(book: BookDef, state: GameState, action: CombatActi
   const roll = (sides: number) => rng.int(1, sides);
   combat.round++;
   next.turn++;
+  delete next.scene.lastRoll;
   const log = (text: string) => combat.log.push(`Round ${combat.round}: ${text}`);
   const finish = (target: string) => {
     next.rng = rng.seed;
@@ -278,26 +281,31 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     return { ok: false, reason: 'This save file is damaged.' };
   }
   const targets = [scene.passageId, ...scene.choices.map((c) => c.target), ...scene.checks.flatMap((c) => [c.success, c.failure])];
-  const missing = targets.find((t) => typeof t !== 'string' || !book.passages[t]);
-  if (missing !== undefined) {
-    return { ok: false, reason: `The book has changed and passage '${String(missing)}' no longer exists.` };
+  const missing = targets.findIndex((t) => !hasPassage(book, t));
+  if (missing !== -1) {
+    return { ok: false, reason: `The book has changed and passage '${String(targets[missing])}' no longer exists.` };
   }
+  const updated = s.bookVersion !== book.version;
   let combat: CombatState | undefined;
   if (s.combat !== undefined) {
     const c = s.combat;
     const enemy = c && book.enemies.find((e) => e.id === c.enemy);
-    let declared = false;
+    let declared = undefined as Combat | undefined;
     walkNodes(book.passages[scene.passageId].body, (n) => {
-      if (n.kind === 'combat' && n.combat.enemy === c?.enemy && n.combat.victory === c.victory &&
-        n.combat.defeat === c.defeat && n.combat.flee === c.flee) declared = true;
+      if (declared || n.kind !== 'combat' || n.combat.enemy !== c?.enemy) return;
+      // Same book version: targets must match exactly. After a book update, adopt the current targets.
+      if (updated || (n.combat.victory === c.victory && n.combat.defeat === c.defeat && n.combat.flee === c.flee)) declared = n.combat;
     });
-    if (!c || !enemy || !declared || !Number.isSafeInteger(c.hp) || c.hp <= 0 || c.hp > enemy.hp ||
+    if (!c || !enemy || !declared || typeof c.hp !== 'number' || !Number.isFinite(c.hp) || c.hp <= 0 ||
+      (!updated && c.hp > enemy.hp) ||
       !Number.isSafeInteger(c.round) || c.round < 0 || !Array.isArray(c.log) || !c.log.every((line) => typeof line === 'string') ||
-      typeof s.stats?.hp !== 'number' || !Number.isFinite(s.stats.hp) || s.stats.hp <= 0 ||
-      [c.victory, c.defeat, ...(c.flee ? [c.flee] : [])].some((target) => !book.passages[target])) {
+      typeof s.stats?.hp !== 'number' || !Number.isFinite(s.stats.hp) || s.stats.hp <= 0) {
       return { ok: false, reason: 'This save has damaged or incompatible combat data.' };
     }
-    combat = structuredClone(c);
+    const { victory, defeat, flee } = declared as Combat;
+    combat = { ...structuredClone(c), victory, defeat, hp: Math.min(c.hp, enemy.hp) };
+    if (flee) combat.flee = flee;
+    else delete combat.flee;
   }
   if (scene.combatLog !== undefined && (!Array.isArray(scene.combatLog) || !scene.combatLog.every((line) => typeof line === 'string'))) {
     return { ok: false, reason: 'This save has a damaged combat log.' };
@@ -317,6 +325,6 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     ...(combat ? { combat } : {}),
   };
   const warning =
-    s.bookVersion !== book.version ? 'This book was updated after this save was made. You can keep playing, but some text may differ.' : undefined;
+    updated ? 'This book was updated after this save was made. You can keep playing, but some text may differ.' : undefined;
   return warning ? { ok: true, state, warning } : { ok: true, state };
 }

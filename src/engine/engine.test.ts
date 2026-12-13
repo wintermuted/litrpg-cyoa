@@ -96,8 +96,24 @@ describe('engine', () => {
         expect(checkSave(book, { ...state, combat: { ...state.combat, ...patch } })).toMatchObject({ ok: false });
       }
       expect(checkSave(book, { ...state, combat: null })).toMatchObject({ ok: false });
+      expect(checkSave(book, { ...state, scene: { ...state.scene, passageId: undefined } })).toMatchObject({ ok: false });
+      expect(checkSave(book, { ...state, combat: { ...state.combat, hp: 16.5 } })).toMatchObject({ ok: true, state: { combat: { hp: 16.5 } } });
       const legacy = newGame(testBook(), 1);
       expect(checkSave(testBook(), legacy)).toMatchObject({ ok: true });
+    });
+
+    it('migrates mid-fight saves after a book update', () => {
+      const old = { ...newGame(book, 1), bookVersion: 'old' };
+      const saved = { ...old, combat: { ...old.combat!, victory: 'escape', flee: undefined, hp: 20 } };
+      const weaker = combatBook(COMBAT_YAML.replace('hp: 20', 'hp: 12'));
+      const loaded = checkSave(weaker, saved);
+      expect(loaded).toMatchObject({ ok: true, warning: expect.any(String), state: { combat: { victory: 'win', flee: 'escape', hp: 12 } } });
+      expect(checkSave(book, { ...saved, bookVersion: book.version })).toMatchObject({ ok: false });
+    });
+
+    it('clears a prior check result once combat rounds begin', () => {
+      const state = { ...newGame(book, 1), scene: { ...newGame(book, 1).scene, lastRoll: { label: 'x', source: 'x', rolls: [], success: true } } };
+      expect(combatAction(book, state, { kind: 'defend' }).scene.lastRoll).toBeUndefined();
     });
 
     it('honors conditional encounters and prevents zero-health defeat loops', () => {

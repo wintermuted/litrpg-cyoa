@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { marked } from 'marked';
 import { checkSave, choose, combatAction, newGame, rollCheck, type BookDef, type GameState } from '../engine';
 import { CharacterSheet } from './CharacterSheet';
 import { DiceRoll } from './DiceRoll';
 import { SaveMenu } from './SaveMenu';
-import { AUTOSAVE, readSave, writeSave } from './storage';
+import { AUTOSAVE, AUTOSAVE_BACKUP, readSave, writeSave } from './storage';
 
 const MAX_UNDO = 50;
 
@@ -13,7 +13,9 @@ function initialState(book: BookDef): { state: GameState; notice?: string } {
   if (!saved) return { state: newGame(book) };
   const result = checkSave(book, saved.state);
   if (result.ok) return { state: result.state, notice: result.warning };
-  return { state: newGame(book), notice: `Your previous run couldn't be restored, so a new one has started. ${result.reason}` };
+  // Keep the unreadable run so it can be restored if the book changes back.
+  writeSave(book.slug, AUTOSAVE_BACKUP, saved.state);
+  return { state: newGame(book), notice: `Your previous run couldn't be restored, so a new one has started (the old autosave was kept as a backup). ${result.reason}` };
 }
 
 export function Reader({ book }: { book: BookDef }) {
@@ -23,6 +25,12 @@ export function Reader({ book }: { book: BookDef }) {
   const [notice, setNotice] = useState(initial.notice);
   const [showSaves, setShowSaves] = useState(false);
   const [showFlags, setShowFlags] = useState(false);
+  const logRef = useRef<HTMLOListElement>(null);
+
+  useEffect(() => {
+    const list = logRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [state]);
 
   useEffect(() => {
     writeSave(book.slug, AUTOSAVE, state);
@@ -40,7 +48,8 @@ export function Reader({ book }: { book: BookDef }) {
     setHistory((h) => [...h.slice(-(MAX_UNDO - 1)), state]);
     setState(next);
     setNotice(undefined);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const ongoingRound = !!state.combat && !!next.combat && next.combat.round > state.combat.round;
+    if (!ongoingRound) window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const attempt = (fn: () => GameState) => {
     try {
@@ -59,7 +68,8 @@ export function Reader({ book }: { book: BookDef }) {
 
   const { scene } = state;
   const enemy = book.enemies.find((e) => e.id === state.combat?.enemy);
-  const combatLog = state.combat?.log ?? scene.combatLog;
+  const combatLog = [...(scene.combatLog ?? []), ...(state.combat?.log ?? [])];
+  const showCombatLog = !!state.combat || !!scene.combatLog;
   return (
     <div className="reader">
       <main className="story">
@@ -109,10 +119,10 @@ export function Reader({ book }: { book: BookDef }) {
             </fieldset>
           </section>
         )}
-        {combatLog && (
+        {showCombatLog && (
           <section className="combat-log" aria-label="Combat log">
             <h3>Combat log</h3>
-            <ol aria-live="polite" aria-relevant="additions">
+            <ol ref={logRef} aria-live="polite" aria-relevant="additions">
               {combatLog.map((line, index) => <li key={index}>{line}</li>)}
             </ol>
           </section>

@@ -47,6 +47,7 @@ describe('book compiler', () => {
     expect(compile(COMBAT_YAML, COMBAT_MD.replace('[[Leave -> escape]]', '').replace('{check: 1d6 > 0 -> win | lose}', ''))).toBe('');
     expect(compile(COMBAT_YAML, COMBAT_MD.replace('combat: goblin', 'combat: dragon'))).toContain("Unknown enemy 'dragon'");
     expect(compile(COMBAT_YAML, COMBAT_MD.replace('win | lose | escape}', 'absent | lose | escape}'))).toContain("Combat goes to unknown passage 'absent'");
+  expect(compile(COMBAT_YAML, COMBAT_MD.replace('win | lose | escape}', 'toString | lose | escape}'))).toContain("Combat goes to unknown passage 'toString'");
     expect(compile(COMBAT_YAML.replace('hp: 20', 'hp: -1'))).toContain('hp must be a positive whole number');
     expect(compile(COMBAT_YAML.replace('heal: 4', 'heal: 0'))).toContain('heal must be a positive whole number');
     expect(compile(COMBAT_YAML.replace('defense: 10', 'defense: nope'))).toContain('defense must be a non-negative whole number');

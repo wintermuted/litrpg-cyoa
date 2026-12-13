@@ -180,7 +180,7 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
   }
 
   // Passages
-  const passages: Record<string, Passage> = {};
+  const passages: Record<string, Passage> = Object.create(null);
   if (!files.length) err('', 'No passage files (*.md) found');
   for (const f of files) {
     const r = parsePassages(f.text, f.file);

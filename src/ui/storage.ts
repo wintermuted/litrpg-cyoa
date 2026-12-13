@@ -1,6 +1,7 @@
 import type { GameState } from '../engine';
 
 export const AUTOSAVE = 'auto';
+export const AUTOSAVE_BACKUP = 'auto-backup';
 export const SLOTS = ['1', '2', '3'];
 
 export interface SaveEnvelope {
