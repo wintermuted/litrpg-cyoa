@@ -1,5 +1,5 @@
 import { parse as parseYaml } from 'yaml';
-import { FUNCTIONS, nameArg, parseExpr, splitRef } from './expr';
+import { evaluate, FUNCTIONS, nameArg, parseExpr, splitRef, walkExpr } from './expr';
 import { parsePassages, walkNodes } from './passage';
 import { ID_RE, type BookDef, type EnemyDef, type Expr, type ItemDef, type Passage, type StatDef, type Trigger, type Value } from './types';
 
@@ -18,7 +18,7 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-const RESERVED = new Set<string>(['true', 'false', 'and', 'or', 'not', 'stat', 'stats', 'flag', 'flags', 'item', 'items', 'player', 'visited', ...FUNCTIONS]);
+const RESERVED = new Set<string>(['xp', 'level', 'true', 'false', 'and', 'or', 'not', 'stat', 'stats', 'flag', 'flags', 'item', 'items', 'player', 'visited', ...FUNCTIONS]);
 const ARITY: Record<string, [number, number]> = { has: [1, 2], count: [1, 1], visited: [1, 1], min: [1, 99], max: [1, 99], abs: [1, 1] };
 
 function hash(s: string): string {
@@ -87,6 +87,18 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
   };
   const playerRaw = mapping('player');
   const player = { name: typeof playerRaw.name === 'string' ? playerRaw.name : 'Adventurer' };
+  let leveling: BookDef['leveling'];
+  if (meta.leveling !== undefined) {
+    const config = mapping('leveling');
+    const thresholds = config.thresholds;
+    if (!Array.isArray(thresholds) || thresholds.length < 2 || thresholds[0] !== 0 ||
+      !thresholds.every((n: unknown, i: number) => isNum(n) && Number.isSafeInteger(n) && n >= 0 && (i === 0 || n > thresholds[i - 1]))) {
+      err('book.yaml', 'leveling.thresholds must be strictly increasing whole-number XP totals starting at 0, with at least two levels');
+    } else if (!isNum(config.pointsPerLevel) || !Number.isSafeInteger(config.pointsPerLevel) || config.pointsPerLevel < 0 ||
+      !Number.isSafeInteger(config.pointsPerLevel * (thresholds.length - 1))) {
+      err('book.yaml', 'leveling.pointsPerLevel must be a non-negative safe whole number');
+    } else leveling = { thresholds, pointsPerLevel: config.pointsPerLevel };
+  }
 
   // Stats
   const stats: StatDef[] = [];
@@ -142,7 +154,7 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
       continue;
     }
     const enemy: EnemyDef = { id, name: typeof def.name === 'string' ? def.name : id, hp: 6, attack: 0, defense: 10, damage: 2, fleeDc: 10 };
-    for (const key of ['hp', 'attack', 'defense', 'damage', 'fleeDc'] as const) {
+    for (const key of ['hp', 'attack', 'defense', 'damage', 'fleeDc', 'xp'] as const) {
       if (def[key] === undefined && key !== 'hp') continue;
       const value = def[key];
       if (!isNum(value) || !Number.isSafeInteger(value) || value < (key === 'hp' || key === 'damage' ? 1 : 0)) {
@@ -150,6 +162,7 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
       } else enemy[key] = value;
     }
     enemies.push(enemy);
+    if (def.xp !== undefined && !leveling) err('book.yaml', `Enemy '${id}' XP requires leveling settings`);
   }
   if ((enemies.length || items.some((item) => item.heal)) && !statIds.has('hp')) err('book.yaml', "Combat and healing items require an 'hp' stat");
   const hp = stats.find((stat) => stat.id === 'hp');
@@ -230,6 +243,7 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
         case 'ident': {
           const [ns, key] = splitRef(e.name);
           if (ns === undefined) {
+            if (key === 'level' || key === 'xp') return;
             if (!statIds.has(key) && !flagIds.has(key) && !itemIds.has(key)) err(where, `Unknown name '${key}' (not a stat, item or flag)`);
           } else if (ns === 'stat') {
             if (!statIds.has(key)) err(where, `Unknown stat '${key}'`);
@@ -299,6 +313,21 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
           return checkExpr(n.check.expr, where);
         case 'effect': {
           const ef = n.effect;
+          if (ef.kind === 'xp') {
+            if (!leveling) err(where, 'XP awards require leveling settings');
+            const amount = ef.amount;
+            let constant = true;
+            walkExpr(amount, (expr) => {
+              if (expr.kind === 'ident' || expr.kind === 'dice' || expr.kind === 'call') constant = false;
+            });
+            if (constant) {
+              const value = evaluate(amount, { book: { items }, state: { stats: {}, flags: {}, inventory: {}, visited: {}, player } });
+              if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+                err(where, 'XP awards must be non-negative whole numbers');
+              }
+            }
+            return checkExpr(amount, where);
+          }
           if (ef.kind === 'set') {
             const [ns, key] = splitRef(ef.target);
             if (ns === 'stat' && !statIds.has(key)) err(where, `Unknown stat '${key}'`);
@@ -337,6 +366,6 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
   }
 
   if (errors.length) return { errors, warnings };
-  const content = { slug, title, author, description, cover, start, player, stats, items, enemies, inventory, flags, triggers, passages };
+  const content = { slug, title, author, description, cover, start, player, stats, items, enemies, inventory, flags, triggers, passages, ...(leveling ? { leveling } : {}) };
   return { book: { ...content, version: hash(JSON.stringify(content)) }, errors, warnings };
 }

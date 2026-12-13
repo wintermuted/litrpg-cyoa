@@ -4,6 +4,33 @@ import { compileFixture, COMBAT_MD, COMBAT_YAML, TEST_MD, TEST_YAML } from './te
 const errorsFor = (md: string, yaml = TEST_YAML) => compileFixture(yaml, md).errors.join('\n');
 
 describe('book compiler', () => {
+  it('validates leveling settings, XP directives and reserved names', () => {
+    const settings = '\nleveling:\n  thresholds: [0, 25, 75]\n  pointsPerLevel: 2\n';
+    const md = TEST_MD.replace('You have {{gold}} gold.', '{xp: +25}\nLevel {{level}}, XP {{xp}}.');
+    expect(compileFixture(TEST_YAML + settings, md).errors).toEqual([]);
+    expect(errorsFor(md)).toContain('XP awards require leveling settings');
+    for (const thresholds of ['[25, 75]', '[0]', '[0, 25, 25]', '[0, -1]', '[0, 1.5]', '[0, nope]', 'null']) {
+      expect(errorsFor(md, TEST_YAML + settings.replace('[0, 25, 75]', thresholds))).toContain('leveling.thresholds');
+    }
+    for (const points of ['-1', '1.5', 'nope']) {
+      expect(errorsFor(md, TEST_YAML + settings.replace('pointsPerLevel: 2', `pointsPerLevel: ${points}`))).toContain('leveling.pointsPerLevel');
+    }
+    for (const amount of ['-1', '1.5', 'unknown', '', 'true', '"25"', '1 - 2']) {
+      expect(compileFixture(TEST_YAML + settings, md.replace('+25', amount)).errors.length).toBeGreaterThan(0);
+    }
+    expect(errorsFor(md.replace('{xp: +25}', '{set: xp = 25}'), TEST_YAML + settings)).toContain('reserved word');
+    expect(errorsFor(TEST_MD, TEST_YAML.replace('dex: 3', 'xp: 3'))).toContain('reserved word');
+    expect(compileFixture(TEST_YAML + settings.replace('pointsPerLevel: 2', 'pointsPerLevel: 0'), md).errors).toEqual([]);
+  });
+
+  it('validates enemy XP and requires leveling configuration', () => {
+    const yaml = COMBAT_YAML.replace('fleeDc: 10', 'fleeDc: 10, xp: 25');
+    const settings = '\nleveling: { thresholds: [0, 25], pointsPerLevel: 1 }';
+    expect(compileFixture(yaml + settings, COMBAT_MD).errors).toEqual([]);
+    expect(compileFixture(yaml, COMBAT_MD).errors.join('\n')).toContain('XP requires leveling settings');
+    expect(compileFixture(yaml.replace('xp: 25', 'xp: -1') + settings, COMBAT_MD).errors.join('\n')).toContain('xp must be a non-negative whole number');
+  });
+
   it('compiles a valid book', () => {
     const out = compileFixture();
     expect(out.errors).toEqual([]);

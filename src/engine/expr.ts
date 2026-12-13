@@ -205,7 +205,7 @@ export function nameArg(e: Expr | undefined): string | undefined {
 
 export interface EvalContext {
   book: Pick<BookDef, 'items'>;
-  state: Pick<GameState, 'stats' | 'flags' | 'inventory' | 'visited' | 'player'>;
+  state: Pick<GameState, 'stats' | 'flags' | 'inventory' | 'visited' | 'player'> & Partial<Pick<GameState, 'xp' | 'level'>>;
   rng?: Rng;
   rolls?: DiceRoll[];
 }
@@ -215,6 +215,8 @@ function resolveIdent(name: string, ctx: EvalContext): Value {
   const [ns, key] = splitRef(name);
   switch (ns) {
     case undefined:
+      if (key === 'xp') return state.xp ?? 0;
+      if (key === 'level') return state.level ?? 1;
       if (key in state.stats) return state.stats[key];
       if (key in state.flags) return state.flags[key];
       if (book.items.some((i) => i.id === key)) return state.inventory[key] ?? 0;

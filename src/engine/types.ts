@@ -16,6 +16,7 @@ export type Expr =
   | { kind: 'call'; name: string; args: Expr[] };
 
 export type Effect =
+  | { kind: 'xp'; amount: Expr }
   | { kind: 'set'; target: string; value: Expr }
   | { kind: 'give'; item: string; amount: Expr }
   | { kind: 'take'; item: string; amount: Expr }
@@ -53,6 +54,7 @@ export interface EnemyDef {
   defense: number;
   damage: number;
   fleeDc: number;
+  xp?: number;
 }
 
 export interface CombatState extends Combat {
@@ -114,6 +116,7 @@ export interface BookDef {
   stats: StatDef[];
   items: ItemDef[];
   enemies: EnemyDef[];
+  leveling?: { thresholds: number[]; pointsPerLevel: number };
   inventory: Record<string, number>;
   flags: Record<string, Value>;
   triggers: Trigger[];
@@ -178,6 +181,9 @@ export interface GameState {
   /** Current RNG state, so rolls are reproducible across save/load. */
   rng: number;
   turn: number;
+  xp: number;
+  level: number;
+  statPoints: number;
   scene: Scene;
   combat?: CombatState;
 }

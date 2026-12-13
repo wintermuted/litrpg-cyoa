@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { marked } from 'marked';
-import { checkSave, choose, combatAction, newGame, rollCheck, type BookDef, type GameState } from '../engine';
+import { checkSave, choose, combatAction, newGame, rollCheck, spendStatPoints, type BookDef, type GameState } from '../engine';
 import { CharacterSheet } from './CharacterSheet';
 import { DiceRoll } from './DiceRoll';
 import { SaveMenu } from './SaveMenu';
+import { LevelUp } from './LevelUp';
 import { AUTOSAVE, AUTOSAVE_BACKUP, readSave, writeSave } from './storage';
 
 const MAX_UNDO = 50;
@@ -31,6 +32,9 @@ export function Reader({ book }: { book: BookDef }) {
     const list = logRef.current;
     if (list) list.scrollTop = list.scrollHeight;
   }, [state]);
+  const [deferredLevelUp, setDeferredLevelUp] = useState('');
+  const levelUpKey = `${state.level}:${state.statPoints}`;
+  const showLevelUp = !!book.leveling && state.statPoints > 0 && deferredLevelUp !== levelUpKey;
 
   useEffect(() => {
     writeSave(book.slug, AUTOSAVE, state);
@@ -95,9 +99,18 @@ export function Reader({ book }: { book: BookDef }) {
         )}
         {scene.lastRoll && <DiceRoll key={state.turn} roll={scene.lastRoll} />}
 
+        {showLevelUp && (
+          <LevelUp key={`${state.turn}:${levelUpKey}`} book={book} state={state}
+            onClose={() => setDeferredLevelUp(levelUpKey)}
+            onConfirm={(allocations) => attempt(() => {
+              const next = spendStatPoints(book, state, allocations);
+              setDeferredLevelUp(`${next.level}:${next.statPoints}`);
+              return next;
+            })} />
+        )}
         <article className="passage" dangerouslySetInnerHTML={{ __html: html }} />
 
-        {state.combat && enemy && (
+        {!showLevelUp && state.combat && enemy && (
           <section className="combat" aria-label="Combat encounter">
             <h2>{enemy.name}</h2>
             <p>Enemy health: {state.combat.hp} / {enemy.hp} · Round {state.combat.round + 1}</p>
@@ -128,7 +141,7 @@ export function Reader({ book }: { book: BookDef }) {
           </section>
         )}
 
-        {!state.combat && (scene.choices.length > 0 || scene.checks.length > 0) && (
+        {!showLevelUp && !state.combat && (scene.choices.length > 0 || scene.checks.length > 0) && (
           <ul className="choices">
             {scene.checks.map((c) => (
               <li key={`check-${c.id}`}>
@@ -152,7 +165,7 @@ export function Reader({ book }: { book: BookDef }) {
           </ul>
         )}
 
-        {scene.ending && (
+        {!showLevelUp && scene.ending && (
           <div className="ending">
             <p>The End</p>
             <div className="toolbar-actions">
@@ -165,7 +178,8 @@ export function Reader({ book }: { book: BookDef }) {
         )}
       </main>
 
-      <CharacterSheet book={book} state={state} showFlags={showFlags} onToggleFlags={setShowFlags} />
+      <CharacterSheet book={book} state={state} showFlags={showFlags} onToggleFlags={setShowFlags}
+        onSpendPoints={() => setDeferredLevelUp('')} />
 
       {showSaves && (
         <SaveMenu
