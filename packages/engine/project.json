@@ -1,0 +1,13 @@
+{
+  "name": "engine",
+  "projectType": "library",
+  "sourceRoot": "packages/engine/src",
+  "targets": {
+    "test": {
+      "command": "vitest run",
+      "options": { "cwd": "packages/engine" }
+    },
+    "typecheck": { "command": "tsc -p packages/engine" },
+    "lint": { "command": "oxlint packages/engine" }
+  }
+}

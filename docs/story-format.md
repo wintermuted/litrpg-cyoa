@@ -15,28 +15,28 @@ The site validates every book when it builds. Broken links, unknown stats or ite
 ## book.yaml
 
 ```yaml
-title: The Sunken Vault          # required
+title: The Sunken Vault # required
 author: wintermuted
 description: Shown on the library card.
-cover: { emoji: "🗝️", color: "#2f3b5c" }
-start: chapel                    # required: the first passage id
-player: { name: Wren }           # available as {{player.name}}
+cover: { emoji: '🗝️', color: '#2f3b5c' }
+start: chapel # required: the first passage id
+player: { name: Wren } # available as {{player.name}}
 
-stats:                           # numbers shown on the character sheet
+stats: # numbers shown on the character sheet
   hp: { name: Health, default: 10, min: 0, max: 10 }
-  luck: 3                        # shorthand for { default: 3 }
+  luck: 3 # shorthand for { default: 3 }
   secret_score: { default: 0, hidden: true }
 
-items:                           # the item catalog
-  gold: Gold coins               # shorthand for { name: Gold coins }
+items: # the item catalog
+  gold: Gold coins # shorthand for { name: Gold coins }
   lockpick: { name: Lockpick, description: Shown as a tooltip. }
 
-inventory: { gold: 5 }           # what the player starts with
+inventory: { gold: 5 } # what the player starts with
 
-flags:                           # story variables: true/false, numbers or text
+flags: # story variables: true/false, numbers or text
   met_guard: false
 
-triggers:                        # checked after every passage
+triggers: # checked after every passage
   - if: hp <= 0
     goto: death
 ```
@@ -49,6 +49,7 @@ A passage starts with a `## passage_id` heading and runs until the next one. Eve
 
 ```markdown
 ## chapel
+
 Rain hammers the broken roof. You have {{gold}} gold.
 
 [[Approach the guard -> guard]]
@@ -58,23 +59,23 @@ A passage with no choices, checks or combat is an **ending**. The reader shows "
 
 ## Choices
 
-| Syntax | Meaning |
-|---|---|
-| `[[Open the door -> hallway]]` | Always available. |
-| `[[Search the pews -> pews \| if: !visited(pews)]]` | Hidden unless the condition is true. |
+| Syntax                                                         | Meaning                                                                          |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `[[Open the door -> hallway]]`                                 | Always available.                                                                |
+| `[[Search the pews -> pews \| if: !visited(pews)]]`            | Hidden unless the condition is true.                                             |
 | `[[Pick the lock -> vault \| req: has(lockpick) && dex >= 3]]` | Always shown, but locked (🔒 with the requirement) unless the condition is true. |
 
 ## Effects
 
 Effects run when the player enters the passage, top to bottom. Text and choices after an effect see its result.
 
-| Syntax | Meaning |
-|---|---|
-| `{give: lockpick}` / `{give: gold 5}` | Add items (default 1). |
-| `{take: gold 3}` | Remove items (never below 0). |
-| `{stat: hp -2}` / `{stat: str +1}` / `{stat: hp = 10}` | Change or set a stat. Amounts can be expressions, such as `{stat: hp -1d4}`. |
-| `{xp: +25}` / `{xp: 5 * level}` | Award experience (requires leveling settings). The result must be a non-negative safe whole number. |
-| `{set: met_guard = true}` | Set a flag. Setting a flag declares it, so you don't need to list it in `book.yaml`. You can also set stats and item counts: `{set: stat.hp = hp + 1}`. |
+| Syntax                                                 | Meaning                                                                                                                                                 |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{give: lockpick}` / `{give: gold 5}`                  | Add items (default 1).                                                                                                                                  |
+| `{take: gold 3}`                                       | Remove items (never below 0).                                                                                                                           |
+| `{stat: hp -2}` / `{stat: str +1}` / `{stat: hp = 10}` | Change or set a stat. Amounts can be expressions, such as `{stat: hp -1d4}`.                                                                            |
+| `{xp: +25}` / `{xp: 5 * level}`                        | Award experience (requires leveling settings). The result must be a non-negative safe whole number.                                                     |
+| `{set: met_guard = true}`                              | Set a flag. Setting a flag declares it, so you don't need to list it in `book.yaml`. You can also set stats and item counts: `{set: stat.hp = hp + 1}`. |
 
 ## XP and leveling
 
@@ -130,6 +131,7 @@ Combat requires a player `hp` stat whose minimum permits zero. Player `str` and 
 
 ```markdown
 ## guardian
+
 A goblin bars your way.
 {combat: goblin -> treasure | death | entrance}
 ```

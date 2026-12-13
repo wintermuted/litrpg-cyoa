@@ -1,0 +1,30 @@
+{
+  "name": "reader",
+  "projectType": "application",
+  "sourceRoot": "apps/reader/src",
+  "targets": {
+    "dev": {
+      "command": "vite",
+      "options": { "cwd": "apps/reader" },
+      "continuous": true
+    },
+    "build": {
+      "command": "vite build",
+      "options": { "cwd": "apps/reader" },
+      "inputs": ["default", "^default", "books"],
+      "outputs": ["{workspaceRoot}/dist/apps/reader"]
+    },
+    "preview": {
+      "command": "vite preview",
+      "options": { "cwd": "apps/reader" },
+      "continuous": true
+    },
+    "test": {
+      "command": "vitest run",
+      "options": { "cwd": "apps/reader" },
+      "inputs": ["default", "^default", "books"]
+    },
+    "typecheck": { "command": "tsc -p apps/reader" },
+    "lint": { "command": "oxlint apps/reader" }
+  }
+}

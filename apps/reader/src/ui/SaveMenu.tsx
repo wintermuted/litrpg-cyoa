@@ -1,0 +1,130 @@
+import { useEffect, useRef, useState } from 'react';
+import { checkSave, type BookDef, type GameState } from '@litrpg-cyoa/engine';
+import { SLOTS, deleteSave, readSave, writeSave } from './storage';
+
+interface Props {
+  book: BookDef;
+  state: GameState;
+  onLoad: (state: GameState, warning?: string) => void;
+  onClose: () => void;
+}
+
+export function SaveMenu({ book, state, onLoad, onClose }: Props) {
+  const [, setRevision] = useState(0);
+  const [message, setMessage] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+  const refresh = () => setRevision((r) => r + 1);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const load = (data: unknown) => {
+    const result = checkSave(book, data);
+    if (!result.ok) {
+      setMessage(result.reason);
+      return;
+    }
+    onLoad(result.state, result.warning);
+    onClose();
+  };
+
+  const exportSave = () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${book.slug}-turn-${state.turn}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const importSave = async (file: File) => {
+    try {
+      load(JSON.parse(await file.text()));
+    } catch {
+      setMessage('That file is not a valid save.');
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Saves"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <header>
+          <h2>Saves</h2>
+          <button className="ghost" onClick={onClose} aria-label="Close">
+            ✕
+          </button>
+        </header>
+        <ul className="slots">
+          {SLOTS.map((slot) => {
+            const save = readSave(book.slug, slot);
+            return (
+              <li key={slot}>
+                <div>
+                  <strong>Slot {slot}</strong>
+                  <span className="muted">
+                    {save
+                      ? `Turn ${save.state.turn} · ${new Date(save.savedAt).toLocaleString()}`
+                      : 'Empty'}
+                  </span>
+                </div>
+                <div className="toolbar-actions">
+                  <button
+                    onClick={() => {
+                      setMessage(
+                        writeSave(book.slug, slot, state)
+                          ? `Saved to slot ${slot}.`
+                          : 'Could not save: browser storage is unavailable.',
+                      );
+                      refresh();
+                    }}
+                  >
+                    Save
+                  </button>
+                  <button disabled={!save} onClick={() => save && load(save.state)}>
+                    Load
+                  </button>
+                  <button
+                    className="ghost"
+                    disabled={!save}
+                    onClick={() => {
+                      deleteSave(book.slug, slot);
+                      refresh();
+                    }}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="toolbar-actions">
+          <button onClick={exportSave}>Export to file</button>
+          <button onClick={() => fileRef.current?.click()}>Import from file</button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json,.json"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void importSave(file);
+              e.target.value = '';
+            }}
+          />
+        </div>
+        {message && <p className="muted">{message}</p>}
+      </div>
+    </div>
+  );
+}

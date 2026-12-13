@@ -1,0 +1,11 @@
+{
+  "name": "@litrpg-cyoa/reader",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@litrpg-cyoa/engine": "*",
+    "marked": "^14.1.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  }
+}
