@@ -170,6 +170,12 @@ a:focus-visible {
   font-size: 0.9rem;
 }
 
+.book-progress {
+  margin-top: 0.75rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 .cta {
   margin-top: auto;
   padding-top: 1rem;
