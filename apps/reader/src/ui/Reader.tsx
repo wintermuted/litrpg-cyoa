@@ -99,12 +99,21 @@ export function Reader({
   const [showSaves, setShowSaves] = useState(false);
   const [showFlags, setShowFlags] = useState(false);
   const [choosingOrigin, setChoosingOrigin] = useState(!!initial.choosingOrigin);
-  const [collection, setCollection] = useState(() =>
-    book.endings?.length ? readEndings(book.slug) : { ids: [] },
-  );
+  const debug = new URLSearchParams(window.location.search).has('debug');
+  const collectEnding = (next: GameState | null, known: string[]) => {
+    const reached = next?.scene.ending
+      ? book.endings?.find((entry) => entry.passage === next.scene.passageId)
+      : undefined;
+    return reached && !debug && !known.includes(reached.passage)
+      ? recordEnding(book.slug, reached.passage, known)
+      : undefined;
+  };
+  const [collection, setCollection] = useState(() => {
+    const stored = book.endings?.length ? readEndings(book.slug) : { ids: [] };
+    return collectEnding(initial.state, stored.ids) ?? stored;
+  });
   const originHeading = useRef<HTMLHeadingElement>(null);
   const logRef = useRef<HTMLOListElement>(null);
-  const debug = new URLSearchParams(window.location.search).has('debug');
   const [diceOverride, setDiceOverride] = useState<DiceOverride>();
   const override = debug ? diceOverride : undefined;
   const ending = state?.scene.ending
@@ -128,12 +137,6 @@ export function Reader({
   }, [book.slug, state, shouldWriteSave]);
 
   useEffect(() => {
-    if (ending && !debug && !collection.ids.includes(ending.passage)) {
-      setCollection(recordEnding(book.slug, ending.passage, collection.ids));
-    }
-  }, [book.slug, collection.ids, debug, ending]);
-
-  useEffect(() => {
     if (choosingOrigin) originHeading.current?.focus();
   }, [choosingOrigin]);
 
@@ -151,6 +154,8 @@ export function Reader({
   const go = (next: GameState, { resetLevelUpDeferral = false, keepScroll = false } = {}) => {
     if (state) setHistory((h) => [...h.slice(-(MAX_UNDO - 1)), state]);
     setState(next);
+    const updated = collectEnding(next, collection.ids);
+    if (updated) setCollection(updated);
     setChoosingOrigin(false);
     setStateGeneration((generation) => generation + 1);
     if (resetLevelUpDeferral) setLevelUpGeneration((generation) => generation + 1);
