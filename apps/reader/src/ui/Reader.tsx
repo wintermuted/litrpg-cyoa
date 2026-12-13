@@ -76,10 +76,12 @@ export function Reader({
   book,
   resumeSlot,
   startNew,
+  reducedMotion,
 }: {
   book: BookDef;
   resumeSlot?: string;
   startNew?: boolean;
+  reducedMotion: boolean;
 }) {
   const [initial] = useState(() => initialState(book, resumeSlot, startNew));
   useEffect(() => {
@@ -162,7 +164,9 @@ export function Reader({
     setShouldWriteSave(true);
     setNotice(undefined);
     const ongoingRound = !!state?.combat && !!next.combat && next.combat.round > state.combat.round;
-    if (!keepScroll && !ongoingRound) window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!keepScroll && !ongoingRound) {
+      window.scrollTo({ top: 0, behavior: reducedMotion ? 'instant' : 'smooth' });
+    }
   };
   const attempt = (
     fn: () => GameState,

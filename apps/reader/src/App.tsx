@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import books from 'virtual:books';
 import { Library } from './ui/Library';
 import { Reader } from './ui/Reader';
+import { ReadingSettings, useReadingSettings } from './ui/ReadingSettings';
 
 function useHash(): string {
   const [hash, setHash] = useState(window.location.hash);
@@ -14,6 +15,7 @@ function useHash(): string {
 }
 
 export function App() {
+  const preferences = useReadingSettings();
   const hash = useHash();
   const match = /^#\/book\/([\w-]+)/.exec(hash);
   const book = match ? books.find((b) => b.slug === match[1]) : undefined;
@@ -31,9 +33,12 @@ export function App() {
         <a href="#/" className="brand">
           <span aria-hidden="true">📖</span> Lit RPG Adventures
         </a>
-        <a className="art-credits-link" href={`${import.meta.env.BASE_URL}art-credits.html`}>
-          Art credits
-        </a>
+        <div className="topbar-actions">
+          <ReadingSettings {...preferences} />
+          <a className="art-credits-link" href={`${import.meta.env.BASE_URL}art-credits.html`}>
+            Art credits
+          </a>
+        </div>
       </header>
       {match ? (
         book ? (
@@ -42,6 +47,7 @@ export function App() {
             book={book}
             resumeSlot={params.get('slot') ?? undefined}
             startNew={params.has('new')}
+            reducedMotion={preferences.reducedMotion}
           />
         ) : (
           <main className="empty">
