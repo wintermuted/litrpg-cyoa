@@ -38,12 +38,38 @@ export interface Check {
   label?: string;
 }
 
+export interface Combat {
+  enemy: string;
+  victory: string;
+  defeat: string;
+  flee?: string;
+}
+
+export interface EnemyDef {
+  id: string;
+  name: string;
+  hp: number;
+  attack: number;
+  defense: number;
+  damage: number;
+  fleeDc: number;
+}
+
+export interface CombatState extends Combat {
+  hp: number;
+  round: number;
+  log: string[];
+}
+
+export type CombatAction = { kind: 'attack' | 'defend' | 'flee' } | { kind: 'item'; item: string };
+
 export type StoryNode =
   | { kind: 'text'; text: string }
   | { kind: 'interp'; expr: Expr }
   | { kind: 'if'; cond: Expr; then: StoryNode[]; else: StoryNode[] }
   | { kind: 'effect'; effect: Effect }
   | { kind: 'choice'; choice: Choice }
+  | { kind: 'combat'; combat: Combat }
   | { kind: 'check'; check: Check };
 
 export type IfNode = Extract<StoryNode, { kind: 'if' }>;
@@ -68,6 +94,7 @@ export interface ItemDef {
   id: string;
   name: string;
   description?: string;
+  heal?: number;
 }
 
 export interface Trigger {
@@ -86,6 +113,7 @@ export interface BookDef {
   player: { name: string };
   stats: StatDef[];
   items: ItemDef[];
+  enemies: EnemyDef[];
   inventory: Record<string, number>;
   flags: Record<string, Value>;
   triggers: Trigger[];
@@ -135,6 +163,7 @@ export interface Scene {
   checks: SceneCheck[];
   ending: boolean;
   lastRoll?: RollResult;
+  combatLog?: string[];
 }
 
 export interface GameState {
@@ -150,4 +179,5 @@ export interface GameState {
   rng: number;
   turn: number;
   scene: Scene;
+  combat?: CombatState;
 }

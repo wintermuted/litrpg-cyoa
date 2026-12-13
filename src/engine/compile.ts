@@ -1,7 +1,7 @@
 import { parse as parseYaml } from 'yaml';
 import { FUNCTIONS, nameArg, parseExpr, splitRef } from './expr';
 import { parsePassages, walkNodes } from './passage';
-import { ID_RE, type BookDef, type Expr, type ItemDef, type Passage, type StatDef, type Trigger, type Value } from './types';
+import { ID_RE, type BookDef, type EnemyDef, type Expr, type ItemDef, type Passage, type StatDef, type Trigger, type Value } from './types';
 
 export interface SourceFile {
   file: string;
@@ -125,11 +125,35 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
     else if (isObj(def)) {
       const item: ItemDef = { id, name: typeof def.name === 'string' ? def.name : id };
       if (typeof def.description === 'string') item.description = def.description;
+      if (def.heal !== undefined) {
+        if (!isNum(def.heal) || !Number.isInteger(def.heal) || def.heal <= 0) err('book.yaml', `Item '${id}' heal must be a positive whole number`);
+        else item.heal = def.heal;
+      }
       items.push(item);
     } else err('book.yaml', `Item '${id}' must be a name or a mapping`);
   }
   const itemIds = new Set(items.map((i) => i.id));
   const statIds = new Set(stats.map((s) => s.id));
+
+  const enemies: EnemyDef[] = [];
+  for (const [id, def] of Object.entries(mapping('enemies'))) {
+    if (!ID_RE.test(id) || !isObj(def)) {
+      err('book.yaml', `Enemy '${id}' must have a valid id and a stat mapping`);
+      continue;
+    }
+    const enemy: EnemyDef = { id, name: typeof def.name === 'string' ? def.name : id, hp: 6, attack: 0, defense: 10, damage: 2, fleeDc: 10 };
+    for (const key of ['hp', 'attack', 'defense', 'damage', 'fleeDc'] as const) {
+      if (def[key] === undefined && key !== 'hp') continue;
+      const value = def[key];
+      if (!isNum(value) || !Number.isSafeInteger(value) || value < (key === 'hp' || key === 'damage' ? 1 : 0)) {
+        err('book.yaml', `Enemy '${id}' ${key} must be a ${key === 'hp' || key === 'damage' ? 'positive' : 'non-negative'} whole number`);
+      } else enemy[key] = value;
+    }
+    enemies.push(enemy);
+  }
+  if ((enemies.length || items.some((item) => item.heal)) && !statIds.has('hp')) err('book.yaml', "Combat and healing items require an 'hp' stat");
+  const hp = stats.find((stat) => stat.id === 'hp');
+  if (enemies.length && hp?.min !== undefined && hp.min > 0) err('book.yaml', "Combat requires the 'hp' stat minimum to allow zero");
 
   const inventory: Record<string, number> = {};
   for (const [id, n] of Object.entries(mapping('inventory'))) {
@@ -156,7 +180,7 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
   }
 
   // Passages
-  const passages: Record<string, Passage> = {};
+  const passages: Record<string, Passage> = Object.create(null);
   if (!files.length) err('', 'No passage files (*.md) found');
   for (const f of files) {
     const r = parsePassages(f.text, f.file);
@@ -252,8 +276,16 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
 
   for (const p of Object.values(passages)) {
     const where = `${p.file}:${p.line} (${p.id})`;
+    let combats = 0;
     walkNodes(p.body, (n) => {
       switch (n.kind) {
+        case 'combat':
+          combats++;
+          if (!enemies.some((enemy) => enemy.id === n.combat.enemy)) err(where, `Unknown enemy '${n.combat.enemy}'`);
+          for (const target of [n.combat.victory, n.combat.defeat, ...(n.combat.flee ? [n.combat.flee] : [])]) {
+            if (!passages[target]) err(where, `Combat goes to unknown passage '${target}'`);
+          }
+          return;
         case 'interp':
           return checkExpr(n.expr, where);
         case 'if':
@@ -283,6 +315,7 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
           return;
       }
     });
+    if (combats > 1) err(where, 'Only one combat directive is allowed per passage');
   }
 
   // Reachability from the start passage (trigger destinations are reachable from anywhere).
@@ -294,7 +327,7 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
       if (seen.has(id)) continue;
       seen.add(id);
       walkNodes(passages[id].body, (n) => {
-        const targets = n.kind === 'choice' ? [n.choice.target] : n.kind === 'check' ? [n.check.success, n.check.failure] : [];
+        const targets = n.kind === 'choice' ? [n.choice.target] : n.kind === 'check' ? [n.check.success, n.check.failure] : n.kind === 'combat' ? [n.combat.victory, n.combat.defeat, ...(n.combat.flee ? [n.combat.flee] : [])] : [];
         for (const t of targets) if (passages[t] && !seen.has(t)) queue.push(t);
       });
     }
@@ -304,6 +337,6 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
   }
 
   if (errors.length) return { errors, warnings };
-  const content = { slug, title, author, description, cover, start, player, stats, items, inventory, flags, triggers, passages };
+  const content = { slug, title, author, description, cover, start, player, stats, items, enemies, inventory, flags, triggers, passages };
   return { book: { ...content, version: hash(JSON.stringify(content)) }, errors, warnings };
 }

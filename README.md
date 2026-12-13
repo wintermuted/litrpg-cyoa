@@ -9,6 +9,7 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
 - **Stats and inventory** on a live character sheet, with min/max clamping.
 - **Flags** for story state, plus conditional text and choices that are hidden or locked until a condition is met.
 - **Dice and skill checks** such as `dex + 2d6 >= 9`, with an animated result.
+- **Round-based combat** against enemy stat blocks: Attack, Defend, Use item and Flee, with enemy health and a persistent combat log.
 - **Triggers** such as "if health drops to 0, go to the death passage".
 - **Autosave, undo, three save slots and export/import** of saves, all stored in `localStorage`. There is no backend.
 - **Build-time validation:** broken links, typos in names, unreachable passages and syntax errors fail the build with the file and line.
@@ -55,4 +56,4 @@ Pushing to `main` runs lint, type-check, tests and the build, then deploys to Gi
 ## Roadmap
 
 - A visual node-graph editor that reads and writes the same file format.
-- Combat, XP and leveling, and character creation as engine extensions.
+- XP and leveling, and character creation as engine extensions.

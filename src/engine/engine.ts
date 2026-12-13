@@ -1,9 +1,12 @@
 import { evaluate, splitRef, toNum, truthy, type EvalContext } from './expr';
 import { createRng, randomSeed } from './rng';
-import type { BookDef, DiceRoll, Effect, GameState, RollResult, Scene, SceneCheck, SceneChoice, StoryNode } from './types';
+import { walkNodes } from './passage';
+import type { BookDef, Combat, CombatAction, CombatState, DiceRoll, Effect, GameState, RollResult, Scene, SceneCheck, SceneChoice, StoryNode } from './types';
 
 const MAX_TRIGGER_DEPTH = 5;
 const COMPARISONS = ['<', '<=', '>', '>=', '==', '!='];
+
+const hasPassage = (book: BookDef, id: unknown): id is string => typeof id === 'string' && Object.hasOwn(book.passages, id);
 
 export function newGame(book: BookDef, seed: number = randomSeed()): GameState {
   const state: GameState = {
@@ -70,6 +73,7 @@ interface RenderOut {
   markdown: string;
   choices: SceneChoice[];
   checks: SceneCheck[];
+  combat?: Combat;
 }
 
 function render(nodes: StoryNode[], book: BookDef, ctx: EvalContext & { state: GameState }, out: RenderOut): void {
@@ -110,6 +114,9 @@ function render(nodes: StoryNode[], book: BookDef, ctx: EvalContext & { state: G
           failure: n.check.failure,
         });
         break;
+      case 'combat':
+        out.combat = n.combat;
+        break;
     }
   }
 }
@@ -120,9 +127,10 @@ function render(nodes: StoryNode[], book: BookDef, ctx: EvalContext & { state: G
  * to death") are evaluated afterwards.
  */
 export function enterPassage(book: BookDef, prev: GameState, id: string, lastRoll?: RollResult, depth = 0): GameState {
-  const passage = book.passages[id];
+  const passage = hasPassage(book, id) ? book.passages[id] : undefined;
   if (!passage) throw new Error(`Unknown passage '${id}'`);
   const state = structuredClone(prev);
+  delete state.combat;
   state.visited[id] = (state.visited[id] ?? 0) + 1;
   state.turn++;
   const rng = createRng(state.rng);
@@ -135,10 +143,19 @@ export function enterPassage(book: BookDef, prev: GameState, id: string, lastRol
     markdown: out.markdown.trim(),
     choices: out.choices,
     checks: out.checks,
-    ending: out.choices.length === 0 && out.checks.length === 0,
+    ending: !out.combat && out.choices.length === 0 && out.checks.length === 0,
   };
   if (lastRoll) scene.lastRoll = lastRoll;
   state.scene = scene;
+  if (out.combat) {
+    const enemy = book.enemies.find((e) => e.id === out.combat!.enemy);
+    if (!enemy) throw new Error(`Unknown enemy '${out.combat.enemy}'`);
+    state.combat = { ...out.combat, hp: enemy.hp, round: 0, log: [`${enemy.name} blocks your path.`] };
+    if (state.stats.hp <= 0) {
+      if (depth >= MAX_TRIGGER_DEPTH) throw new Error('Combat defeat passages form a loop');
+      return enterPassage(book, state, out.combat.defeat, lastRoll, depth + 1);
+    }
+  }
 
   if (depth < MAX_TRIGGER_DEPTH) {
     for (const trigger of book.triggers) {
@@ -151,6 +168,7 @@ export function enterPassage(book: BookDef, prev: GameState, id: string, lastRol
 }
 
 export function choose(book: BookDef, state: GameState, choiceId: number): GameState {
+  if (state.combat) throw new Error('Finish combat before choosing a passage');
   const choice = state.scene.choices[choiceId];
   if (!choice) throw new Error('That choice is not available');
   if (choice.locked) throw new Error(`That choice is locked (requires ${choice.requirement ?? 'something you lack'})`);
@@ -158,6 +176,7 @@ export function choose(book: BookDef, state: GameState, choiceId: number): GameS
 }
 
 export function rollCheck(book: BookDef, state: GameState, checkId: number): GameState {
+  if (state.combat) throw new Error('Finish combat before rolling a check');
   const check = state.scene.checks[checkId];
   if (!check) throw new Error('That check is not available');
   const next = structuredClone(state);
@@ -180,6 +199,74 @@ export function rollCheck(book: BookDef, state: GameState, checkId: number): Gam
   return enterPassage(book, next, result.success ? check.success : check.failure, result);
 }
 
+export function combatAction(book: BookDef, state: GameState, action: CombatAction): GameState {
+  if (!state.combat) throw new Error('No combat is active');
+  const enemy = book.enemies.find((e) => e.id === state.combat!.enemy);
+  if (!enemy) throw new Error(`Unknown enemy '${state.combat.enemy}'`);
+  if (action.kind === 'flee' && !state.combat.flee) throw new Error('You cannot flee this fight');
+  const item = action.kind === 'item' ? book.items.find((i) => i.id === action.item) : undefined;
+  if (action.kind === 'item' && (!item?.heal || !(state.inventory[action.item] > 0))) throw new Error('That healing item is not available');
+  const next = structuredClone(state);
+  const combat = next.combat!;
+  const rng = createRng(next.rng);
+  const roll = (sides: number) => rng.int(1, sides);
+  combat.round++;
+  next.turn++;
+  delete next.scene.lastRoll;
+  const log = (text: string) => combat.log.push(`Round ${combat.round}: ${text}`);
+  const finish = (target: string) => {
+    next.rng = rng.seed;
+    const result = enterPassage(book, next, target);
+    result.scene.combatLog = [...combat.log];
+    return result;
+  };
+  switch (action.kind) {
+    case 'attack': {
+      const hit = roll(20) + (next.stats.str ?? 0);
+      if (hit >= enemy.defense) {
+        const damage = Math.max(1, roll(6) + (next.stats.str ?? 0));
+        combat.hp = Math.max(0, combat.hp - damage);
+        log(`Attack ${hit} vs ${enemy.defense}: dealt ${damage} damage.`);
+      } else log(`Attack ${hit} vs ${enemy.defense}: missed.`);
+      if (combat.hp === 0) {
+        log(`Defeated ${enemy.name}.`);
+        return finish(combat.victory);
+      }
+      break;
+    }
+    case 'defend':
+      log('Defended: +5 defense this round.');
+      break;
+    case 'item': {
+      next.inventory[action.item]--;
+      const before = next.stats.hp;
+      next.stats.hp = clampStat(book, 'hp', before + item!.heal!);
+      log(`Used ${item!.name}: restored ${next.stats.hp - before} health.`);
+      break;
+    }
+    case 'flee': {
+      const escape = roll(20) + (next.stats.dex ?? 0);
+      log(`Flee ${escape} vs ${enemy.fleeDc}: ${escape >= enemy.fleeDc ? 'escaped' : 'failed'}.`);
+      if (escape >= enemy.fleeDc) return finish(combat.flee!);
+      break;
+    }
+    default:
+      throw new Error('Unknown combat action');
+  }
+  const defense = 10 + (next.stats.dex ?? 0) + (action.kind === 'defend' ? 5 : 0);
+  const hit = roll(20) + enemy.attack;
+  if (hit >= defense) {
+    next.stats.hp = clampStat(book, 'hp', Math.max(0, next.stats.hp - enemy.damage));
+    log(`${enemy.name} attack ${hit} vs ${defense}: dealt ${enemy.damage} damage.`);
+  } else log(`${enemy.name} attack ${hit} vs ${defense}: missed.`);
+  if (next.stats.hp <= 0) {
+    log('You were defeated.');
+    return finish(combat.defeat);
+  }
+  next.rng = rng.seed;
+  return next;
+}
+
 export type SaveCheck = { ok: true; state: GameState; warning?: string } | { ok: false; reason: string };
 
 /** Validates untrusted save data (localStorage or an imported file) against a book. */
@@ -194,9 +281,34 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     return { ok: false, reason: 'This save file is damaged.' };
   }
   const targets = [scene.passageId, ...scene.choices.map((c) => c.target), ...scene.checks.flatMap((c) => [c.success, c.failure])];
-  const missing = targets.find((t) => typeof t !== 'string' || !book.passages[t]);
-  if (missing !== undefined) {
-    return { ok: false, reason: `The book has changed and passage '${String(missing)}' no longer exists.` };
+  const missing = targets.findIndex((t) => !hasPassage(book, t));
+  if (missing !== -1) {
+    return { ok: false, reason: `The book has changed and passage '${String(targets[missing])}' no longer exists.` };
+  }
+  const updated = s.bookVersion !== book.version;
+  let combat: CombatState | undefined;
+  if (s.combat !== undefined) {
+    const c = s.combat;
+    const enemy = c && book.enemies.find((e) => e.id === c.enemy);
+    let declared = undefined as Combat | undefined;
+    walkNodes(book.passages[scene.passageId].body, (n) => {
+      if (declared || n.kind !== 'combat' || n.combat.enemy !== c?.enemy) return;
+      // Same book version: targets must match exactly. After a book update, adopt the current targets.
+      if (updated || (n.combat.victory === c.victory && n.combat.defeat === c.defeat && n.combat.flee === c.flee)) declared = n.combat;
+    });
+    if (!c || !enemy || !declared || typeof c.hp !== 'number' || !Number.isFinite(c.hp) || c.hp <= 0 ||
+      (!updated && c.hp > enemy.hp) ||
+      !Number.isSafeInteger(c.round) || c.round < 0 || !Array.isArray(c.log) || !c.log.every((line) => typeof line === 'string') ||
+      typeof s.stats?.hp !== 'number' || !Number.isFinite(s.stats.hp) || s.stats.hp <= 0) {
+      return { ok: false, reason: 'This save has damaged or incompatible combat data.' };
+    }
+    const { victory, defeat, flee } = declared as Combat;
+    combat = { ...structuredClone(c), victory, defeat, hp: Math.min(c.hp, enemy.hp) };
+    if (flee) combat.flee = flee;
+    else delete combat.flee;
+  }
+  if (scene.combatLog !== undefined && (!Array.isArray(scene.combatLog) || !scene.combatLog.every((line) => typeof line === 'string'))) {
+    return { ok: false, reason: 'This save has a damaged combat log.' };
   }
   const state: GameState = {
     format: 1,
@@ -210,8 +322,9 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     rng: typeof s.rng === 'number' ? s.rng >>> 0 : randomSeed(),
     turn: typeof s.turn === 'number' ? s.turn : 0,
     scene: structuredClone(scene),
+    ...(combat ? { combat } : {}),
   };
   const warning =
-    s.bookVersion !== book.version ? 'This book was updated after this save was made. You can keep playing, but some text may differ.' : undefined;
+    updated ? 'This book was updated after this save was made. You can keep playing, but some text may differ.' : undefined;
   return warning ? { ok: true, state, warning } : { ok: true, state };
 }

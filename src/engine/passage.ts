@@ -1,5 +1,5 @@
 import { parseExpr } from './expr';
-import { ID_RE, type Check, type Choice, type Effect, type Expr, type IfNode, type Passage, type StoryNode } from './types';
+import { ID_RE, type Check, type Choice, type Combat, type Effect, type Expr, type IfNode, type Passage, type StoryNode } from './types';
 
 export interface ParseError {
   line: number;
@@ -7,7 +7,7 @@ export interface ParseError {
 }
 
 const HEADING = /^##\s+(\S+)\s*$/;
-const DIRECTIVE = /^\{\s*(set|give|take|stat|check|if|else|\/if)\s*(:|\})/;
+const DIRECTIVE = /^\{\s*(set|give|take|stat|check|combat|if|else|\/if)\s*(:|\})/;
 // A single `|` (not part of `||`) followed by `if:` or `req:`.
 const CHOICE_COND = /(?<!\|)\|(?!\|)\s*(if|req)\s*:/;
 
@@ -111,6 +111,11 @@ export function parseBody(body: string, firstLine = 1): { nodes: StoryNode[]; er
       const m = DIRECTIVE.exec(body.slice(i));
       if (m) {
         const close = body.indexOf('}', i);
+        if (close < 0) {
+          fail(i, 'Unclosed directive: missing "}"');
+          buf += body.slice(i);
+          break;
+        }
         kind = 'directive';
         keyword = m[1];
         inner = m[2] === ':' ? body.slice(i + m[0].length, close) : '';
@@ -153,6 +158,8 @@ export function parseBody(body: string, firstLine = 1): { nodes: StoryNode[]; er
         if (!stack.pop()) throw new Error('{/if} without a matching {if: ...}');
       } else if (keyword === 'check') {
         out().push({ kind: 'check', check: parseCheck(inner) });
+      } else if (keyword === 'combat') {
+        out().push({ kind: 'combat', combat: parseCombat(inner) });
       } else {
         out().push({ kind: 'effect', effect: parseEffect(keyword, inner) });
       }
@@ -201,6 +208,12 @@ export function parseCheck(inner: string): Check {
   const check: Check = { expr: parseExpr(source), source, success, failure };
   if (label) check.label = label;
   return check;
+}
+
+export function parseCombat(inner: string): Combat {
+  const match = /^\s*([A-Za-z_]\w*)\s*->\s*([A-Za-z_]\w*)\s*\|\s*([A-Za-z_]\w*)(?:\s*\|\s*([A-Za-z_]\w*))?\s*$/.exec(inner);
+  if (!match) throw new Error('Combat needs "{combat: enemy_id -> victory_id | defeat_id | optional_flee_id}"');
+  return { enemy: match[1], victory: match[2], defeat: match[3], ...(match[4] ? { flee: match[4] } : {}) };
 }
 
 export function parseEffect(keyword: string, inner: string): Effect {

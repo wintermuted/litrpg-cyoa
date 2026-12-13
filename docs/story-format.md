@@ -54,7 +54,7 @@ Rain hammers the broken roof. You have {{gold}} gold.
 [[Approach the guard -> guard]]
 ```
 
-A passage with no choices and no checks is an **ending**. The reader shows "The End" with a "Play again" button.
+A passage with no choices, checks or combat is an **ending**. The reader shows "The End" with a "Play again" button.
 
 ## Choices
 
@@ -82,6 +82,40 @@ Effects run when the player enters the passage, top to bottom. Text and choices 
 ```
 
 The reader shows a 🎲 button with the label (the third part is optional). Clicking it rolls the dice, shows the result and goes to the success or failure passage. When the check is a comparison, the reader shows both sides, for example `dex + 2d6 → 10 >= 9`.
+
+## Combat encounters
+
+Declare enemies and optional healing consumables in `book.yaml`:
+
+```yaml
+enemies:
+  goblin: { name: Vault goblin, hp: 8, attack: 2, defense: 11, damage: 2, fleeDc: 10 }
+items:
+  potion: { name: Healing potion, heal: 4 }
+inventory: { potion: 1 }
+```
+
+Enemy `hp` is required; other defaults are `attack: 0`, `defense: 10`, `damage: 2`, `fleeDc: 10`.
+Values are whole numbers: health, damage and item healing must be positive; other enemy stats must be non-negative.
+Combat requires a player `hp` stat whose minimum permits zero. Player `str` and `dex` are optional (default modifiers are zero).
+
+```markdown
+## guardian
+A goblin bars your way.
+{combat: goblin -> treasure | death | entrance}
+```
+
+Targets are victory, defeat and optional successful fleeing, in that order. Enemy ids and all targets are validated and combat targets count toward passage reachability.
+Only one combat directive is allowed per passage, including conditional branches. Other passage choices and checks are unavailable during the fight.
+
+Each action takes one round. Attack rolls `1d20 + str` against enemy defense; a hit deals `max(1, 1d6 + str)` damage.
+Defend adds 5 to player defense for that round. Use item consumes one healing item and restores its `heal` amount, clamped to the health maximum.
+Flee rolls `1d20 + dex` against `fleeDc`; without a flee target the action is disabled.
+Unless defeated or successfully escaped, the enemy rolls `1d20 + attack` against `10 + dex` (plus the Defend bonus) and deals its fixed damage on a hit.
+Ties hit or escape. Zero enemy health routes to victory immediately; zero player health routes to defeat before global passage triggers run.
+
+The reader displays enemy health and a round-by-round dice log, including the final outcome after leaving combat.
+Re-entering the encounter starts a fresh fight. Saves and undo retain enemy health, round, log and RNG without replaying passage effects; loading or undoing and repeating an action produces the same dice.
 
 ## Conditional text
 
@@ -117,4 +151,4 @@ Progress autosaves to the browser after every move. Players can also:
 - use three manual save slots
 - export a save to a JSON file and import it again
 
-Saves remember the dice RNG state, so reloading a save doesn't let the player reroll. If you edit a book, older saves still load as long as the passage they're on still exists. The reader warns that the book has changed.
+Saves remember the dice RNG state, so reloading a save doesn't let the player reroll. If you edit a book, older saves still load as long as the passage they're on still exists. The reader warns that the book has changed. A save made mid-fight adopts the passage's current combat outcomes, and enemy health is capped at the enemy's new maximum. If an autosave can't be restored, the reader keeps it as a backup and starts a new run.

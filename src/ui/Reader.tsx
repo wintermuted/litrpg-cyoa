@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { marked } from 'marked';
-import { checkSave, choose, newGame, rollCheck, type BookDef, type GameState } from '../engine';
+import { checkSave, choose, combatAction, newGame, rollCheck, type BookDef, type GameState } from '../engine';
 import { CharacterSheet } from './CharacterSheet';
 import { DiceRoll } from './DiceRoll';
 import { SaveMenu } from './SaveMenu';
-import { AUTOSAVE, readSave, writeSave } from './storage';
+import { AUTOSAVE, AUTOSAVE_BACKUP, readSave, writeSave } from './storage';
 
 const MAX_UNDO = 50;
 
@@ -13,7 +13,9 @@ function initialState(book: BookDef): { state: GameState; notice?: string } {
   if (!saved) return { state: newGame(book) };
   const result = checkSave(book, saved.state);
   if (result.ok) return { state: result.state, notice: result.warning };
-  return { state: newGame(book), notice: `Your previous run couldn't be restored, so a new one has started. ${result.reason}` };
+  // Keep the unreadable run so it can be restored if the book changes back.
+  writeSave(book.slug, AUTOSAVE_BACKUP, saved.state);
+  return { state: newGame(book), notice: `Your previous run couldn't be restored, so a new one has started (the old autosave was kept as a backup). ${result.reason}` };
 }
 
 export function Reader({ book }: { book: BookDef }) {
@@ -23,6 +25,12 @@ export function Reader({ book }: { book: BookDef }) {
   const [notice, setNotice] = useState(initial.notice);
   const [showSaves, setShowSaves] = useState(false);
   const [showFlags, setShowFlags] = useState(false);
+  const logRef = useRef<HTMLOListElement>(null);
+
+  useEffect(() => {
+    const list = logRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [state]);
 
   useEffect(() => {
     writeSave(book.slug, AUTOSAVE, state);
@@ -40,7 +48,8 @@ export function Reader({ book }: { book: BookDef }) {
     setHistory((h) => [...h.slice(-(MAX_UNDO - 1)), state]);
     setState(next);
     setNotice(undefined);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const ongoingRound = !!state.combat && !!next.combat && next.combat.round > state.combat.round;
+    if (!ongoingRound) window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const attempt = (fn: () => GameState) => {
     try {
@@ -58,6 +67,9 @@ export function Reader({ book }: { book: BookDef }) {
   };
 
   const { scene } = state;
+  const enemy = book.enemies.find((e) => e.id === state.combat?.enemy);
+  const combatLog = [...(scene.combatLog ?? []), ...(state.combat?.log ?? [])];
+  const showCombatLog = !!state.combat || !!scene.combatLog;
   return (
     <div className="reader">
       <main className="story">
@@ -85,7 +97,38 @@ export function Reader({ book }: { book: BookDef }) {
 
         <article className="passage" dangerouslySetInnerHTML={{ __html: html }} />
 
-        {(scene.choices.length > 0 || scene.checks.length > 0) && (
+        {state.combat && enemy && (
+          <section className="combat" aria-label="Combat encounter">
+            <h2>{enemy.name}</h2>
+            <p>Enemy health: {state.combat.hp} / {enemy.hp} · Round {state.combat.round + 1}</p>
+            <progress aria-label="Enemy health" value={state.combat.hp} max={enemy.hp} />
+            <div className="toolbar-actions">
+              <button onClick={() => attempt(() => combatAction(book, state, { kind: 'attack' }))}>Attack</button>
+              <button onClick={() => attempt(() => combatAction(book, state, { kind: 'defend' }))}>Defend</button>
+              <button disabled={!state.combat.flee} onClick={() => attempt(() => combatAction(book, state, { kind: 'flee' }))}>Flee</button>
+            </div>
+            <fieldset>
+              <legend>Use item</legend>
+              {book.items.filter((item) => item.heal).map((item) => (
+                <button key={item.id} disabled={!(state.inventory[item.id] > 0)}
+                  onClick={() => attempt(() => combatAction(book, state, { kind: 'item', item: item.id }))}>
+                  {item.name} ({state.inventory[item.id] ?? 0})
+                </button>
+              ))}
+              {!book.items.some((item) => item.heal) && <p>No healing items in this book.</p>}
+            </fieldset>
+          </section>
+        )}
+        {showCombatLog && (
+          <section className="combat-log" aria-label="Combat log">
+            <h3>Combat log</h3>
+            <ol ref={logRef} aria-live="polite" aria-relevant="additions">
+              {combatLog.map((line, index) => <li key={index}>{line}</li>)}
+            </ol>
+          </section>
+        )}
+
+        {!state.combat && (scene.choices.length > 0 || scene.checks.length > 0) && (
           <ul className="choices">
             {scene.checks.map((c) => (
               <li key={`check-${c.id}`}>
