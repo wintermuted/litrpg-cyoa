@@ -8,6 +8,10 @@ start: chapel
 player:
   name: Wren
 
+leveling:
+  thresholds: [0, 25, 75, 150]
+  pointsPerLevel: 2
+
 stats:
   hp: { name: Health, default: 10, min: 0, max: 10 }
   str: { name: Strength, default: 2, min: 0, max: 5 }
@@ -24,7 +28,7 @@ items:
   potion: { name: Healing potion, description: Restores 4 health in combat., heal: 4 }
 
 enemies:
-  goblin: { name: Vault goblin, hp: 8, attack: 2, defense: 11, damage: 2, fleeDc: 10 }
+  goblin: { name: Vault goblin, hp: 8, attack: 2, defense: 11, damage: 2, fleeDc: 10, xp: 50 }
 
 inventory:
   gold: 5

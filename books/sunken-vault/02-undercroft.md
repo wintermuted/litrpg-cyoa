@@ -32,6 +32,9 @@ You drag yourself out, coughing. Your torch is gone. *Health: {{hp}}.*
 [[Catch your breath -> landing]]
 
 ## swim_ok
+{if: !visited(vault_door)}
+{xp: +25}
+{/if}
 You kick hard and reach the altar. Bolted to it is a medallion crusted with coral.
 {give: sigil}
 You pry the **drowned sigil** loose.
@@ -52,6 +55,9 @@ A slab gives way and you tumble down in a shower of grit.
 [[Back to the landing -> landing]]
 
 ## rubble_ok
+{if: !visited(vault_door)}
+{xp: +25}
+{/if}
 At the top of the pile lies a long-dead delver still wearing an **iron gauntlet**, and a pouch.
 {give: gauntlet}
 {stat: str +2}
@@ -68,6 +74,7 @@ A round door of green bronze, crusted with barnacles. In its center is a sigil-s
 {check: dex + 2d6 >= 10 -> vault | jammed | Pick the lock}
 {/if}
 [[Force it open -> forced | req: str >= 4]]
+[[Recall a veteran delver's trick -> forced | req: level >= 2 && wits >= 3]]
 [[Look for another way in -> landing]]
 
 ## jammed

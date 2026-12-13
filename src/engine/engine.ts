@@ -1,7 +1,7 @@
 import { evaluate, splitRef, toNum, truthy, type EvalContext } from './expr';
 import { createRng, randomSeed } from './rng';
 import { walkNodes } from './passage';
-import type { BookDef, Combat, CombatAction, CombatState, DiceRoll, Effect, GameState, RollResult, Scene, SceneCheck, SceneChoice, StoryNode } from './types';
+import type { BookDef, Combat, CombatAction, CombatState, DiceRoll, Effect, Expr, GameState, RollResult, Scene, SceneCheck, SceneChoice, SceneEvalContext, StoryNode } from './types';
 
 const MAX_TRIGGER_DEPTH = 5;
 const COMPARISONS = ['<', '<=', '>', '>=', '==', '!='];
@@ -20,6 +20,12 @@ export function newGame(book: BookDef, seed: number = randomSeed()): GameState {
     player: { ...book.player },
     rng: seed >>> 0,
     turn: 0,
+    sceneSeed: seed >>> 0,
+    sceneDice: {},
+    sceneContexts: {},
+    xp: 0,
+    level: 1,
+    statPoints: 0,
     scene: { passageId: book.start, markdown: '', choices: [], checks: [], ending: false },
   };
   return enterPassage(book, state, book.start);
@@ -36,6 +42,9 @@ function clampStat(book: BookDef, id: string, value: number): number {
 function applyEffect(effect: Effect, book: BookDef, ctx: EvalContext & { state: GameState }): void {
   const { state } = ctx;
   switch (effect.kind) {
+    case 'xp':
+      awardXp(book, state, evaluate(effect.amount, ctx));
+      return;
     case 'set': {
       const value = evaluate(effect.value, ctx);
       const [ns, key] = splitRef(effect.target);
@@ -65,6 +74,79 @@ function applyEffect(effect: Effect, book: BookDef, ctx: EvalContext & { state: 
   }
 }
 
+function levelForXp(book: BookDef, xp: number): number {
+  return book.leveling?.thresholds.filter((threshold) => xp >= threshold).length ?? 1;
+}
+
+function snapshotSceneContext(state: GameState): SceneEvalContext {
+  return {
+    flags: structuredClone(state.flags),
+    inventory: { ...state.inventory },
+    visited: { ...state.visited },
+    player: { ...state.player },
+    xp: state.xp,
+    level: state.level,
+  };
+}
+
+function evaluateGate(expr: Expr, ctx: EvalContext & { state: GameState }, key: string, refresh: boolean): boolean {
+  let state = ctx.state;
+  if (refresh) {
+    const saved = state.sceneContexts[key];
+    if (saved) state = { ...state, ...structuredClone(saved), stats: state.stats };
+  } else {
+    state.sceneContexts[key] = snapshotSceneContext(state);
+  }
+  return truthy(evaluate(expr, {
+    ...ctx,
+    state,
+    rng: ctx.rng,
+    diceCacheKey: key,
+    ...(refresh ? { diceSeed: ctx.state.sceneSeed } : {}),
+  }));
+}
+
+function awardXp(book: BookDef, state: GameState, amount: unknown): void {
+  if (!book.leveling) throw new Error('XP awards require leveling settings');
+  if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 0 || !Number.isSafeInteger(state.xp + amount)) {
+    throw new Error('XP awards must be non-negative safe whole numbers');
+  }
+  state.xp += amount;
+  const level = levelForXp(book, state.xp);
+  state.statPoints += (level - state.level) * book.leveling.pointsPerLevel;
+  state.level = level;
+}
+
+/** Allocations are one immutable move, so undo restores the entire level-up. */
+export function spendStatPoints(book: BookDef, state: GameState, allocations: Record<string, number>): GameState {
+  const next = structuredClone(state);
+  let spent = 0;
+  for (const [id, amount] of Object.entries(allocations)) {
+    const stat = book.stats.find((s) => s.id === id && !s.hidden);
+    if (!book.leveling || !stat || !Number.isSafeInteger(amount) || amount < 0 ||
+      !Number.isFinite(next.stats[id] + amount) || (stat.max !== undefined && next.stats[id] + amount > stat.max)) {
+      throw new Error(`Invalid point allocation for '${id}'`);
+    }
+    spent += amount;
+    next.stats[id] += amount;
+  }
+  if (!Number.isSafeInteger(spent) || spent > state.statPoints) throw new Error('Not enough stat points');
+  next.statPoints -= spent;
+  next.turn++;
+  // Refresh requirements and conditional choices without replaying effects, combat or text dice.
+  const out: RenderOut = { markdown: '', choices: [], checks: [] };
+  render(book.passages[next.scene.passageId].body, book, { book, state: next, rng: createRng(next.sceneSeed) }, out, true);
+  next.scene.choices = out.choices;
+  next.scene.checks = out.checks;
+  if (!next.combat && out.combat) {
+    const enemy = book.enemies.find((entry) => entry.id === out.combat!.enemy);
+    if (!enemy) throw new Error(`Unknown enemy '${out.combat.enemy}'`);
+    next.combat = { ...out.combat, hp: enemy.hp, round: 0, log: [`${enemy.name} blocks your path.`] };
+  }
+  next.scene.ending = !next.combat && !out.combat && !out.choices.length && !out.checks.length;
+  return next;
+}
+
 export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
@@ -76,8 +158,10 @@ interface RenderOut {
   combat?: Combat;
 }
 
-function render(nodes: StoryNode[], book: BookDef, ctx: EvalContext & { state: GameState }, out: RenderOut): void {
-  for (const n of nodes) {
+function render(nodes: StoryNode[], book: BookDef, ctx: EvalContext & { state: GameState }, out: RenderOut, refresh = false, path = 'root'): void {
+  nodes.forEach((n, index) => {
+    const key = `${path}.${index}`;
+    if (refresh && ['text', 'interp', 'effect'].includes(n.kind)) return;
     switch (n.kind) {
       case 'text':
         out.markdown += n.text;
@@ -86,14 +170,14 @@ function render(nodes: StoryNode[], book: BookDef, ctx: EvalContext & { state: G
         out.markdown += escapeHtml(String(evaluate(n.expr, ctx)));
         break;
       case 'if':
-        render(truthy(evaluate(n.cond, ctx)) ? n.then : n.else, book, ctx, out);
+        render(evaluateGate(n.cond, ctx, `${key}:if`, refresh) ? n.then : n.else, book, ctx, out, refresh, key);
         break;
       case 'effect':
         applyEffect(n.effect, book, ctx);
         break;
       case 'choice': {
         const c = n.choice;
-        const ok = c.cond ? truthy(evaluate(c.cond, ctx)) : true;
+        const ok = c.cond ? evaluateGate(c.cond, ctx, `${key}:choice`, refresh) : true;
         if (!ok && c.mode === 'hide') break;
         out.choices.push({
           id: out.choices.length,
@@ -118,7 +202,7 @@ function render(nodes: StoryNode[], book: BookDef, ctx: EvalContext & { state: G
         out.combat = n.combat;
         break;
     }
-  }
+  });
 }
 
 /**
@@ -131,6 +215,9 @@ export function enterPassage(book: BookDef, prev: GameState, id: string, lastRol
   if (!passage) throw new Error(`Unknown passage '${id}'`);
   const state = structuredClone(prev);
   delete state.combat;
+  state.sceneSeed = state.rng;
+  state.sceneDice = {};
+  state.sceneContexts = {};
   state.visited[id] = (state.visited[id] ?? 0) + 1;
   state.turn++;
   const rng = createRng(state.rng);
@@ -230,6 +317,10 @@ export function combatAction(book: BookDef, state: GameState, action: CombatActi
       } else log(`Attack ${hit} vs ${enemy.defense}: missed.`);
       if (combat.hp === 0) {
         log(`Defeated ${enemy.name}.`);
+        if (enemy.xp) {
+          awardXp(book, next, enemy.xp);
+          log(`Gained ${enemy.xp} XP.`);
+        }
         return finish(combat.victory);
       }
       break;
@@ -268,6 +359,31 @@ export function combatAction(book: BookDef, state: GameState, action: CombatActi
 }
 
 export type SaveCheck = { ok: true; state: GameState; warning?: string } | { ok: false; reason: string };
+
+function validSceneCaches(value: unknown): value is { sceneDice: GameState['sceneDice']; sceneContexts: GameState['sceneContexts'] } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const caches = value as Record<string, unknown>;
+  const sceneDice = caches.sceneDice ?? {};
+  const sceneContexts = caches.sceneContexts ?? {};
+  if (!sceneDice || typeof sceneDice !== 'object' || Array.isArray(sceneDice) ||
+    !sceneContexts || typeof sceneContexts !== 'object' || Array.isArray(sceneContexts)) return false;
+  if (!Object.values(sceneDice).every((dice) =>
+    Array.isArray(dice) && dice.length > 0 && dice.every((n) => Number.isSafeInteger(n) && n >= 1 && n <= 1000))) return false;
+  return Object.values(sceneContexts).every((context) => {
+    if (!context || typeof context !== 'object' || Array.isArray(context)) return false;
+    const snapshot = context as Record<string, unknown>;
+    const record = (candidate: unknown) => !!candidate && typeof candidate === 'object' && !Array.isArray(candidate);
+    return record(snapshot.flags) && Object.values(snapshot.flags as Record<string, unknown>).every((v) =>
+      typeof v === 'string' || typeof v === 'boolean' || typeof v === 'number' && Number.isFinite(v)) &&
+      record(snapshot.inventory) && Object.values(snapshot.inventory as Record<string, unknown>).every((n) =>
+        typeof n === 'number' && Number.isSafeInteger(n) && n >= 0) &&
+      record(snapshot.visited) && Object.values(snapshot.visited as Record<string, unknown>).every((n) =>
+        typeof n === 'number' && Number.isSafeInteger(n) && n >= 0) &&
+      !!snapshot.player && typeof snapshot.player === 'object' && typeof (snapshot.player as { name?: unknown }).name === 'string' &&
+      typeof snapshot.xp === 'number' && Number.isSafeInteger(snapshot.xp) && snapshot.xp >= 0 &&
+      typeof snapshot.level === 'number' && Number.isSafeInteger(snapshot.level) && snapshot.level >= 1;
+  });
+}
 
 /** Validates untrusted save data (localStorage or an imported file) against a book. */
 export function checkSave(book: BookDef, data: unknown): SaveCheck {
@@ -310,6 +426,25 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
   if (scene.combatLog !== undefined && (!Array.isArray(scene.combatLog) || !scene.combatLog.every((line) => typeof line === 'string'))) {
     return { ok: false, reason: 'This save has a damaged combat log.' };
   }
+  const legacy = s.xp === undefined && s.level === undefined && s.statPoints === undefined;
+  const xp = legacy ? 0 : s.xp;
+  const changedBook = s.bookVersion !== book.version;
+  if (typeof xp !== 'number' || !Number.isSafeInteger(xp) || xp < 0) {
+    return { ok: false, reason: 'This save has damaged or incompatible leveling data.' };
+  }
+  const level = legacy ? 1 : changedBook ? levelForXp(book, xp) : s.level;
+  const statPoints = legacy ? 0 : s.statPoints;
+  const sceneSeed = s.sceneSeed === undefined ? (typeof s.rng === 'number' ? s.rng >>> 0 : randomSeed()) : s.sceneSeed;
+  if (!validSceneCaches({ sceneDice: s.sceneDice, sceneContexts: s.sceneContexts }) ||
+    typeof sceneSeed !== 'number' || !Number.isSafeInteger(sceneSeed) || sceneSeed < 0 || sceneSeed > 0xffffffff) {
+    return { ok: false, reason: 'This save has damaged passage evaluation data.' };
+  }
+  if (typeof level !== 'number' || !Number.isSafeInteger(level) || level < 1 || (!changedBook && level !== levelForXp(book, xp)) ||
+    typeof statPoints !== 'number' || !Number.isSafeInteger(statPoints) || statPoints < 0 ||
+    (!changedBook && statPoints > (level - 1) * (book.leveling?.pointsPerLevel ?? 0)) ||
+    (!changedBook && !book.leveling && xp !== 0)) {
+    return { ok: false, reason: 'This save has damaged or incompatible leveling data.' };
+  }
   const state: GameState = {
     format: 1,
     bookSlug: book.slug,
@@ -321,7 +456,13 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     player: s.player && typeof s.player.name === 'string' ? { name: s.player.name } : { ...book.player },
     rng: typeof s.rng === 'number' ? s.rng >>> 0 : randomSeed(),
     turn: typeof s.turn === 'number' ? s.turn : 0,
+    sceneSeed,
+    sceneDice: structuredClone((s.sceneDice ?? {}) as GameState['sceneDice']),
+    sceneContexts: structuredClone((s.sceneContexts ?? {}) as GameState['sceneContexts']),
     scene: structuredClone(scene),
+    xp,
+    level,
+    statPoints,
     ...(combat ? { combat } : {}),
   };
   const warning =

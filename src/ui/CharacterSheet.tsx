@@ -5,14 +5,29 @@ interface Props {
   state: GameState;
   showFlags: boolean;
   onToggleFlags: (show: boolean) => void;
+  onSpendPoints: () => void;
 }
 
-export function CharacterSheet({ book, state, showFlags, onToggleFlags }: Props) {
+export function CharacterSheet({ book, state, showFlags, onToggleFlags, onSpendPoints }: Props) {
   const stats = book.stats.filter((s) => !s.hidden);
   const items = book.items.filter((i) => (state.inventory[i.id] ?? 0) > 0);
+  const threshold = book.leveling?.thresholds[state.level - 1] ?? 0;
+  const nextThreshold = book.leveling?.thresholds[state.level];
   return (
     <aside className="sheet" aria-label="Character sheet">
       <h2>{state.player.name}</h2>
+      {book.leveling && (
+        <section aria-label="Experience">
+          <h3>Level {state.level}</h3>
+          <p>{state.xp} XP{nextThreshold !== undefined ? ` / ${nextThreshold} XP` : ' (maximum level)'}</p>
+          {nextThreshold !== undefined && (
+            <progress aria-label="Experience to next level" value={state.xp - threshold} max={nextThreshold - threshold} />
+          )}
+          {state.statPoints > 0 && (
+            <button onClick={onSpendPoints}>Spend stat points ({state.statPoints})</button>
+          )}
+        </section>
+      )}
 
       <section>
         <h3>Stats</h3>

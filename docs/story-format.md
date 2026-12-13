@@ -73,7 +73,36 @@ Effects run when the player enters the passage, top to bottom. Text and choices 
 | `{give: lockpick}` / `{give: gold 5}` | Add items (default 1). |
 | `{take: gold 3}` | Remove items (never below 0). |
 | `{stat: hp -2}` / `{stat: str +1}` / `{stat: hp = 10}` | Change or set a stat. Amounts can be expressions, such as `{stat: hp -1d4}`. |
+| `{xp: +25}` / `{xp: 5 * level}` | Award experience (requires leveling settings). The result must be a non-negative safe whole number. |
 | `{set: met_guard = true}` | Set a flag. Setting a flag declares it, so you don't need to list it in `book.yaml`. You can also set stats and item counts: `{set: stat.hp = hp + 1}`. |
+
+## XP and leveling
+
+Enable leveling in `book.yaml` with cumulative XP totals. The first entry is level 1 at zero XP;
+each following entry unlocks the next level. Totals must be strictly increasing safe whole numbers.
+
+```yaml
+leveling:
+  thresholds: [0, 25, 75, 150]
+  pointsPerLevel: 2
+```
+
+`pointsPerLevel` is a non-negative whole number (required). A reward can cross multiple thresholds;
+each level grants its points, and the final threshold is the maximum level. XP continues accumulating
+at maximum level. `xp` and `level` are reserved, read-only expression names, available even in books
+without leveling (0 and 1 respectively). For example: `[[Enter -> guild | req: level >= 2]]`.
+
+The level-up screen spends one point for +1 to any visible stat, without exceeding its maximum.
+Players can revise allocations before confirming, or bank unspent points and reopen the screen
+from the character sheet. Confirming is an undoable move; it refreshes choices without replaying
+passage effects or consuming RNG. Dice outcomes in passage conditions and choice requirements are
+cached for that visit and reused after allocation, save/load and undo. Already rendered story text
+stays unchanged until the next visit.
+Use `{if: !visited(reward_passage)}` in an earlier passage or a flag to make an XP reward one-time;
+otherwise passage effects, including XP, run on every visit.
+
+Enemies can specify `xp: 50` in their stat block. This requires leveling settings and awards XP
+only on victory, before entering the victory passage, never on defeat or fleeing.
 
 ## Skill checks
 
@@ -151,4 +180,6 @@ Progress autosaves to the browser after every move. Players can also:
 - use three manual save slots
 - export a save to a JSON file and import it again
 
-Saves remember the dice RNG state, so reloading a save doesn't let the player reroll. If you edit a book, older saves still load as long as the passage they're on still exists. The reader warns that the book has changed. A save made mid-fight adopts the passage's current combat outcomes, and enemy health is capped at the enemy's new maximum. If an autosave can't be restored, the reader keeps it as a backup and starts a new run.
+Saves remember the dice RNG state and passage-gate rolls, so reloading a save doesn't let the player reroll. If you edit a book, older saves still load as long as the passage they're on still exists. The reader warns that the book has changed; XP and unspent points are retained, and the level is recalculated against the updated thresholds. A save made mid-fight adopts the passage's current combat outcomes, and enemy health is capped at the enemy's new maximum. If an autosave can't be restored, the reader keeps it as a backup and starts a new run without replacing the original until the player makes a move.
+XP, level and unspent stat points are saved too. Legacy saves without these fields start at level 1
+with zero XP and points; loading never replays passage effects or combat rewards.

@@ -7,7 +7,7 @@ export interface ParseError {
 }
 
 const HEADING = /^##\s+(\S+)\s*$/;
-const DIRECTIVE = /^\{\s*(set|give|take|stat|check|combat|if|else|\/if)\s*(:|\})/;
+const DIRECTIVE = /^\{\s*(set|give|take|stat|xp|check|combat|if|else|\/if)\s*(:|\})/;
 // A single `|` (not part of `||`) followed by `if:` or `req:`.
 const CHOICE_COND = /(?<!\|)\|(?!\|)\s*(if|req)\s*:/;
 
@@ -219,6 +219,8 @@ export function parseCombat(inner: string): Combat {
 export function parseEffect(keyword: string, inner: string): Effect {
   const arg = inner.trim();
   switch (keyword) {
+    case 'xp':
+      return { kind: 'xp', amount: parseExpr(arg.replace(/^\+\s*/, '')) };
     case 'set': {
       const m = /^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\s*=(?!=)\s*([\s\S]+)$/.exec(arg);
       if (!m) throw new Error(`{set: ...} needs "name = value", got "${arg}"`);

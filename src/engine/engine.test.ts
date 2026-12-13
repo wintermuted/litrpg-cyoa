@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkSave, choose, combatAction, newGame, rollCheck } from './engine';
-import { combatBook, COMBAT_YAML, COMBAT_MD, testBook } from './testFixtures';
+import { checkSave, choose, combatAction, enterPassage, newGame, rollCheck, spendStatPoints } from './engine';
+import { combatBook, compileFixture, COMBAT_YAML, COMBAT_MD, TEST_MD, TEST_YAML, testBook } from './testFixtures';
 import type { GameState } from './types';
 
 const book = testBook();
@@ -12,6 +12,139 @@ const choiceId = (s: GameState, text: string) => {
 const checkId = (s: GameState, label: string) => s.scene.checks.find((c) => c.label === label)!.id;
 
 describe('engine', () => {
+  describe('leveling', () => {
+    const yaml = `${TEST_YAML}\nleveling:\n  thresholds: [0, 25, 75]\n  pointsPerLevel: 2\n`;
+    const makeBook = (reward = '+25') => {
+      const out = compileFixture(yaml, TEST_MD.replace('You have {{gold}} gold.', `{xp: ${reward}}\nLevel {{level}}, XP {{xp}}. Text roll {{1d6}}.\n[[Trained -> win | req: dex >= 4]]`));
+      if (!out.book) throw new Error(out.errors.join('\n'));
+      return out.book;
+    };
+
+    it('awards exact thresholds, multiple levels and caps levels but not XP', () => {
+      const book = makeBook();
+      const initial = newGame(book, 42);
+      expect(initial).toMatchObject({ xp: 25, level: 2, statPoints: 2 });
+      expect(initial.scene.markdown).toContain('Level 2, XP 25');
+      expect(newGame(makeBook('24'), 42)).toMatchObject({ xp: 24, level: 1, statPoints: 0 });
+      const multiple = newGame(makeBook('100'), 42);
+      expect(multiple).toMatchObject({ xp: 100, level: 3, statPoints: 4 });
+      expect(enterPassage(makeBook('100'), multiple, 'start')).toMatchObject({ xp: 200, level: 3, statPoints: 4 });
+    });
+
+    it('spends points immutably, refreshes choices and never repeats passage effects or text dice', () => {
+      const book = makeBook('25 + 1d2');
+      const initial = newGame(book, 99);
+      const snapshot = structuredClone(initial);
+      const next = spendStatPoints(book, initial, { dex: 1 });
+      expect(initial).toEqual(snapshot);
+      expect(next).toMatchObject({ xp: initial.xp, level: 2, statPoints: 1, rng: initial.rng, inventory: initial.inventory });
+      expect(next.stats.dex).toBe(4);
+      expect(next.scene.markdown).toBe(initial.scene.markdown);
+      expect(next.scene.choices[0].locked).toBe(false);
+      expect(initial.scene.choices[0].locked).toBe(true);
+      expect(spendStatPoints(book, snapshot, { dex: 1 })).toEqual(next);
+      const invalidAllocations: Record<string, number>[] = [{ hp: 1 }, { dex: 3 }, { dex: -1 }, { dex: 0.5 }, { unknown: 1 }, { dex: Infinity }];
+      for (const allocation of invalidAllocations) {
+        expect(() => spendStatPoints(book, initial, allocation)).toThrow();
+      }
+      expect(spendStatPoints(book, initial, {})).toMatchObject({ statPoints: 2 });
+    });
+
+    it('round-trips progression, migrates legacy saves and rejects malformed progression', () => {
+      const book = makeBook();
+      const state = spendStatPoints(book, newGame(book, 1), { dex: 1 });
+      expect(checkSave(book, JSON.parse(JSON.stringify(state)))).toEqual({ ok: true, state });
+      const legacy: Partial<GameState> = structuredClone(state);
+      delete legacy.xp;
+      delete legacy.level;
+      delete legacy.statPoints;
+      expect(checkSave(book, legacy)).toMatchObject({ ok: true, state: { xp: 0, level: 1, statPoints: 0, inventory: state.inventory } });
+      for (const patch of [{ xp: -1 }, { xp: NaN }, { xp: 0 }, { level: 3 }, { statPoints: -1 }, { statPoints: 3 }, { xp: undefined }]) {
+        expect(checkSave(book, { ...state, ...patch })).toMatchObject({ ok: false });
+      }
+    });
+
+    it('migrates valid progression across threshold and point rebalancing', () => {
+      const originalBook = makeBook();
+      const original = newGame(originalBook, 1);
+      const changedThresholds = compileFixture(yaml.replace('[0, 25, 75]', '[0, 50, 100]'), TEST_MD.replace(
+        'You have {{gold}} gold.', '{xp: +25}\nLevel {{level}}, XP {{xp}}.',
+      ));
+      if (!changedThresholds.book) throw new Error(changedThresholds.errors.join('\n'));
+      expect(checkSave(changedThresholds.book, original)).toMatchObject({
+        ok: true, state: { xp: 25, level: 1, statPoints: 2 },
+      });
+
+      const changedPoints = compileFixture(yaml.replace('pointsPerLevel: 2', 'pointsPerLevel: 1'), TEST_MD.replace(
+        'You have {{gold}} gold.', '{xp: +25}\nLevel {{level}}, XP {{xp}}.',
+      ));
+      if (!changedPoints.book) throw new Error(changedPoints.errors.join('\n'));
+      expect(checkSave(changedPoints.book, original)).toMatchObject({
+        ok: true, state: { xp: 25, level: 2, statPoints: 2 },
+      });
+    });
+
+    it('reuses cached passage dice and passage-time gate context after allocation', () => {
+      const source = TEST_MD.replace('You have {{gold}} gold.',
+        '{xp: +25}\n{if: dex + 1d6 >= 5}\n[[Gated -> win | req: dex + 1d6 >= 7]]\n{/if}');
+      const out = compileFixture(yaml, source);
+      if (!out.book) throw new Error(out.errors.join('\n'));
+      for (let seed = 1; seed <= 30; seed++) {
+        const state = newGame(out.book, seed);
+        const after = spendStatPoints(out.book, state, {});
+        expect(after.sceneDice).toEqual(state.sceneDice);
+        expect(after.scene.choices).toEqual(state.scene.choices);
+        expect(after.rng).toBe(state.rng);
+        expect(checkSave(out.book, JSON.parse(JSON.stringify(after)))).toMatchObject({
+          ok: true, state: { sceneDice: state.sceneDice, sceneContexts: state.sceneContexts, sceneSeed: state.sceneSeed },
+        });
+      }
+
+      const claimed = TEST_MD.replace('You have {{gold}} gold.', '[[Enter -> door]]')
+        .replace('## door\n{set: opened = true}\n{if: opened}Opened.{else}Closed.{/if}\n[[Back -> start]]',
+          '## door\n{xp: +25}\n{if: !opened}{set: opened = true}[[Continue -> win]]{/if}');
+      const claimedBook = compileFixture(yaml, claimed);
+      if (!claimedBook.book) throw new Error(claimedBook.errors.join('\n'));
+      const door = choose(claimedBook.book, newGame(claimedBook.book, 1), 0);
+      expect(door.flags.opened).toBe(true);
+      expect(door.scene.choices.map((choice) => choice.text)).toEqual(['Continue']);
+      expect(spendStatPoints(claimedBook.book, door, {}).scene.choices.map((choice) => choice.text)).toEqual(['Continue']);
+    });
+
+    it('starts combat when allocation activates its passage branch', () => {
+      const md = COMBAT_MD.replace(
+        '{give: potion}\n{combat: goblin -> win | lose | escape}\n[[Leave -> escape]]\n{check: 1d6 > 0 -> win | lose}',
+        '{xp: +25}\n{if: str >= 3}{combat: goblin -> win | lose}{else}[[Wait -> escape]]{/if}',
+      );
+      const book = combatBook(`${COMBAT_YAML}\nleveling:\n  thresholds: [0, 25, 75]\n  pointsPerLevel: 2`, md);
+      const initial = newGame(book, 1);
+      expect(initial.combat).toBeUndefined();
+      const allocated = spendStatPoints(book, initial, { str: 1 });
+      expect(allocated.combat).toMatchObject({ enemy: 'goblin', hp: 20, round: 0 });
+      expect(allocated.scene.ending).toBe(false);
+    });
+
+    it('preserves deterministic XP rolls and rejects invalid dynamic awards', () => {
+      expect(newGame(makeBook('1d6 + 25'), 42)).toEqual(newGame(makeBook('1d6 + 25'), 42));
+      expect(() => newGame(makeBook('hp - 10'), 42)).toThrow(/XP awards/);
+    });
+
+    it('awards enemy XP once on victory, before victory passage requirements', () => {
+      const yaml = `${COMBAT_YAML.replace('hp: 20', 'hp: 1').replace('defense: 10', 'defense: 0').replace('fleeDc: 10', 'fleeDc: 0, xp: 25')}\nleveling:\n  thresholds: [0, 25, 75]\n  pointsPerLevel: 2`;
+      const book = combatBook(yaml, COMBAT_MD.replace('Victory.', 'Victory at level {{level}}.\n[[Veteran -> escape | req: level >= 2]]'));
+      const initial = newGame(book, 1);
+      const victory = combatAction(book, initial, { kind: 'attack' });
+      expect(victory).toMatchObject({ xp: 25, level: 2, statPoints: 2 });
+      expect(victory.scene.markdown).toContain('Victory at level 2');
+      expect(victory.scene.choices[0].locked).toBe(false);
+      expect(checkSave(book, JSON.parse(JSON.stringify(victory)))).toEqual({ ok: true, state: victory });
+      expect(combatAction(book, initial, { kind: 'flee' })).toMatchObject({ xp: 0, level: 1, statPoints: 0 });
+      const deadly = combatBook(yaml.replace('attack: 0', 'attack: 100').replace('damage: 2', 'damage: 20'));
+      expect(combatAction(deadly, newGame(deadly, 1), { kind: 'defend' })).toMatchObject({ xp: 0 });
+      expect(initial.xp).toBe(0);
+    });
+  });
+
   it('starts a game, applying effects in order and evaluating choices', () => {
     const s = newGame(book, 1);
     expect(s.scene.passageId).toBe('start');
