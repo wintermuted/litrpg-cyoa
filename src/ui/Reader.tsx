@@ -45,10 +45,12 @@ export function Reader({ book }: { book: BookDef }) {
     const list = logRef.current;
     if (list) list.scrollTop = list.scrollHeight;
   }, [state]);
-  const [deferredLevelUp, setDeferredLevelUp] = useState<GameState | null>(null);
+  const [deferredLevelUp, setDeferredLevelUp] = useState<string | null>(null);
+  const [levelUpGeneration, setLevelUpGeneration] = useState(0);
   const [stateGeneration, setStateGeneration] = useState(0);
   const [shouldWriteSave, setShouldWriteSave] = useState(!initial.preserveAutosave);
-  const showLevelUp = !!state && !!book.leveling && state.statPoints > 0 && deferredLevelUp !== state;
+  const levelUpKey = `${levelUpGeneration}:${state?.level}:${state?.statPoints}`;
+  const showLevelUp = !!state && !!book.leveling && state.statPoints > 0 && deferredLevelUp !== levelUpKey;
 
   useEffect(() => {
     if (state && shouldWriteSave) writeSave(book.slug, AUTOSAVE, state);
@@ -62,11 +64,12 @@ export function Reader({ book }: { book: BookDef }) {
   // from game state are HTML-escaped by the engine.
   const html = useMemo(() => marked.parse(state?.scene.markdown ?? '', { async: false }) as string, [state?.scene.markdown]);
 
-  const go = (next: GameState) => {
+  const go = (next: GameState, resetLevelUpDeferral = false) => {
     if (!state) return;
     setHistory((h) => [...h.slice(-(MAX_UNDO - 1)), state]);
     setState(next);
     setStateGeneration((generation) => generation + 1);
+    if (resetLevelUpDeferral) setLevelUpGeneration((generation) => generation + 1);
     setShouldWriteSave(true);
     setNotice(undefined);
     const ongoingRound = !!state.combat && !!next.combat && next.combat.round > state.combat.round;
@@ -85,6 +88,7 @@ export function Reader({ book }: { book: BookDef }) {
     setHistory(history.slice(0, -1));
     setState(prev);
     setStateGeneration((generation) => generation + 1);
+    setLevelUpGeneration((generation) => generation + 1);
     setShouldWriteSave(true);
     setNotice(undefined);
   };
@@ -113,7 +117,7 @@ export function Reader({ book }: { book: BookDef }) {
             <button className="ghost" onClick={undo} disabled={!history.length} title="Undo your last move">
               ↶ Undo
             </button>
-            <button className="ghost" onClick={() => go(newGame(book))} title="Start over (you can undo this)">
+            <button className="ghost" onClick={() => go(newGame(book), true)} title="Start over (you can undo this)">
               ⟲ Restart
             </button>
             <button className="ghost" onClick={() => setShowSaves(true)}>
@@ -131,10 +135,10 @@ export function Reader({ book }: { book: BookDef }) {
 
         {showLevelUp && (
           <LevelUp key={`${stateGeneration}:${state.turn}:${state.level}:${state.statPoints}`} book={book} state={state}
-            onClose={() => setDeferredLevelUp(state)}
+            onClose={() => setDeferredLevelUp(levelUpKey)}
             onConfirm={(allocations) => attempt(() => {
               const next = spendStatPoints(book, state, allocations);
-              setDeferredLevelUp(next);
+              setDeferredLevelUp(`${levelUpGeneration}:${next.level}:${next.statPoints}`);
               return next;
             })} />
         )}
@@ -199,7 +203,7 @@ export function Reader({ book }: { book: BookDef }) {
           <div className="ending">
             <p>The End</p>
             <div className="toolbar-actions">
-              <button onClick={() => go(newGame(book))}>Play again</button>
+              <button onClick={() => go(newGame(book), true)}>Play again</button>
               <a className="button ghost" href="#/">
                 Back to the library
               </a>
@@ -217,7 +221,7 @@ export function Reader({ book }: { book: BookDef }) {
           state={state}
           onClose={() => setShowSaves(false)}
           onLoad={(loaded, warning) => {
-            go(loaded);
+            go(loaded, true);
             setNotice(warning);
           }}
         />
