@@ -1,2 +1,58 @@
-# litrpg-cyoa
-Lightweight lit-RPG choose-your-own-adventure books
+# Lit RPG Adventures
+
+A static website for writing and playing lightweight lit-RPG choose-your-own-adventure books. You write each book as Markdown and YAML files, and readers play it in the browser. Their character sheet tracks stats and inventory, and dice decide the skill checks.
+
+**Play:** https://wintermuted.github.io/litrpg-cyoa/
+
+## Features
+
+- **Stats and inventory** on a live character sheet, with min/max clamping.
+- **Flags** for story state, plus conditional text and choices that are hidden or locked until a condition is met.
+- **Dice and skill checks** such as `dex + 2d6 >= 9`, with an animated result.
+- **Triggers** such as "if health drops to 0, go to the death passage".
+- **Autosave, undo, three save slots and export/import** of saves, all stored in `localStorage`. There is no backend.
+- **Build-time validation:** broken links, typos in names, unreachable passages and syntax errors fail the build with the file and line.
+
+## Writing a book
+
+Create `books/<your-book>/book.yaml` and one or more `.md` files:
+
+```markdown
+## gate
+A guard blocks the gate. You have {{gold}} gold.
+
+[[Bribe her -> inside | req: gold >= 3]]
+{check: dex + 2d6 >= 9 -> inside | caught | Sneak past}
+```
+
+See [docs/story-format.md](docs/story-format.md) for the full syntax, and [books/sunken-vault](books/sunken-vault) for a complete example.
+
+## Development
+
+```
+npm install
+npm run dev
+```
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Dev server. Reloads when you save a book and shows validation errors in an overlay. |
+| `npm test` | Engine, parser and compiler tests, plus a check that every bundled book compiles. |
+| `npm run build` | Type-checks and builds the static site into `dist/`. |
+| `npm run lint` / `npm run typecheck` | ESLint / TypeScript. |
+
+Pushing to `main` runs lint, type-check, tests and the build, then deploys to GitHub Pages (see `.github/workflows/deploy.yml`).
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `src/engine/` | Framework-free TypeScript: the expression language, passage parser, book compiler and game state. Shared by the build and the reader, and ready for a future editor. |
+| `src/build/` | The Vite plugin that compiles `books/` into the `virtual:books` module. |
+| `src/ui/` | React reader: library, passage view, character sheet, dice and saves. |
+| `books/` | The books. |
+
+## Roadmap
+
+- A visual node-graph editor that reads and writes the same file format.
+- Combat, XP and leveling, and character creation as engine extensions.

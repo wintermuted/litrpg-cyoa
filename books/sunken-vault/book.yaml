@@ -1,0 +1,35 @@
+title: The Sunken Vault
+author: wintermuted
+description: A short demo adventure. Talk your way past a wary guard, brave a drowned undercroft and crack the vault of a forgotten order.
+cover:
+  emoji: "🗝️"
+  color: "#2f3b5c"
+start: chapel
+player:
+  name: Wren
+
+stats:
+  hp: { name: Health, default: 10, min: 0, max: 10 }
+  str: { name: Strength, default: 2, min: 0, max: 5 }
+  dex: { name: Dexterity, default: 3, min: 0, max: 5 }
+  wits: { name: Wits, default: 2, min: 0, max: 5 }
+
+items:
+  gold: Gold coins
+  torch: { name: Torch, description: Smoky, but it keeps the dark at bay. }
+  lockpick: { name: Lockpick, description: A slim pick of blackened steel. }
+  gauntlet: { name: Iron gauntlet, description: "Heavy and old. Grants +2 Strength." }
+  sigil: { name: Drowned sigil, description: A coral-crusted medallion. It feels like a key. }
+  chalice: { name: Chalice of the Tide }
+
+inventory:
+  gold: 5
+  torch: 1
+
+flags:
+  guard_bribed: false
+  soaked: false
+
+triggers:
+  - if: hp <= 0
+    goto: death

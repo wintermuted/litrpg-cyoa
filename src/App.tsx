@@ -1,0 +1,50 @@
+import { useEffect, useState } from 'react';
+import books from 'virtual:books';
+import { Library } from './ui/Library';
+import { Reader } from './ui/Reader';
+
+function useHash(): string {
+  const [hash, setHash] = useState(window.location.hash);
+  useEffect(() => {
+    const onChange = () => setHash(window.location.hash);
+    window.addEventListener('hashchange', onChange);
+    return () => window.removeEventListener('hashchange', onChange);
+  }, []);
+  return hash;
+}
+
+export function App() {
+  const hash = useHash();
+  const match = /^#\/book\/([\w-]+)/.exec(hash);
+  const book = match ? books.find((b) => b.slug === match[1]) : undefined;
+
+  const inLibrary = !match;
+
+  useEffect(() => {
+    if (inLibrary) document.title = 'Lit RPG Adventures';
+  }, [inLibrary]);
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <a href="#/" className="brand">
+          <span aria-hidden="true">📖</span> Lit RPG Adventures
+        </a>
+      </header>
+      {match ? (
+        book ? (
+          <Reader key={book.slug} book={book} />
+        ) : (
+          <main className="empty">
+            <h1>Book not found</h1>
+            <p>
+              <a href="#/">Back to the library</a>
+            </p>
+          </main>
+        )
+      ) : (
+        <Library books={books} />
+      )}
+    </div>
+  );
+}

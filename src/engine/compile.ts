@@ -1,0 +1,309 @@
+import { parse as parseYaml } from 'yaml';
+import { FUNCTIONS, nameArg, parseExpr, splitRef } from './expr';
+import { parsePassages, walkNodes } from './passage';
+import { ID_RE, type BookDef, type Expr, type ItemDef, type Passage, type StatDef, type Trigger, type Value } from './types';
+
+export interface SourceFile {
+  file: string;
+  text: string;
+}
+
+export interface CompileOutput {
+  book?: BookDef;
+  errors: string[];
+  warnings: string[];
+}
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+const RESERVED = new Set<string>(['true', 'false', 'and', 'or', 'not', 'stat', 'stats', 'flag', 'flags', 'item', 'items', 'player', 'visited', ...FUNCTIONS]);
+const ARITY: Record<string, [number, number]> = { has: [1, 2], count: [1, 1], visited: [1, 1], min: [1, 99], max: [1, 99], abs: [1, 1] };
+
+function hash(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+/**
+ * Compiles one book (its `book.yaml` plus Markdown passage files) into a validated
+ * BookDef. This is pure, with no file system access, so the reader, the build and a
+ * future visual editor can all share it.
+ */
+export function compileBook(slug: string, yamlText: string, files: SourceFile[]): CompileOutput {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const err = (where: string, msg: string) => errors.push(`${slug}${where ? `/${where}` : ''}: ${msg}`);
+
+  let raw: unknown;
+  try {
+    raw = parseYaml(yamlText);
+  } catch (e) {
+    err('book.yaml', `Invalid YAML: ${(e as Error).message}`);
+    return { errors, warnings };
+  }
+  if (!isObj(raw)) {
+    err('book.yaml', 'Expected a mapping of book settings');
+    return { errors, warnings };
+  }
+  const meta: Obj = raw;
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) err('', 'Book folder names must use lowercase letters, digits and dashes');
+
+  const text = (key: string, fallback?: string): string => {
+    const v = meta[key];
+    if (v === undefined || v === null) {
+      if (fallback === undefined) err('book.yaml', `Missing '${key}'`);
+      return fallback ?? '';
+    }
+    if (typeof v !== 'string') {
+      err('book.yaml', `'${key}' must be text`);
+      return fallback ?? '';
+    }
+    return v;
+  };
+  const mapping = (key: string): Obj => {
+    const v = meta[key];
+    if (v === undefined || v === null) return {};
+    if (!isObj(v)) {
+      err('book.yaml', `'${key}' must be a mapping`);
+      return {};
+    }
+    return v;
+  };
+
+  const title = text('title');
+  const author = text('author', '');
+  const description = text('description', '');
+  const start = text('start');
+  const coverRaw = mapping('cover');
+  const cover = {
+    emoji: typeof coverRaw.emoji === 'string' ? coverRaw.emoji : '📖',
+    color: typeof coverRaw.color === 'string' ? coverRaw.color : '#3a3f58',
+  };
+  const playerRaw = mapping('player');
+  const player = { name: typeof playerRaw.name === 'string' ? playerRaw.name : 'Adventurer' };
+
+  // Stats
+  const stats: StatDef[] = [];
+  for (const [id, def] of Object.entries(mapping('stats'))) {
+    if (!ID_RE.test(id)) {
+      err('book.yaml', `Invalid stat id '${id}'`);
+      continue;
+    }
+    if (!isNum(def) && !isObj(def)) {
+      err('book.yaml', `Stat '${id}' must be a number or a mapping`);
+      continue;
+    }
+    const d: Obj = isNum(def) ? { default: def } : def;
+    const stat: StatDef = { id, name: typeof d.name === 'string' ? d.name : id, default: isNum(d.default) ? d.default : 0 };
+    for (const k of ['min', 'max'] as const) {
+      if (d[k] === undefined) continue;
+      if (isNum(d[k])) stat[k] = d[k];
+      else err('book.yaml', `Stat '${id}' ${k} must be a number`);
+    }
+    if (d.hidden === true) stat.hidden = true;
+    if ((stat.min !== undefined && stat.default < stat.min) || (stat.max !== undefined && stat.default > stat.max)) {
+      err('book.yaml', `Stat '${id}' default ${stat.default} is outside its min/max`);
+    }
+    stats.push(stat);
+  }
+
+  // Items
+  const items: ItemDef[] = [];
+  for (const [id, def] of Object.entries(mapping('items'))) {
+    if (!ID_RE.test(id)) {
+      err('book.yaml', `Invalid item id '${id}'`);
+      continue;
+    }
+    if (def === null) items.push({ id, name: id });
+    else if (typeof def === 'string') items.push({ id, name: def });
+    else if (isObj(def)) {
+      const item: ItemDef = { id, name: typeof def.name === 'string' ? def.name : id };
+      if (typeof def.description === 'string') item.description = def.description;
+      items.push(item);
+    } else err('book.yaml', `Item '${id}' must be a name or a mapping`);
+  }
+  const itemIds = new Set(items.map((i) => i.id));
+  const statIds = new Set(stats.map((s) => s.id));
+
+  const inventory: Record<string, number> = {};
+  for (const [id, n] of Object.entries(mapping('inventory'))) {
+    if (!itemIds.has(id)) err('book.yaml', `Starting inventory has unknown item '${id}'`);
+    else if (!isNum(n) || n < 0 || !Number.isInteger(n)) err('book.yaml', `Starting amount of '${id}' must be a whole number`);
+    else inventory[id] = n;
+  }
+
+  const flags: Record<string, Value> = {};
+  for (const [id, v] of Object.entries(mapping('flags'))) {
+    if (!ID_RE.test(id)) err('book.yaml', `Invalid flag id '${id}'`);
+    else if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') flags[id] = v;
+    else err('book.yaml', `Flag '${id}' must be true/false, a number or text`);
+  }
+
+  const owners = new Map<string, string>();
+  for (const [kind, ids] of [['stat', [...statIds]], ['item', [...itemIds]], ['flag', Object.keys(flags)]] as const) {
+    for (const id of ids) {
+      if (RESERVED.has(id)) err('book.yaml', `'${id}' is a reserved word and can't be used as a ${kind} id`);
+      const prev = owners.get(id);
+      if (prev) err('book.yaml', `'${id}' is used as both a ${prev} and a ${kind}`);
+      owners.set(id, kind);
+    }
+  }
+
+  // Passages
+  const passages: Record<string, Passage> = {};
+  if (!files.length) err('', 'No passage files (*.md) found');
+  for (const f of files) {
+    const r = parsePassages(f.text, f.file);
+    r.errors.forEach((e) => err(`${f.file}:${e.line}`, e.message));
+    for (const p of r.passages) {
+      const prev = passages[p.id];
+      if (prev) err(`${f.file}:${p.line}`, `Duplicate passage '${p.id}' (first defined at ${prev.file}:${prev.line})`);
+      else passages[p.id] = p;
+    }
+  }
+  if (start && !passages[start]) err('book.yaml', `Start passage '${start}' does not exist`);
+
+  // Triggers
+  const triggers: Trigger[] = [];
+  const rawTriggers = meta.triggers ?? [];
+  if (!Array.isArray(rawTriggers)) err('book.yaml', "'triggers' must be a list");
+  else
+    rawTriggers.forEach((t: unknown, i: number) => {
+      if (!isObj(t) || typeof t.if !== 'string' || typeof t.goto !== 'string') {
+        err('book.yaml', `triggers[${i}] needs text 'if' and 'goto' fields`);
+        return;
+      }
+      try {
+        triggers.push({ cond: parseExpr(t.if), source: t.if, goto: t.goto });
+      } catch (e) {
+        err('book.yaml', `triggers[${i}]: ${(e as Error).message}`);
+      }
+      if (!passages[t.goto]) err('book.yaml', `triggers[${i}] goes to unknown passage '${t.goto}'`);
+    });
+
+  // Every flag that a passage sets counts as declared.
+  const flagIds = new Set(Object.keys(flags));
+  for (const p of Object.values(passages)) {
+    walkNodes(p.body, (n) => {
+      if (n.kind !== 'effect' || n.effect.kind !== 'set') return;
+      const [ns, key] = splitRef(n.effect.target);
+      if (ns === 'flag' || (!ns && !statIds.has(key) && !itemIds.has(key))) {
+        if (RESERVED.has(key)) err(`${p.file}:${p.line}`, `'${key}' is a reserved word and can't be used as a flag`);
+        flagIds.add(key);
+      }
+    });
+  }
+
+  const checkExpr = (expr: Expr, where: string, allowDice = true) => {
+    const visit = (e: Expr): void => {
+      switch (e.kind) {
+        case 'ident': {
+          const [ns, key] = splitRef(e.name);
+          if (ns === undefined) {
+            if (!statIds.has(key) && !flagIds.has(key) && !itemIds.has(key)) err(where, `Unknown name '${key}' (not a stat, item or flag)`);
+          } else if (ns === 'stat') {
+            if (!statIds.has(key)) err(where, `Unknown stat '${key}'`);
+          } else if (ns === 'flag') {
+            if (!flagIds.has(key)) err(where, `Unknown flag '${key}'`);
+          } else if (ns === 'item') {
+            if (!itemIds.has(key)) err(where, `Unknown item '${key}'`);
+          } else if (ns === 'visited') {
+            if (!passages[key]) err(where, `Unknown passage '${key}'`);
+          } else if (ns === 'player') {
+            if (key !== 'name') err(where, `Unknown reference '${e.name}' (only player.name is available)`);
+          } else err(where, `Unknown reference '${e.name}'`);
+          return;
+        }
+        case 'dice':
+          if (!allowDice) err(where, 'Dice rolls are not allowed here');
+          return;
+        case 'unary':
+          return visit(e.arg);
+        case 'binary':
+          visit(e.left);
+          return visit(e.right);
+        case 'call': {
+          const [lo, hi] = ARITY[e.name];
+          if (e.args.length < lo || e.args.length > hi) err(where, `${e.name}() takes ${lo === hi ? lo : `${lo}-${hi}`} argument(s)`);
+          if (e.name === 'has' || e.name === 'count' || e.name === 'visited') {
+            const name = nameArg(e.args[0]);
+            if (!name) err(where, `${e.name}() needs a name as its first argument`);
+            else if (e.name === 'visited' ? !passages[name] : !itemIds.has(name)) {
+              err(where, `Unknown ${e.name === 'visited' ? 'passage' : 'item'} '${name}'`);
+            }
+            e.args.slice(1).forEach(visit);
+          } else e.args.forEach(visit);
+          return;
+        }
+        default:
+          return;
+      }
+    };
+    visit(expr);
+  };
+
+  triggers.forEach((t, i) => checkExpr(t.cond, `book.yaml triggers[${i}]`, false));
+
+  for (const p of Object.values(passages)) {
+    const where = `${p.file}:${p.line} (${p.id})`;
+    walkNodes(p.body, (n) => {
+      switch (n.kind) {
+        case 'interp':
+          return checkExpr(n.expr, where);
+        case 'if':
+          return checkExpr(n.cond, where);
+        case 'choice':
+          if (!passages[n.choice.target]) err(where, `Choice "${n.choice.text}" goes to unknown passage '${n.choice.target}'`);
+          if (n.choice.cond) checkExpr(n.choice.cond, where);
+          return;
+        case 'check':
+          for (const t of [n.check.success, n.check.failure]) if (!passages[t]) err(where, `Check goes to unknown passage '${t}'`);
+          return checkExpr(n.check.expr, where);
+        case 'effect': {
+          const ef = n.effect;
+          if (ef.kind === 'set') {
+            const [ns, key] = splitRef(ef.target);
+            if (ns === 'stat' && !statIds.has(key)) err(where, `Unknown stat '${key}'`);
+            else if (ns === 'item' && !itemIds.has(key)) err(where, `Unknown item '${key}'`);
+            else if (ns !== undefined && !['stat', 'item', 'flag'].includes(ns)) err(where, `Can't set '${ef.target}'`);
+            return checkExpr(ef.value, where);
+          }
+          if (ef.kind === 'give' || ef.kind === 'take') {
+            if (!itemIds.has(ef.item)) err(where, `Unknown item '${ef.item}'`);
+          } else if (!statIds.has(ef.stat)) err(where, `Unknown stat '${ef.stat}'`);
+          return checkExpr(ef.amount, where);
+        }
+        default:
+          return;
+      }
+    });
+  }
+
+  // Reachability from the start passage (trigger destinations are reachable from anywhere).
+  if (start && passages[start]) {
+    const seen = new Set<string>();
+    const queue = [start, ...triggers.map((t) => t.goto)].filter((id) => passages[id]);
+    while (queue.length) {
+      const id = queue.pop()!;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      walkNodes(passages[id].body, (n) => {
+        const targets = n.kind === 'choice' ? [n.choice.target] : n.kind === 'check' ? [n.check.success, n.check.failure] : [];
+        for (const t of targets) if (passages[t] && !seen.has(t)) queue.push(t);
+      });
+    }
+    for (const p of Object.values(passages)) {
+      if (!seen.has(p.id)) err(`${p.file}:${p.line}`, `Passage '${p.id}' can't be reached from '${start}'`);
+    }
+  }
+
+  if (errors.length) return { errors, warnings };
+  const content = { slug, title, author, description, cover, start, player, stats, items, inventory, flags, triggers, passages };
+  return { book: { ...content, version: hash(JSON.stringify(content)) }, errors, warnings };
+}

@@ -1,0 +1,106 @@
+# Part 2: The undercroft
+
+## landing
+The stairs end in black water up to your ankles.
+{if: has(torch)}
+Your torch throws trembling light across two ways forward: a **flooded passage** where the current pulls hard, and a **collapsed corridor** choked with rubble.
+{else}
+In the dark you can only feel your way. Cold water tugs at your legs to one side; to the other, your hands find broken stone.
+{/if}
+{if: soaked}
+
+You're soaked to the bone and shivering.
+{/if}
+
+[[Wade into the flooded passage -> flooded]]
+[[Climb the rubble -> rubble]]
+[[Make for the vault door -> vault_door | if: visited(swim_ok) || visited(rubble_ok)]]
+
+## flooded
+{set: soaked = true}
+The water rises to your chest. Ahead, something glints on a submerged altar.
+
+{check: str + 1d6 >= 5 -> swim_ok | swim_fail | Swim against the current}
+[[Turn back -> landing]]
+
+## swim_fail
+The current slams you into the stone.
+{stat: hp -1d4}
+{take: torch}
+You drag yourself out, coughing. Your torch is gone. *Health: {{hp}}.*
+
+[[Catch your breath -> landing]]
+
+## swim_ok
+You kick hard and reach the altar. Bolted to it is a medallion crusted with coral.
+{give: sigil}
+You pry the **drowned sigil** loose.
+
+[[Swim on to the vault door -> vault_door]]
+
+## rubble
+Loose stone shifts under every handhold.
+
+{check: dex + 2d6 >= 8 -> rubble_ok | rubble_fail | Climb carefully}
+[[Turn back -> landing]]
+
+## rubble_fail
+A slab gives way and you tumble down in a shower of grit.
+{stat: hp -2}
+*Health: {{hp}}.*
+
+[[Back to the landing -> landing]]
+
+## rubble_ok
+At the top of the pile lies a long-dead delver still wearing an **iron gauntlet**, and a pouch.
+{give: gauntlet}
+{stat: str +2}
+{give: gold 4}
+You take both. The gauntlet fits as if it was made for you. *Strength is now {{str}}, and you have {{gold}} gold.*
+
+[[Press on to the vault door -> vault_door]]
+
+## vault_door
+A round door of green bronze, crusted with barnacles. In its center is a sigil-shaped hollow, and beneath that, a keyhole.
+
+[[Press the drowned sigil into the hollow -> vault | if: has(sigil)]]
+{if: has(lockpick)}
+{check: dex + 2d6 >= 10 -> vault | jammed | Pick the lock}
+{/if}
+[[Force it open -> forced | req: str >= 4]]
+[[Look for another way in -> landing]]
+
+## jammed
+Something inside the lock bites down.
+{take: lockpick}
+Your lockpick snaps in two.
+
+[[Step back -> vault_door]]
+
+## forced
+You set your shoulder to the bronze and heave. Hinges shriek. Barnacles burst. The door grinds open a hand's width, then two.
+
+[[Squeeze inside -> vault]]
+
+## vault
+The vault is dry, impossibly so. On a plinth sits a chalice of pale blue glass that holds no water, though it sounds like the sea.
+{give: chalice}
+{if: wits >= 3}
+
+Etched along the rim, you recognise the mark of the Tidewardens. This is worth far more than anyone told you.
+{/if}
+
+[[Leave with the chalice -> escape]]
+
+## escape
+You climb back into the rain-soaked chapel with the **Chalice of the Tide** under your arm.
+{if: guard_bribed}
+The guard tips her hood to you. "Good haul?"
+{else}
+The guard is nowhere to be seen. You don't wait for her to come back.
+{/if}
+
+You escaped with {{gold}} gold, {{hp}} health and a legend to sell.
+
+## death
+Your vision narrows to a pinprick of torchlight, then nothing. The undercroft keeps what it takes.

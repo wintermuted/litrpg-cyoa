@@ -1,0 +1,217 @@
+import { evaluate, splitRef, toNum, truthy, type EvalContext } from './expr';
+import { createRng, randomSeed } from './rng';
+import type { BookDef, DiceRoll, Effect, GameState, RollResult, Scene, SceneCheck, SceneChoice, StoryNode } from './types';
+
+const MAX_TRIGGER_DEPTH = 5;
+const COMPARISONS = ['<', '<=', '>', '>=', '==', '!='];
+
+export function newGame(book: BookDef, seed: number = randomSeed()): GameState {
+  const state: GameState = {
+    format: 1,
+    bookSlug: book.slug,
+    bookVersion: book.version,
+    stats: Object.fromEntries(book.stats.map((s) => [s.id, s.default])),
+    inventory: { ...book.inventory },
+    flags: { ...book.flags },
+    visited: {},
+    player: { ...book.player },
+    rng: seed >>> 0,
+    turn: 0,
+    scene: { passageId: book.start, markdown: '', choices: [], checks: [], ending: false },
+  };
+  return enterPassage(book, state, book.start);
+}
+
+function clampStat(book: BookDef, id: string, value: number): number {
+  const def = book.stats.find((s) => s.id === id);
+  let v = value;
+  if (def?.min !== undefined) v = Math.max(def.min, v);
+  if (def?.max !== undefined) v = Math.min(def.max, v);
+  return v;
+}
+
+function applyEffect(effect: Effect, book: BookDef, ctx: EvalContext & { state: GameState }): void {
+  const { state } = ctx;
+  switch (effect.kind) {
+    case 'set': {
+      const value = evaluate(effect.value, ctx);
+      const [ns, key] = splitRef(effect.target);
+      if (ns === 'stat' || (!ns && key in state.stats)) state.stats[key] = clampStat(book, key, toNum(value));
+      else if (ns === 'item' || (!ns && book.items.some((i) => i.id === key)))
+        state.inventory[key] = Math.max(0, Math.floor(toNum(value)));
+      else state.flags[key] = value;
+      return;
+    }
+    case 'give': {
+      const n = Math.max(0, Math.floor(toNum(evaluate(effect.amount, ctx))));
+      state.inventory[effect.item] = (state.inventory[effect.item] ?? 0) + n;
+      return;
+    }
+    case 'take': {
+      const n = Math.max(0, Math.floor(toNum(evaluate(effect.amount, ctx))));
+      state.inventory[effect.item] = Math.max(0, (state.inventory[effect.item] ?? 0) - n);
+      return;
+    }
+    case 'stat': {
+      const n = toNum(evaluate(effect.amount, ctx));
+      const cur = state.stats[effect.stat] ?? 0;
+      const next = effect.op === '+' ? cur + n : effect.op === '-' ? cur - n : n;
+      state.stats[effect.stat] = clampStat(book, effect.stat, next);
+      return;
+    }
+  }
+}
+
+export function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+interface RenderOut {
+  markdown: string;
+  choices: SceneChoice[];
+  checks: SceneCheck[];
+}
+
+function render(nodes: StoryNode[], book: BookDef, ctx: EvalContext & { state: GameState }, out: RenderOut): void {
+  for (const n of nodes) {
+    switch (n.kind) {
+      case 'text':
+        out.markdown += n.text;
+        break;
+      case 'interp':
+        out.markdown += escapeHtml(String(evaluate(n.expr, ctx)));
+        break;
+      case 'if':
+        render(truthy(evaluate(n.cond, ctx)) ? n.then : n.else, book, ctx, out);
+        break;
+      case 'effect':
+        applyEffect(n.effect, book, ctx);
+        break;
+      case 'choice': {
+        const c = n.choice;
+        const ok = c.cond ? truthy(evaluate(c.cond, ctx)) : true;
+        if (!ok && c.mode === 'hide') break;
+        out.choices.push({
+          id: out.choices.length,
+          text: c.text,
+          target: c.target,
+          locked: !ok,
+          ...(!ok && c.condSource ? { requirement: c.condSource } : {}),
+        });
+        break;
+      }
+      case 'check':
+        out.checks.push({
+          id: out.checks.length,
+          label: n.check.label ?? `Roll ${n.check.source}`,
+          source: n.check.source,
+          expr: n.check.expr,
+          success: n.check.success,
+          failure: n.check.failure,
+        });
+        break;
+    }
+  }
+}
+
+/**
+ * Moves to a passage: applies its effects in document order, renders its text and
+ * collects the available choices and checks. Global triggers (such as "hp <= 0 goes
+ * to death") are evaluated afterwards.
+ */
+export function enterPassage(book: BookDef, prev: GameState, id: string, lastRoll?: RollResult, depth = 0): GameState {
+  const passage = book.passages[id];
+  if (!passage) throw new Error(`Unknown passage '${id}'`);
+  const state = structuredClone(prev);
+  state.visited[id] = (state.visited[id] ?? 0) + 1;
+  state.turn++;
+  const rng = createRng(state.rng);
+  const ctx = { book, state, rng, rolls: [] as DiceRoll[] };
+  const out: RenderOut = { markdown: '', choices: [], checks: [] };
+  render(passage.body, book, ctx, out);
+  state.rng = rng.seed;
+  const scene: Scene = {
+    passageId: id,
+    markdown: out.markdown.trim(),
+    choices: out.choices,
+    checks: out.checks,
+    ending: out.choices.length === 0 && out.checks.length === 0,
+  };
+  if (lastRoll) scene.lastRoll = lastRoll;
+  state.scene = scene;
+
+  if (depth < MAX_TRIGGER_DEPTH) {
+    for (const trigger of book.triggers) {
+      if (trigger.goto !== id && truthy(evaluate(trigger.cond, { book, state }))) {
+        return enterPassage(book, state, trigger.goto, lastRoll, depth + 1);
+      }
+    }
+  }
+  return state;
+}
+
+export function choose(book: BookDef, state: GameState, choiceId: number): GameState {
+  const choice = state.scene.choices[choiceId];
+  if (!choice) throw new Error('That choice is not available');
+  if (choice.locked) throw new Error(`That choice is locked (requires ${choice.requirement ?? 'something you lack'})`);
+  return enterPassage(book, state, choice.target);
+}
+
+export function rollCheck(book: BookDef, state: GameState, checkId: number): GameState {
+  const check = state.scene.checks[checkId];
+  if (!check) throw new Error('That check is not available');
+  const next = structuredClone(state);
+  const rng = createRng(next.rng);
+  const rolls: DiceRoll[] = [];
+  const ctx = { book, state: next, rng, rolls };
+  const e = check.expr;
+  let result: RollResult;
+  if (e.kind === 'binary' && COMPARISONS.includes(e.op)) {
+    const left = toNum(evaluate(e.left, ctx));
+    const right = toNum(evaluate(e.right, ctx));
+    const success = truthy(
+      evaluate({ kind: 'binary', op: e.op, left: { kind: 'num', value: left }, right: { kind: 'num', value: right } }, ctx),
+    );
+    result = { label: check.label, source: check.source, rolls, left, op: e.op, right, success };
+  } else {
+    result = { label: check.label, source: check.source, rolls, success: truthy(evaluate(e, ctx)) };
+  }
+  next.rng = rng.seed;
+  return enterPassage(book, next, result.success ? check.success : check.failure, result);
+}
+
+export type SaveCheck = { ok: true; state: GameState; warning?: string } | { ok: false; reason: string };
+
+/** Validates untrusted save data (localStorage or an imported file) against a book. */
+export function checkSave(book: BookDef, data: unknown): SaveCheck {
+  const s = data as Partial<GameState> | null;
+  if (!s || typeof s !== 'object' || s.format !== 1 || !s.scene || typeof s.scene !== 'object') {
+    return { ok: false, reason: 'This is not a save file for this site.' };
+  }
+  if (s.bookSlug !== book.slug) return { ok: false, reason: `This save belongs to a different book ('${String(s.bookSlug)}').` };
+  const scene = s.scene as Scene;
+  if (!Array.isArray(scene.choices) || !Array.isArray(scene.checks) || typeof scene.markdown !== 'string') {
+    return { ok: false, reason: 'This save file is damaged.' };
+  }
+  const targets = [scene.passageId, ...scene.choices.map((c) => c.target), ...scene.checks.flatMap((c) => [c.success, c.failure])];
+  const missing = targets.find((t) => typeof t !== 'string' || !book.passages[t]);
+  if (missing !== undefined) {
+    return { ok: false, reason: `The book has changed and passage '${String(missing)}' no longer exists.` };
+  }
+  const state: GameState = {
+    format: 1,
+    bookSlug: book.slug,
+    bookVersion: book.version,
+    stats: { ...Object.fromEntries(book.stats.map((st) => [st.id, st.default])), ...(s.stats ?? {}) },
+    inventory: { ...(s.inventory ?? {}) },
+    flags: { ...book.flags, ...(s.flags ?? {}) },
+    visited: { ...(s.visited ?? {}) },
+    player: s.player && typeof s.player.name === 'string' ? { name: s.player.name } : { ...book.player },
+    rng: typeof s.rng === 'number' ? s.rng >>> 0 : randomSeed(),
+    turn: typeof s.turn === 'number' ? s.turn : 0,
+    scene: structuredClone(scene),
+  };
+  const warning =
+    s.bookVersion !== book.version ? 'This book was updated after this save was made. You can keep playing, but some text may differ.' : undefined;
+  return warning ? { ok: true, state, warning } : { ok: true, state };
+}
