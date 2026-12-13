@@ -210,6 +210,52 @@ export function setEquipment(book: BookDef, state: GameState, itemId?: string): 
   return next;
 }
 
+/** One-item trades are immutable moves and never consume RNG or replay passage effects. */
+export function trade(
+  book: BookDef,
+  state: GameState,
+  kind: 'buy' | 'sell',
+  itemId: string,
+): GameState {
+  const merchant = book.merchants?.find((entry) => entry.id === state.scene.shop);
+  const offer = merchant?.inventory.find((entry) => entry.item === itemId);
+  if (state.combat || !merchant || !offer || (kind !== 'buy' && kind !== 'sell'))
+    throw new Error('That trade is not available');
+  const stock = state.shopStock?.[merchant.id]?.[itemId] ?? offer.stock;
+  const owned = state.inventory[itemId] ?? 0;
+  const balance = state.inventory[merchant.currency] ?? 0;
+  const price = kind === 'buy' ? offer.price : offer.buyBack;
+  if (price === undefined) throw new Error('This merchant does not buy that item');
+  if (kind === 'buy' && stock === 0) throw new Error('That item is sold out');
+  if (kind === 'buy' && balance < price) throw new Error('Not enough currency');
+  if (kind === 'sell' && owned < 1) throw new Error('You do not own that item');
+  const nextOwned = owned + (kind === 'buy' ? 1 : -1);
+  const nextBalance = balance + (kind === 'buy' ? -price : price);
+  const nextStock = stock === undefined ? undefined : stock + (kind === 'buy' ? -1 : 1);
+  if (
+    ![
+      owned,
+      balance,
+      nextOwned,
+      nextBalance,
+      ...(nextStock === undefined ? [] : [nextStock]),
+    ].every((n) => Number.isSafeInteger(n) && n >= 0)
+  )
+    throw new Error('Trade counts must remain non-negative safe whole numbers');
+  const next = structuredClone(state);
+  next.inventory[itemId] = nextOwned;
+  next.inventory[merchant.currency] = nextBalance;
+  if (nextStock !== undefined) {
+    next.shopStock ??= {};
+    next.shopStock[merchant.id] ??= {};
+    next.shopStock[merchant.id][itemId] = nextStock;
+  }
+  if (kind === 'sell' && next.equipment === itemId) delete next.equipment;
+  next.turn++;
+  refreshChoices(book, next, true);
+  return next;
+}
+
 function refreshChoices(book: BookDef, next: GameState, resnapshotGates = false): void {
   // Refresh requirements and conditional choices without replaying effects, combat or text dice.
   const out: RenderOut = { markdown: '', choices: [], checks: [] };
@@ -222,6 +268,8 @@ function refreshChoices(book: BookDef, next: GameState, resnapshotGates = false)
   );
   next.scene.choices = out.choices;
   next.scene.checks = out.checks;
+  if (out.shop) next.scene.shop = out.shop;
+  else delete next.scene.shop;
   if (!next.combat && out.combat) {
     const enemy = book.enemies.find((entry) => entry.id === out.combat!.enemy);
     if (!enemy) throw new Error(`Unknown enemy '${out.combat.enemy}'`);
@@ -232,7 +280,8 @@ function refreshChoices(book: BookDef, next: GameState, resnapshotGates = false)
       log: [`${enemy.name} blocks your path.`],
     };
   }
-  next.scene.ending = !next.combat && !out.combat && !out.choices.length && !out.checks.length;
+  next.scene.ending =
+    !next.combat && !out.combat && !out.shop && !out.choices.length && !out.checks.length;
 }
 
 export interface PlaytestEdits {
@@ -310,6 +359,7 @@ export function escapeHtml(s: string): string {
 }
 
 interface RenderOut {
+  shop?: string;
   markdown: string;
   choices: SceneChoice[];
   checks: SceneCheck[];
@@ -373,6 +423,9 @@ function render(
       case 'combat':
         out.combat = n.combat;
         break;
+      case 'shop':
+        out.shop = n.merchant;
+        break;
     }
   });
 }
@@ -408,7 +461,8 @@ export function enterPassage(
     markdown: out.markdown.trim(),
     choices: out.choices,
     checks: out.checks,
-    ending: !out.combat && out.choices.length === 0 && out.checks.length === 0,
+    ending: !out.combat && !out.shop && out.choices.length === 0 && out.checks.length === 0,
+    ...(out.shop ? { shop: out.shop } : {}),
   };
   if (lastRoll) scene.lastRoll = lastRoll;
   state.scene = scene;
@@ -667,6 +721,43 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     };
   }
   const updated = s.bookVersion !== book.version;
+  const record = (value: unknown): value is Record<string, unknown> =>
+    !!value && typeof value === 'object' && !Array.isArray(value);
+  if (s.shopStock !== undefined) {
+    if (
+      !record(s.shopStock) ||
+      !Object.entries(s.shopStock).every(([id, stock]) => {
+        const merchant = book.merchants?.find((entry) => entry.id === id);
+        return (
+          merchant &&
+          record(stock) &&
+          Object.entries(stock).every(
+            ([item, count]) =>
+              merchant.inventory.some(
+                (offer) => offer.item === item && offer.stock !== undefined,
+              ) &&
+              typeof count === 'number' &&
+              Number.isSafeInteger(count) &&
+              count >= 0,
+          )
+        );
+      })
+    )
+      return { ok: false, reason: 'This save has damaged or incompatible shop stock.' };
+  }
+  if (scene.shop !== undefined) {
+    let declared = false;
+    walkNodes(book.passages[scene.passageId].body, (node) => {
+      if (node.kind === 'shop' && node.merchant === scene.shop) declared = true;
+    });
+    if (
+      typeof scene.shop !== 'string' ||
+      !declared ||
+      s.combat ||
+      !book.merchants?.some((merchant) => merchant.id === scene.shop)
+    )
+      return { ok: false, reason: 'This save has damaged or incompatible shop data.' };
+  }
   const origin = book.origins?.find((entry) => entry.id === s.player?.origin);
   if (
     s.player?.origin !== undefined &&
@@ -793,6 +884,7 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
       ...(origin ? { origin: origin.id } : {}),
     },
     ...(equipment ? { equipment } : {}),
+    ...(s.shopStock !== undefined ? { shopStock: structuredClone(s.shopStock) } : {}),
     rng: typeof s.rng === 'number' ? s.rng >>> 0 : randomSeed(),
     turn: typeof s.turn === 'number' ? s.turn : 0,
     sceneSeed,

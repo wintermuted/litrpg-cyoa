@@ -9,6 +9,41 @@ function book(yaml: string, md: string) {
 }
 
 describe('coverage checker', () => {
+  it('finds an exit that requires selling, buying and equipping shop-only gear', () => {
+    const report = checkCoverage(
+      book(
+        `
+title: Merchant gate
+start: start
+stats: { str: 0 }
+items:
+  gold: Gold
+  trinket: Trinket
+  glove: { name: Glove, equip: { str: 2 } }
+inventory: { trinket: 1 }
+merchants:
+  trader:
+    currency: gold
+    inventory:
+      trinket: { price: 2, buyBack: 2, stock: 0 }
+      glove: { price: 2, stock: 1 }
+endings: { win: Victory }
+`,
+        `
+## start
+{shop: trader}
+[[Open -> win | req: str >= 2]]
+## win
+Done.
+`,
+      ),
+      { maxStates: 100, seeds: [1] },
+    );
+    expect(report.reachedEndings).toEqual(['win']);
+    expect(report.uncoveredChoices).toEqual([]);
+    expect(report.softLocks).toEqual([]);
+  });
+
   it('finds hidden and locked choices, unreachable endings and a reproducible trap', () => {
     const report = checkCoverage(
       book(

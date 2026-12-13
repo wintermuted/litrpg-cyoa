@@ -377,6 +377,34 @@ button.ghost,
   margin-top: 0;
 }
 
+.shop {
+  padding: 1rem;
+  margin-top: 1.5rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.shop h2 {
+  margin-top: 0;
+}
+
+.shop-offers {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.shop-offers li {
+  padding: 1rem 0;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.shop-offers p {
+  margin: 0.4rem 0;
+}
+
 .portrait-heading {
   display: flex;
   align-items: center;

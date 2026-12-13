@@ -10,6 +10,8 @@ import {
   type ItemDef,
   type JournalDef,
   type JournalNote,
+  type MerchantDef,
+  type MerchantOffer,
   type OriginDef,
   type Passage,
   type StatDef,
@@ -234,6 +236,61 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
   const itemIds = new Set(items.map((i) => i.id));
   const statIds = new Set(stats.map((s) => s.id));
 
+  const merchants: MerchantDef[] = [];
+  for (const [id, def] of Object.entries(mapping('merchants'))) {
+    if (!ID_RE.test(id) || ['__proto__', 'constructor', 'prototype'].includes(id) || !isObj(def)) {
+      err('book.yaml', `Merchant '${id}' needs a valid id and a mapping`);
+      continue;
+    }
+    if (
+      typeof def.currency !== 'string' ||
+      !itemIds.has(def.currency) ||
+      ['__proto__', 'constructor', 'prototype'].includes(def.currency)
+    ) {
+      err('book.yaml', `Merchant '${id}' currency must name an existing item`);
+      continue;
+    }
+    const offers: MerchantOffer[] = [];
+    for (const [item, rawOffer] of Object.entries(
+      mapping('inventory', def, `merchants.${id}.inventory`),
+    )) {
+      const offer = isNum(rawOffer) ? { price: rawOffer } : rawOffer;
+      if (
+        !itemIds.has(item) ||
+        ['__proto__', 'constructor', 'prototype'].includes(item) ||
+        item === def.currency ||
+        !isObj(offer)
+      ) {
+        err(
+          'book.yaml',
+          `Merchant '${id}' offer '${item}' must be a non-currency item with a price`,
+        );
+        continue;
+      }
+      const parsed: MerchantOffer = { item, price: 0 };
+      for (const key of ['price', 'buyBack', 'stock'] as const) {
+        const value = offer[key];
+        if (value === undefined && key !== 'price') continue;
+        if (!isNum(value) || !Number.isSafeInteger(value) || value < 0) {
+          err(
+            'book.yaml',
+            `Merchant '${id}' ${item}.${key} must be a non-negative safe whole number`,
+          );
+        } else parsed[key] = value;
+      }
+      if (parsed.buyBack !== undefined && parsed.buyBack > parsed.price)
+        err('book.yaml', `Merchant '${id}' ${item}.buyBack cannot exceed its price`);
+      offers.push(parsed);
+    }
+    if (!offers.length) err('book.yaml', `Merchant '${id}' needs inventory`);
+    merchants.push({
+      id,
+      name: typeof def.name === 'string' ? def.name : id,
+      currency: def.currency,
+      inventory: offers,
+    });
+  }
+
   const enemies: EnemyDef[] = [];
   for (const [id, def] of Object.entries(mapping('enemies'))) {
     if (!ID_RE.test(id) || !isObj(def)) {
@@ -374,11 +431,17 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
     }
     let terminal = true;
     walkNodes(passage.body, (node) => {
-      if (node.kind === 'choice' || node.kind === 'check' || node.kind === 'combat') {
+      if (
+        node.kind === 'choice' ||
+        node.kind === 'check' ||
+        node.kind === 'combat' ||
+        node.kind === 'shop'
+      ) {
         terminal = false;
       }
     });
-    if (!terminal) err('book.yaml', `Ending '${id}' cannot contain choices, checks or combat`);
+    if (!terminal)
+      err('book.yaml', `Ending '${id}' cannot contain choices, checks, combat or shops`);
     else endings.push({ passage: id, title });
   }
 
@@ -519,8 +582,14 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
   for (const p of Object.values(passages)) {
     const where = `${p.file}:${p.line} (${p.id})`;
     let combats = 0;
+    let shops = 0;
     walkNodes(p.body, (n) => {
       switch (n.kind) {
+        case 'shop':
+          shops++;
+          if (!merchants.some((merchant) => merchant.id === n.merchant))
+            err(where, `Unknown merchant '${n.merchant}'`);
+          return;
         case 'combat':
           combats++;
           if (!enemies.some((enemy) => enemy.id === n.combat.enemy))
@@ -585,6 +654,8 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
       }
     });
     if (combats > 1) err(where, 'Only one combat directive is allowed per passage');
+    if (shops > 1) err(where, 'Only one shop directive is allowed per passage');
+    if (shops && combats) err(where, 'Shops and combat cannot share a passage');
   }
 
   // Reachability from the start passage (trigger destinations are reachable from anywhere).
@@ -633,6 +704,7 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
     ...(origins.length ? { origins } : {}),
     ...(endings.length ? { endings } : {}),
     ...(journal ? { journal } : {}),
+    ...(merchants.length ? { merchants } : {}),
   };
   return { book: { ...content, version: hash(JSON.stringify(content)) }, errors, warnings };
 }

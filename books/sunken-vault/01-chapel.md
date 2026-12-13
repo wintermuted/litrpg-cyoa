@@ -8,9 +8,18 @@ You are **{{player.name}}**, with {{gold}} gold to your name{if: has(torch)} and
 A stairwell spirals down into the dark. Beside it, a hooded guard leans on a rusted spear.
 
 [[Approach the guard -> guard]]
+[[Browse Nessa's salvage -> merchant]]
 [[Search the pews -> pews | if: !visited(pews)]]
 [[Head for the stairs -> stairs]]
 [[Take the smugglers' chute -> smuggler_chute | if: player.origin == "smuggler"]]
+
+## merchant
+Under a dry patch of roof, Nessa has spread salvaged supplies on a sailcloth.
+"Coins only. I'll buy back anything on the cloth, but the chalice is your trouble."
+
+{shop: salvage}
+
+[[Return to the chapel -> chapel]]
 
 ## smuggler_chute
 Behind the font, a stone turns on its edge. You remember throwing sacks of untaxed salt down this chute. It still smells of brine.

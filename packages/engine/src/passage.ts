@@ -17,7 +17,7 @@ export interface ParseError {
 }
 
 const HEADING = /^##\s+(\S+)\s*$/;
-const DIRECTIVE = /^\{\s*(set|give|take|stat|xp|check|combat|if|else|\/if)\s*(:|\})/;
+const DIRECTIVE = /^\{\s*(set|give|take|stat|xp|check|combat|shop|if|else|\/if)\s*(:|\})/;
 // A single `|` (not part of `||`) followed by `if:` or `req:`.
 const CHOICE_COND = /(?<!\|)\|(?!\|)\s*(if|req)\s*:/;
 
@@ -180,6 +180,10 @@ export function parseBody(
         out().push({ kind: 'check', check: parseCheck(inner) });
       } else if (keyword === 'combat') {
         out().push({ kind: 'combat', combat: parseCombat(inner) });
+      } else if (keyword === 'shop') {
+        const merchant = inner.trim();
+        if (!ID_RE.test(merchant)) throw new Error('Shop needs "{shop: merchant_id}"');
+        out().push({ kind: 'shop', merchant });
       } else {
         out().push({ kind: 'effect', effect: parseEffect(keyword, inner) });
       }

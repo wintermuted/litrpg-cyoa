@@ -85,6 +85,7 @@ export type StoryNode =
   | { kind: 'if'; cond: Expr; then: StoryNode[]; else: StoryNode[] }
   | { kind: 'effect'; effect: Effect }
   | { kind: 'choice'; choice: Choice }
+  | { kind: 'shop'; merchant: string }
   | { kind: 'combat'; combat: Combat }
   | { kind: 'check'; check: Check };
 
@@ -112,6 +113,20 @@ export interface ItemDef {
   description?: string;
   heal?: number;
   equip?: Record<string, number>;
+}
+
+export interface MerchantOffer {
+  item: string;
+  price: number;
+  buyBack?: number;
+  stock?: number;
+}
+
+export interface MerchantDef {
+  id: string;
+  name: string;
+  currency: string;
+  inventory: MerchantOffer[];
 }
 
 export interface OriginDef {
@@ -175,6 +190,7 @@ export interface BookDef {
   stats: StatDef[];
   items: ItemDef[];
   enemies: EnemyDef[];
+  merchants?: MerchantDef[];
   leveling?: { thresholds: number[]; pointsPerLevel: number };
   origins?: OriginDef[];
   endings?: EndingDef[];
@@ -227,6 +243,7 @@ export interface Scene {
   choices: SceneChoice[];
   checks: SceneCheck[];
   ending: boolean;
+  shop?: string;
   lastRoll?: RollResult;
   combatLog?: string[];
 }
@@ -250,6 +267,8 @@ export interface GameState {
   visited: Record<string, number>;
   player: PlayerState;
   equipment?: string;
+  /** Remaining finite stock by merchant and item; missing entries use authored stock. */
+  shopStock?: Record<string, Record<string, number>>;
   /** Current RNG state, so rolls are reproducible across save/load. */
   rng: number;
   turn: number;

@@ -55,6 +55,16 @@ items:
   chalice: { name: Chalice of the Tide }
   potion: { name: Healing potion, description: Restores 4 health in combat., heal: 4 }
 
+merchants:
+  salvage:
+    name: Nessa's salvage
+    currency: gold
+    inventory:
+      potion: { price: 2, buyBack: 1, stock: 2 }
+      lockpick: { price: 2, buyBack: 1, stock: 1 }
+      rope: { price: 3, buyBack: 1, stock: 1 }
+      gauntlet: { price: 4, buyBack: 2, stock: 1 }
+
 enemies:
   goblin:
     name: Vault goblin

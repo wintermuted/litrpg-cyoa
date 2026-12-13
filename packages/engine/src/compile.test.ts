@@ -5,6 +5,59 @@ import { compileFixture, COMBAT_MD, COMBAT_YAML, TEST_MD, TEST_YAML } from './te
 const errorsFor = (md: string, yaml = TEST_YAML) => compileFixture(yaml, md).errors.join('\n');
 
 describe('book compiler', () => {
+  it('compiles merchants and validates prices, currency, stock and passage shop directives', () => {
+    const merchants = `
+merchants:
+  trader:
+    name: Trader
+    currency: gold
+    inventory:
+      key: { price: 2, buyBack: 1, stock: 3 }
+`;
+    const yaml = TEST_YAML + merchants;
+    const md = TEST_MD.replace('Shop.', '{shop: trader}');
+    expect(compileFixture(yaml, md).book?.merchants).toEqual([
+      {
+        id: 'trader',
+        name: 'Trader',
+        currency: 'gold',
+        inventory: [{ item: 'key', price: 2, buyBack: 1, stock: 3 }],
+      },
+    ]);
+    for (const [from, to] of [
+      ['currency: gold', 'currency: missing'],
+      ['key: { price', 'gold: { price'],
+      ['key: { price', 'missing: { price'],
+      ['price: 2', 'price: -1'],
+      ['price: 2', 'price: 1.5'],
+      ['price: 2', 'price: "2"'],
+      ['price: 2', 'price: 9007199254740992'],
+      ['price: 2, ', ''],
+      ['buyBack: 1', 'buyBack: 3'],
+      ['stock: 3', 'stock: -1'],
+      ['stock: 3', 'stock: 0.5'],
+      ['trader:', 'constructor:'],
+    ])
+      expect(
+        compileFixture(yaml.replace(from, to), md).errors.length,
+        `${from} -> ${to}`,
+      ).toBeGreaterThan(0);
+    expect(errorsFor(md.replace('{shop: trader}', '{shop: missing}'), yaml)).toContain(
+      'Unknown merchant',
+    );
+    expect(errorsFor(md.replace('{shop: trader}', '{shop: bad-id}'), yaml)).toContain('Shop needs');
+    expect(
+      errorsFor(md.replace('{shop: trader}', '{shop: trader}\n{shop: trader}'), yaml),
+    ).toContain('Only one shop');
+    expect(errorsFor(md, yaml + '\nendings: { shop: Market }')).toContain('cannot contain');
+    const combatYaml =
+      COMBAT_YAML + '\nmerchants:\n  trader:\n    currency: potion\n    inventory: { }';
+    expect(errorsFor(COMBAT_MD.replace('{give: potion}', '{shop: trader}'), combatYaml)).toContain(
+      'Shops and combat',
+    );
+    expect(compileFixture(yaml.replace('stock: 3', 'stock: 0'), md).errors).toEqual([]);
+  });
+
   it('validates leveling settings, XP directives and reserved names', () => {
     const settings = '\nleveling:\n  thresholds: [0, 25, 75]\n  pointsPerLevel: 2\n';
     const md = TEST_MD.replace('You have {{gold}} gold.', '{xp: +25}\nLevel {{level}}, XP {{xp}}.');
@@ -108,7 +161,7 @@ endings: { start: Just Beginning, missing: Vanished, win: "" }
       "starting value for stat 'strength'",
       "starting count for item 'key'",
       "starting count for item 'compass'",
-      "Ending 'start' cannot contain choices, checks or combat",
+      "Ending 'start' cannot contain choices, checks, combat or shops",
       "Ending 'missing' needs an existing passage",
       "Ending 'win' needs an existing passage and a non-empty title",
     ]) {

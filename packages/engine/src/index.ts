@@ -16,6 +16,7 @@ export {
   combatAction,
   spendStatPoints,
   setEquipment,
+  trade,
   editPlaytestState,
   jumpToPassage,
   checkSave,

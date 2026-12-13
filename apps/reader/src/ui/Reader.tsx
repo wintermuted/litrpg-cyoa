@@ -9,6 +9,7 @@ import {
   rollCheck,
   setEquipment,
   spendStatPoints,
+  trade,
   type BookDef,
   type DiceOverride,
   type GameState,
@@ -20,6 +21,7 @@ import { LevelUp } from './LevelUp';
 import { PlaytestPanel } from './PlaytestPanel';
 import { Journal } from './Journal';
 import { StoryMap } from './StoryMap';
+import { Shop } from './Shop';
 import {
   AUTOSAVE,
   AUTOSAVE_BACKUP,
@@ -380,6 +382,16 @@ export function Reader({
           />
         )}
         <article className="passage" dangerouslySetInnerHTML={{ __html: html }} />
+
+        {!showLevelUp && !state.combat && scene.shop && (
+          <Shop
+            book={book}
+            state={state}
+            onTrade={(kind, item) =>
+              attempt(() => trade(book, state, kind, item), { keepScroll: true })
+            }
+          />
+        )}
 
         {!showLevelUp && state.combat && enemy && (
           <section className="combat" aria-label="Combat encounter">

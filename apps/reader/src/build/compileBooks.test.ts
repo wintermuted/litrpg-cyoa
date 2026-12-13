@@ -9,6 +9,7 @@ import {
   newGame,
   rollCheck,
   setEquipment,
+  trade,
   type GameState,
 } from '@litrpg-cyoa/engine';
 import { compileBooks } from './compileBooks';
@@ -36,6 +37,22 @@ describe('bundled books', () => {
     expect(s.scene.markdown).toContain('Wren');
     const pews = choose(book, s, s.scene.choices.find((c) => c.target === 'pews')!.id);
     expect(pews.inventory.lockpick).toBe(1);
+  });
+
+  it('trades at the Sunken Vault merchant without selling the ending-critical chalice', () => {
+    const book = result.books.find((entry) => entry.slug === 'sunken-vault')!;
+    const start = newGame(book, 1, 'smuggler');
+    const shop = choose(
+      book,
+      start,
+      start.scene.choices.find((choice) => choice.target === 'merchant')!.id,
+    );
+    const bought = trade(book, shop, 'buy', 'gauntlet');
+    const sold = trade(book, setEquipment(book, bought, 'gauntlet'), 'sell', 'gauntlet');
+    expect(sold.inventory.gold).toBe(3);
+    expect(sold.equipment).toBeUndefined();
+    expect(() => trade(book, sold, 'sell', 'chalice')).toThrow('not available');
+    expect(checkSave(book, JSON.parse(JSON.stringify(sold)))).toEqual({ ok: true, state: sold });
   });
 
   it('opens a different route and carry-in for each Sunken Vault origin', () => {
