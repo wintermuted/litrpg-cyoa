@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   checkSave,
+  checkCoverage,
   choose,
   combatAction,
   journalView,
@@ -19,6 +20,15 @@ describe('bundled books', () => {
     expect(result.errors).toEqual([]);
     expect(result.books.length).toBeGreaterThan(0);
   });
+
+  it('covers bundled endings without witnessing soft-locks', () => {
+    for (const book of result.books) {
+      const report = checkCoverage(book);
+      expect(report.softLocks, book.slug).toEqual([]);
+      expect(report.uncoveredEndings, book.slug).toEqual([]);
+      expect(report.uncoveredChoices, book.slug).toEqual([]);
+    }
+  }, 30000);
 
   it('can be started and played', () => {
     const book = result.books.find((b) => b.slug === 'sunken-vault')!;

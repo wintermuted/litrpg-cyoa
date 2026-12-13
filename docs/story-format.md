@@ -279,6 +279,37 @@ seeded generator. This is an author convenience, not an access-control boundary.
   highlighted, visited passages are shaded and rounded boxes are endings (⚡ marks
   trigger targets). Hover for the source file and outcomes. Selecting a passage uses
   the same rules as **Jump**. The map is only shown with `?debug`.
+- **Coverage checker:** expand **Soft-lock and coverage checker** and select **Check book
+  coverage**. It starts isolated runs for every origin (or the default start in books
+  without origins), without touching saves, undo or ending discoveries. Reports include
+  named endings not reached, hidden/locked choices never enabled in the sample, and
+  witnessed states with no usable choice or check despite having authored exits.
+  Active combat and genuine terminal passages are not mistaken for locked choices.
+  Each soft-lock includes its passage/source location, origin, seed and move sequence.
+  Equipment changes and stat-point allocations are explored before calling a state
+  trapped; available points defer the diagnosis until spent.
+
+The checker uses real engine moves, including triggers, entry effects, combat, gear
+and level-up allocations. The default budget is at most 4,000 states, 60 moves per
+route, and seeds 1 and 42, divided across origins and seeds. Check/combat dice sample
+minimum, maximum and seeded rolls; passage-effect and gate dice remain seeded.
+Search alternates deeper routes with passage-first routes. States differing only in
+RNG, logs or rendered prose share a sample; visits and cached gate contexts remain
+distinct. Choice coverage groups identical labels/targets within a passage.
+
+**This is bounded sampling, not a proof of unreachability or freedom from soft-locks.**
+Intermediate dice results, combinations of different die faces, long loops and paths
+outside the budget can be missed. Even “sample exploration finished” describes only
+the sampled state space. Review uncovered routes manually using the story map and
+playtest controls; a legitimate conditional terminal passage should be declared as a
+named ending. The exported engine `checkCoverage(book, { maxStates, maxDepth, seeds })`
+returns the same report for automated author checks; `coverageSteps` yields progress
+for responsive interfaces. Execution errors are surfaced, not counted as coverage.
+
+Both bundled books have regression checks covering every named ending and authored
+choice with the default sample, with no witnessed soft-locks. Gull Point's expired
+clock intentionally removes investigation routes while leaving the magistrate
+available; losing outcomes and returning the chalice are intentional endings.
 
 Edits refresh available choices/checks, but do not replay passage text, effects,
 triggers or combat initialization. Jump again to refresh rendered text. Every edit

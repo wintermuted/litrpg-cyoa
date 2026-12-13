@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest';
+import { checkCoverage } from './coverage';
+import { combatBook, compileFixture } from './testFixtures';
+
+function book(yaml: string, md: string) {
+  const result = compileFixture(yaml, md);
+  if (!result.book) throw new Error(result.errors.join('\n'));
+  return result.book;
+}
+
+describe('coverage checker', () => {
+  it('finds hidden and locked choices, unreachable endings and a reproducible trap', () => {
+    const report = checkCoverage(
+      book(
+        `
+title: Traps
+start: start
+flags: { open: false }
+endings:
+  win: Victory
+  missing: Never
+`,
+        `
+## start
+[[Trap -> trap]]
+[[Win -> win]]
+[[Hidden -> missing | if: open]]
+## trap
+[[Exit -> win | req: open]]
+## win
+Done.
+## missing
+Never.
+`,
+      ),
+    );
+    expect(report.uncoveredEndings).toEqual(['missing']);
+    expect(report.uncoveredChoices).toEqual([
+      { passage: 'start', text: 'Hidden', target: 'missing' },
+      { passage: 'trap', text: 'Exit', target: 'win' },
+    ]);
+    expect(report.softLocks).toEqual([
+      { passage: 'trap', origin: undefined, seed: 1, moves: ['start: choice 0 Trap -> trap'] },
+    ]);
+    expect(report.limited).toBe(false);
+  });
+
+  it('explores every origin, gear, point allocations and real check outcomes', () => {
+    const report = checkCoverage(
+      book(
+        `
+title: Preparation
+start: start
+stats:
+  str: { default: 0, max: 2 }
+items:
+  glove: { name: Glove, equip: { str: 2 } }
+origins:
+  equipped: { name: Equipped, description: Has gear, inventory: { glove: 1 } }
+  learner: { name: Learner, description: Learns }
+leveling: { thresholds: [0, 1], pointsPerLevel: 2 }
+endings:
+  win: Victory
+  lose: Defeat
+`,
+        `
+## start
+{xp: +1}
+[[Door -> door]]
+## door
+[[Open -> roll | req: str >= 2]]
+## roll
+{check: 1d6 > 3 -> win | lose}
+## win
+Done.
+## lose
+Done.
+`,
+      ),
+      { maxStates: 1000 },
+    );
+    expect(report.reachedEndings).toEqual(['lose', 'win']);
+    expect(report.uncoveredChoices).toEqual([]);
+    expect(report.softLocks).toEqual([]);
+  });
+
+  it('marks bounded loops inconclusive and rejects invalid budgets', () => {
+    const loop = book('title: Loop\nstart: start', '## start\n[[Again -> start]]');
+    expect(checkCoverage(loop, { maxStates: 10 }).limited).toBe(true);
+    expect(() => checkCoverage(loop, { maxStates: 0 })).toThrow('Coverage requires');
+  });
+
+  it('unlocks gear-only exits and keeps origin-exclusive choices separate', () => {
+    const report = checkCoverage(
+      book(
+        `
+title: Origins and gear
+start: start
+stats: { str: 0 }
+items:
+  glove: { name: Glove, equip: { str: 2 } }
+origins:
+  strong: { name: Strong, description: Has gear, inventory: { glove: 1 } }
+  subtle: { name: Subtle, description: Has another exit }
+endings: { win: Victory }
+`,
+        `
+## start
+[[Lift -> win | req: str >= 2]]
+[[Sneak -> win | if: player.origin == "subtle"]]
+## win
+Done.
+`,
+      ),
+    );
+    expect(report.uncoveredChoices).toEqual([]);
+    expect(report.uncoveredEndings).toEqual([]);
+    expect(report.softLocks).toEqual([]);
+  });
+
+  it('plays combat through actual victory, defeat and flee moves', () => {
+    const report = checkCoverage(combatBook(), { maxStates: 2000, maxDepth: 30 });
+    expect(report.reachedPassages).toEqual(['escape', 'fight', 'lose', 'win']);
+    expect(report.softLocks).toEqual([]);
+  });
+
+  it('does not call gear-activated combat a soft-lock', () => {
+    const report = checkCoverage(
+      book(
+        `
+title: Armed encounter
+start: start
+stats:
+  hp: { default: 10, min: 0 }
+  str: 0
+  dex: 0
+items:
+  sword: { name: Sword, equip: { str: 5 } }
+inventory: { sword: 1 }
+enemies:
+  rat: { name: Rat, hp: 1, attack: 0, defense: 1, damage: 1 }
+`,
+        `
+## start
+{if: str >= 5}
+{combat: rat -> win | lose}
+{/if}
+## win
+Done.
+## lose
+Done.
+`,
+      ),
+      { maxStates: 50 },
+    );
+    expect(report.softLocks).toEqual([]);
+    expect(report.reachedPassages).toContain('win');
+  });
+
+  it('does not force an impossible check branch or confuse a hidden exit with an ending', () => {
+    const report = checkCoverage(
+      book(
+        `
+title: Hidden trap
+start: start
+endings: { win: Victory }
+`,
+        `
+## start
+{check: 1d6 > 6 -> win | trap}
+## trap
+[[Exit -> win | if: false]]
+## win
+Done.
+`,
+      ),
+    );
+    expect(report.reachedEndings).toEqual([]);
+    expect(report.uncoveredEndings).toEqual(['win']);
+    expect(report.softLocks[0]?.passage).toBe('trap');
+  });
+});

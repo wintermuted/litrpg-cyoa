@@ -1,4 +1,11 @@
 export * from './types';
+export {
+  checkCoverage,
+  coverageSteps,
+  type CoverageOptions,
+  type CoverageReport,
+  type CoverageWitness,
+} from './coverage';
 export { parseExpr, effectiveStat, evaluate, truthy, toNum, ExprError, FUNCTIONS } from './expr';
 export { parsePassages, parseBody, walkNodes } from './passage';
 export {
