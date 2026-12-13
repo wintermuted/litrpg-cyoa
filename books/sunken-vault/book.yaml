@@ -7,6 +7,29 @@ cover:
 start: chapel
 player:
   name: Wren
+  portrait: portraits/sunken-vault/buch-desert-wanderer.webp
+
+origins:
+  smuggler:
+    name: Smuggler
+    description: You know the chapel's old contraband route and bring a lockpick.
+    stats: { str: 2, dex: 4, wits: 1 }
+    inventory: { lockpick: 1 }
+  scholar:
+    name: Scholar
+    description: You can read the Tidewardens' charter and know what authority its seal carries.
+    stats: { str: 2, dex: 2, wits: 4 }
+    inventory: { charter: 1 }
+  delver:
+    name: Delver
+    description: You climb better with a rope than most people do with stairs.
+    stats: { str: 4, dex: 2, wits: 1 }
+    inventory: { rope: 1 }
+
+endings:
+  escape: Vaultbreaker
+  return_chalice: The Chalice Stays
+  death: Taken by the Tide
 
 leveling:
   thresholds: [0, 25, 75, 150]
@@ -22,13 +45,26 @@ items:
   gold: Gold coins
   torch: { name: Torch, description: Smoky, but it keeps the dark at bay. }
   lockpick: { name: Lockpick, description: A slim pick of blackened steel. }
-  gauntlet: { name: Iron gauntlet, description: "Heavy and old. Grants +2 Strength." }
+  charter: Tidewarden charter
+  rope: Climbing rope
+  gauntlet:
+    name: Iron gauntlet
+    description: Strong enough to pry bronze, heavy enough to make stealth harder.
+    equip: { str: 2, dex: -2 }
   sigil: { name: Drowned sigil, description: A coral-crusted medallion. It feels like a key. }
   chalice: { name: Chalice of the Tide }
   potion: { name: Healing potion, description: Restores 4 health in combat., heal: 4 }
 
 enemies:
-  goblin: { name: Vault goblin, hp: 8, attack: 2, defense: 11, damage: 2, fleeDc: 10, xp: 50 }
+  goblin:
+    name: Vault goblin
+    portrait: portraits/sunken-vault/buch-fool-goblin-shaman.webp
+    hp: 8
+    attack: 2
+    defense: 11
+    damage: 2
+    fleeDc: 10
+    xp: 50
 
 inventory:
   gold: 5
@@ -42,3 +78,21 @@ flags:
 triggers:
   - if: hp <= 0
     goto: death
+
+journal:
+  decisions:
+    guard_bribed: The chapel guard has agreed to let you pass.
+  discoveries:
+    sigil: A coral-crusted sigil from the flooded altar matches the hollow in the vault door.
+    gauntlet_found:
+      text: A dead delver's iron gauntlet could give you the grip to force the vault door.
+      if: visited(rubble_ok)
+  leads:
+    open_vault:
+      text: Find a way through the green bronze vault door.
+      if: visited(vault_door)
+      until: visited(vault)
+    carry_out:
+      text: Get the Chalice of the Tide past the guard and out of the chapel.
+      if: has(chalice)
+      until: visited(escape)

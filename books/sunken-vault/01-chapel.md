@@ -3,13 +3,19 @@
 ## chapel
 Rain hammers the broken roof of the chapel. Somewhere below, water drips into deep places.
 
-You are **{{player.name}}**, a delver for hire, with {{gold}} gold to your name{if: has(torch)} and a torch that won't last forever{/if}.
+You are **{{player.name}}**, with {{gold}} gold to your name{if: has(torch)} and a torch that won't last forever{/if}.
 
 A stairwell spirals down into the dark. Beside it, a hooded guard leans on a rusted spear.
 
 [[Approach the guard -> guard]]
 [[Search the pews -> pews | if: !visited(pews)]]
 [[Head for the stairs -> stairs]]
+[[Take the smugglers' chute -> smuggler_chute | if: player.origin == "smuggler"]]
+
+## smuggler_chute
+Behind the font, a stone turns on its edge. You remember throwing sacks of untaxed salt down this chute. It still smells of brine.
+
+[[Slide down to the undercroft -> landing]]
 
 ## pews
 You run your hands along the rotted pews.
@@ -32,8 +38,15 @@ The guard lifts her hood. "The vault's sealed by order of the bishop. Nobody goe
 {if: !guard_bribed}
 [[Pay the toll -> bribe | req: gold >= 3]]
 {check: wits + 1d6 >= 6 -> talk_success | talk_fail | Talk your way past}
+[[Invoke the Tidewardens' charter -> charter_passage | if: player.origin == "scholar" && has(charter)]]
 {/if}
 [[Walk away -> chapel]]
+
+## charter_passage
+The guard cannot read the charter, but she can read a wax seal. You point out the clause granting scholars passage and wait for her to lower the spear.
+{set: guard_bribed = true}
+
+[[Head for the stairs -> stairs]]
 
 ## bribe
 {take: gold 3}

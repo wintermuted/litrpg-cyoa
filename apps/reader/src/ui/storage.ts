@@ -11,6 +11,41 @@ export interface SaveEnvelope {
 
 const key = (slug: string, slot: string) => `litrpg-cyoa:${slug}:${slot}`;
 
+interface EndingCollection {
+  ids: string[];
+  error?: string;
+}
+
+export function readEndings(slug: string): EndingCollection {
+  try {
+    const raw = localStorage.getItem(key(slug, 'endings'));
+    if (raw === null) return { ids: [] };
+    const ids: unknown = JSON.parse(raw);
+    if (Array.isArray(ids) && ids.every((id) => typeof id === 'string')) return { ids };
+    return { ids: [], error: 'The saved ending collection is damaged.' };
+  } catch (error) {
+    return {
+      ids: [],
+      error:
+        error instanceof SyntaxError
+          ? 'The saved ending collection is damaged.'
+          : 'Browser storage is unavailable. Endings can only be tracked for this visit.',
+    };
+  }
+}
+
+export function recordEnding(slug: string, passage: string, known: string[]): EndingCollection {
+  const saved = readEndings(slug);
+  const ids = [...new Set([...saved.ids, ...known, passage])];
+  if (saved.error) return { ids, error: saved.error };
+  try {
+    localStorage.setItem(key(slug, 'endings'), JSON.stringify(ids));
+    return { ids };
+  } catch {
+    return { ids, error: 'Could not save your ending collection to browser storage.' };
+  }
+}
+
 export function writeSave(slug: string, slot: string, state: GameState): boolean {
   try {
     const envelope: SaveEnvelope = { savedAt: new Date().toISOString(), state };

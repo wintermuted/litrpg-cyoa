@@ -1,6 +1,16 @@
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { choose, newGame } from '@litrpg-cyoa/engine';
+import {
+  checkSave,
+  checkCoverage,
+  choose,
+  combatAction,
+  journalView,
+  newGame,
+  rollCheck,
+  setEquipment,
+  type GameState,
+} from '@litrpg-cyoa/engine';
 import { compileBooks } from './compileBooks';
 
 describe('bundled books', () => {
@@ -11,11 +21,172 @@ describe('bundled books', () => {
     expect(result.books.length).toBeGreaterThan(0);
   });
 
+  it('covers bundled endings without witnessing soft-locks', () => {
+    for (const book of result.books) {
+      const report = checkCoverage(book);
+      expect(report.softLocks, book.slug).toEqual([]);
+      expect(report.uncoveredEndings, book.slug).toEqual([]);
+      expect(report.uncoveredChoices, book.slug).toEqual([]);
+    }
+  }, 30000);
+
   it('can be started and played', () => {
     const book = result.books.find((b) => b.slug === 'sunken-vault')!;
     const s = newGame(book, 1);
     expect(s.scene.markdown).toContain('Wren');
     const pews = choose(book, s, s.scene.choices.find((c) => c.target === 'pews')!.id);
     expect(pews.inventory.lockpick).toBe(1);
+  });
+
+  it('opens a different route and carry-in for each Sunken Vault origin', () => {
+    const book = result.books.find((entry) => entry.slug === 'sunken-vault')!;
+    const smuggler = newGame(book, 1, 'smuggler');
+    const scholar = newGame(book, 1, 'scholar');
+    const delver = newGame(book, 1, 'delver');
+    const move = (state: GameState, target: string) =>
+      choose(book, state, state.scene.choices.find((choice) => choice.target === target)!.id);
+
+    expect(move(move(smuggler, 'smuggler_chute'), 'landing').inventory.lockpick).toBe(1);
+    expect(move(move(scholar, 'guard'), 'charter_passage').flags.guard_bribed).toBe(true);
+    expect(scholar.inventory.charter).toBe(1);
+    const landing = move(move(smuggler, 'smuggler_chute'), 'landing');
+    expect(landing.scene.choices.some((choice) => choice.target === 'delver_climb')).toBe(false);
+    const down = move(move(move(move(delver, 'guard'), 'bribe'), 'stairs'), 'landing');
+    expect(move(move(down, 'delver_climb'), 'rubble_ok').inventory.rope).toBe(1);
+    expect(checkSave(book, JSON.parse(JSON.stringify(delver)))).toEqual({
+      ok: true,
+      state: delver,
+    });
+  });
+
+  it('makes the gauntlet useful at the vault and risky at the exit; all three endings are reachable', () => {
+    const book = result.books.find((entry) => entry.slug === 'sunken-vault')!;
+    const move = (state: GameState, target: string) =>
+      choose(book, state, state.scene.choices.find((choice) => choice.target === target)!.id);
+    const start = newGame(book, 1, 'smuggler');
+    const landing = move(move(start, 'smuggler_chute'), 'landing');
+    const rubble = rollCheck(book, move(landing, 'rubble'), 0, 'max');
+    const door = move(rubble, 'vault_door');
+    expect(door.scene.choices.find((choice) => choice.target === 'forced')?.locked).toBe(true);
+    const fight = move(move(setEquipment(book, door, 'gauntlet'), 'forced'), 'vault');
+    expect(() => setEquipment(book, fight)).toThrow('during combat');
+
+    const treasure = combatAction(book, fight, { kind: 'attack' }, 'max');
+    const ascent = move(treasure, 'ascent');
+    const confronted = rollCheck(book, ascent, 0, 3);
+    expect(confronted.scene.passageId).toBe('confronted');
+    const returnChalice = move(confronted, 'return_chalice');
+    expect(returnChalice.inventory.chalice).toBe(0);
+    const escape = rollCheck(book, setEquipment(book, ascent), 0, 3);
+    expect(escape.scene.passageId).toBe('escape');
+
+    let defeat = fight;
+    for (let round = 0; round < 5; round++)
+      defeat = combatAction(book, defeat, { kind: 'defend' }, 'max');
+    expect(
+      [escape, returnChalice, defeat].map((state) => {
+        expect(state.scene.ending).toBe(true);
+        return book.endings?.find((ending) => ending.passage === state.scene.passageId)?.title;
+      }),
+    ).toEqual(['Vaultbreaker', 'The Chalice Stays', 'Taken by the Tide']);
+  });
+
+  describe('The Light at Gull Point', () => {
+    const book = result.books.find((entry) => entry.slug === 'gull-point-light')!;
+    const move = (state: GameState, target: string) => {
+      const choice = state.scene.choices.find((entry) => entry.target === target);
+      if (!choice || choice.locked)
+        throw new Error(`No open choice to '${target}' in '${state.scene.passageId}'`);
+      return choose(book, state, choice.id);
+    };
+    const path = (state: GameState, ...targets: string[]) => targets.reduce(move, state);
+    const title = (state: GameState) => {
+      expect(state.scene.ending).toBe(true);
+      return book.endings?.find((ending) => ending.passage === state.scene.passageId)?.title;
+    };
+
+    it('solves the case with clues and favors, tracking leads in the journal', () => {
+      const start = newGame(book, 1, 'regular');
+      const lamp = path(start, 'lighthouse', 'tamsin', 'lamp_room');
+      const found = rollCheck(book, lamp, 0, 'max');
+      const atQuay = path(found, 'lighthouse_exit', 'quay');
+      expect(journalView(book, atQuay).leads).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: 'check_lamp', resolved: true }),
+          expect.objectContaining({ id: 'who_paid', resolved: false }),
+        ]),
+      );
+      const solved = path(
+        atQuay,
+        'chandlery',
+        'ledger_favor',
+        'ledger_read',
+        'quay',
+        'docks',
+        'dagny_favor',
+        'dagny_talks',
+        'quay',
+        'magistrate',
+        'accuse_vell',
+        'justice',
+      );
+      expect(solved.stats).toMatchObject({ hours: 2, favors: 1 });
+      expect(title(solved)).toBe('The Lantern Relit');
+      const view = journalView(book, solved);
+      expect(view.discoveries.map((note) => note.id)).toEqual([
+        'tamsin_sober',
+        'watered_oil',
+        'ledger_page',
+        'dagny_statement',
+      ]);
+      expect(view.leads.filter((lead) => !lead.resolved).map((lead) => lead.id)).toEqual([
+        'vell_motive',
+      ]);
+      expect(view.path.at(-1)?.text).toBe('Lay out the oil, the ledger and the rest');
+      expect(checkSave(book, JSON.parse(JSON.stringify(solved)))).toEqual({
+        ok: true,
+        state: solved,
+      });
+    });
+
+    it('forces the verdict when time runs out and names the wrong suspect', () => {
+      let state = newGame(book, 1);
+      state = path(state, 'lighthouse', 'quay', 'lighthouse', 'quay', 'docks', 'brannoc', 'quay');
+      expect(state.stats).toMatchObject({ hours: 1, favors: 2 });
+      state = path(state, 'chandlery', 'quay');
+      expect(state.scene.choices.map((choice) => choice.target)).toEqual(['magistrate']);
+      const magistrate = move(state, 'magistrate');
+      expect(magistrate.scene.choices.some((choice) => choice.target === 'quay')).toBe(false);
+      const hanged = path(magistrate, 'accuse_tamsin', 'wrong_name');
+      expect(title(hanged)).toBe('The Wrong Name');
+      expect(hanged.scene.markdown).toContain('Tamsin Hale it is');
+    });
+
+    it('uses gear and origins, and offers a bribe and an unproven accusation', () => {
+      const clerk = newGame(book, 1, 'clerk');
+      const lamp = path(clerk, 'lighthouse', 'lamp_room');
+      expect(lamp.scene.choices.find((choice) => choice.target === 'lamp_found')?.locked).toBe(
+        true,
+      );
+      expect(move(setEquipment(book, lamp, 'loupe'), 'lamp_found').inventory.watered_oil).toBe(1);
+      const offer = path(
+        clerk,
+        'chandlery',
+        'ledger_clerk',
+        'ledger_read',
+        'quay',
+        'counting_house',
+      );
+      expect(move(offer, 'policy_found').inventory.policy_copy).toBe(1);
+      const bargain = path(offer, 'bribe_offer', 'bargain');
+      expect(title(bargain)).toBe('A Quiet Bargain');
+      expect(journalView(book, bargain).decisions.map((note) => note.id)).toEqual(['took_bribe']);
+
+      const constable = newGame(book, 1, 'constable');
+      expect(
+        path(constable, 'chandlery', 'ledger_warrant', 'ledger_read').inventory.ledger_page,
+      ).toBe(1);
+      expect(title(path(constable, 'magistrate', 'accuse_vell', 'unproven'))).toBe('Case Unproven');
+    });
   });
 });

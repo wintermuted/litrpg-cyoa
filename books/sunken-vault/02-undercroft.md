@@ -14,7 +14,13 @@ You're soaked to the bone and shivering.
 
 [[Wade into the flooded passage -> flooded]]
 [[Climb the rubble -> rubble]]
+[[Anchor your rope and climb -> delver_climb | if: player.origin == "delver" && has(rope)]]
 [[Make for the vault door -> vault_door | if: visited(swim_ok) || visited(rubble_ok)]]
+
+## delver_climb
+You loop your rope around a buried pillar and pull until it holds. The loose stones roll away beneath your boots, but the rope takes your weight.
+
+[[Pull yourself over the rubble -> rubble_ok]]
 
 ## flooded
 {set: soaked = true}
@@ -55,14 +61,17 @@ A slab gives way and you tumble down in a shower of grit.
 [[Back to the landing -> landing]]
 
 ## rubble_ok
+{if: visited.rubble_ok == 1}
 {if: !visited(vault_door)}
 {xp: +25}
 {/if}
 At the top of the pile lies a long-dead delver still wearing an **iron gauntlet**, and a pouch.
 {give: gauntlet}
-{stat: str +2}
 {give: gold 4}
-You take both. The gauntlet fits as if it was made for you. *Strength is now {{str}}, and you have {{gold}} gold.*
+You take both. The gauntlet would give you the grip to force the vault door, but the weight would slow you down. Equip it in your inventory when you need it.
+{else}
+The delver's pouch is empty. Nothing here you haven't already taken.
+{/if}
 
 [[Press on to the vault door -> vault_door]]
 
@@ -102,17 +111,42 @@ On the unguarded plinth sits a chalice of pale blue glass that holds no water, t
 Etched along the rim, you recognise the mark of the Tidewardens. This is worth far more than anyone told you.
 {/if}
 
-[[Leave with the chalice -> escape]]
+[[Carry the chalice back upstairs -> ascent]]
+[[Leave the chalice on its plinth -> return_chalice]]
+
+## ascent
+At the top of the stairs, you can hear the guard shifting her weight near the door.
+
+{if: guard_bribed}
+[[Walk past the guard -> escape]]
+{else}
+{check: dex + 2d6 >= 9 -> escape | confronted | Slip past the guard with the chalice}
+{/if}
+
+## confronted
+The guard steps into your path. Her eyes fix on the chalice. "That stays here," she says, and holds out her hand.
+
+[[Hand over the chalice -> return_chalice]]
 
 ## escape
 You climb back into the rain-soaked chapel with the **Chalice of the Tide** under your arm.
 {if: guard_bribed}
 The guard tips her hood to you. "Good haul?"
 {else}
-The guard is nowhere to be seen. You don't wait for her to come back.
+The guard turns toward the sound of the rain just long enough for you to slip behind her.
 {/if}
 
 You escaped with {{gold}} gold, {{hp}} health and a legend to sell.
+
+## return_chalice
+{take: chalice}
+{if: visited(confronted)}
+The guard takes the chalice from you gently, with both hands. The sea sounds faintly from its rim. She lets you go.
+{else}
+You settle the chalice back on its plinth. The sound of the sea falls quiet. By the time you climb back to the chapel, your footsteps no longer echo.
+{/if}
+
+You leave the chapel without the chalice. The rain has almost stopped.
 
 ## death
 Your vision narrows to a pinprick of torchlight, then nothing. The undercroft keeps what it takes.

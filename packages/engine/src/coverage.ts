@@ -1,0 +1,217 @@
+import { choose, combatAction, newGame, rollCheck, setEquipment, spendStatPoints } from './engine';
+import { storyMap } from './storyMap';
+import type { BookDef, CombatAction, GameState } from './types';
+
+export interface CoverageOptions {
+  maxStates?: number;
+  maxDepth?: number;
+  seeds?: number[];
+}
+
+export interface CoverageWitness {
+  passage: string;
+  origin?: string;
+  seed: number;
+  moves: string[];
+}
+
+export interface CoverageReport {
+  explored: number;
+  limited: boolean;
+  reachedPassages: string[];
+  reachedEndings: string[];
+  uncoveredEndings: string[];
+  uncoveredChoices: { passage: string; text: string; target: string }[];
+  softLocks: CoverageWitness[];
+}
+
+const choiceKey = (passage: string, text: string, target: string) =>
+  JSON.stringify([passage, text, target]);
+
+/**
+ * Bounded, deterministic playthrough sampling, not a proof of unreachability.
+ * Every witness uses legal engine moves; RNG-equivalent story states share a sample.
+ * Yields periodically so author interfaces can remain responsive.
+ */
+export function* coverageSteps(
+  book: BookDef,
+  { maxStates = 4000, maxDepth = 60, seeds = [1, 42] }: CoverageOptions = {},
+): Generator<number, CoverageReport> {
+  if (
+    !Number.isSafeInteger(maxStates) ||
+    maxStates < 1 ||
+    !Number.isSafeInteger(maxDepth) ||
+    maxDepth < 1 ||
+    seeds.length === 0 ||
+    seeds.some((seed) => !Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff)
+  )
+    throw new Error('Coverage requires positive whole limits and unsigned 32-bit seeds');
+
+  const graph = storyMap(book);
+  const outgoing = new Set(graph.edges.map((edge) => edge.from));
+  const reachedPassages = new Set<string>();
+  const reachedEndings = new Set<string>();
+  const unlocked = new Set<string>();
+  const softLocks = new Map<string, CoverageWitness>();
+  const seen = new Set<string>();
+  let explored = 0;
+  let limited = false;
+  const origins = book.origins?.length ? book.origins.map((origin) => origin.id) : [undefined];
+  // Each start gets an equal budget so a repeatable loop cannot starve later origins.
+  const budget = Math.max(1, Math.floor(maxStates / (origins.length * seeds.length)));
+
+  for (const [sample, seed] of seeds.entries()) {
+    for (const origin of origins) {
+      const stack = [{ state: newGame(book, seed, origin), moves: [] as string[] }];
+      const runPassages = new Set<string>();
+      let count = 0;
+      while (stack.length && count < budget && explored < maxStates) {
+        // Alternate deep routes with passage-first routes across seed samples.
+        const fresh =
+          sample % 2 === 0
+            ? -1
+            : stack.findIndex((entry) => !runPassages.has(entry.state.scene.passageId));
+        const [{ state, moves }] = stack.splice(fresh < 0 ? stack.length - 1 : fresh, 1);
+        // Rendering and logs do not affect future moves. RNG is deliberately sampled,
+        // but gate snapshots must remain distinct after equipment/point refreshes.
+        const key = JSON.stringify([
+          seed,
+          state.player,
+          state.stats,
+          state.inventory,
+          state.flags,
+          state.visited,
+          state.equipment,
+          state.xp,
+          state.statPoints,
+          state.scene.passageId,
+          state.scene.choices,
+          state.scene.checks,
+          state.sceneDice,
+          state.sceneContexts,
+          state.combat && { ...state.combat, round: 0, log: [] },
+        ]);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        count++;
+        explored++;
+        const id = state.scene.passageId;
+        runPassages.add(id);
+        reachedPassages.add(id);
+        if (state.scene.ending && book.endings?.some((ending) => ending.passage === id))
+          reachedEndings.add(id);
+        if (!state.combat)
+          for (const choice of state.scene.choices)
+            if (!choice.locked) unlocked.add(choiceKey(id, choice.text, choice.target));
+
+        const successors: { state: GameState; moves: string[] }[] = [];
+        const add = (next: GameState, move: string) =>
+          successors.push({ state: next, moves: [...moves, move] });
+        if (moves.length >= maxDepth) {
+          limited = true;
+        } else if (state.combat) {
+          const actions: CombatAction[] = [
+            { kind: 'attack' },
+            { kind: 'defend' },
+            ...(state.combat.flee ? [{ kind: 'flee' } as const] : []),
+            ...book.items
+              .filter((item) => item.heal && state.inventory[item.id] > 0)
+              .map((item): CombatAction => ({ kind: 'item', item: item.id })),
+          ];
+          for (const action of actions)
+            for (const dice of ['max', 'min', undefined] as const)
+              add(
+                combatAction(book, state, action, dice),
+                `${id}: ${action.kind}${action.kind === 'item' ? ` ${action.item}` : ''} (${dice ?? 'seeded'})`,
+              );
+        } else {
+          for (const choice of state.scene.choices)
+            if (!choice.locked)
+              add(
+                choose(book, state, choice.id),
+                `${id}: choice ${choice.id} ${choice.text} -> ${choice.target}`,
+              );
+          for (const check of state.scene.checks)
+            for (const dice of ['max', 'min', undefined] as const)
+              add(
+                rollCheck(book, state, check.id, dice),
+                `${id}: check ${check.id} ${check.label} (${dice ?? 'seeded'})`,
+              );
+          if (!state.scene.ending || outgoing.has(id)) {
+            for (const item of book.items)
+              if (item.equip && state.inventory[item.id] > 0 && state.equipment !== item.id)
+                add(setEquipment(book, state, item.id), `${id}: equip ${item.id}`);
+            if (state.equipment) add(setEquipment(book, state), `${id}: unequip`);
+            if (state.statPoints > 0)
+              for (const stat of book.stats)
+                if (!stat.hidden && (stat.max === undefined || state.stats[stat.id] < stat.max))
+                  add(spendStatPoints(book, state, { [stat.id]: 1 }), `${id}: +1 ${stat.id}`);
+          }
+        }
+        const canLeave =
+          !state.combat &&
+          (state.scene.checks.length > 0 || state.scene.choices.some((choice) => !choice.locked));
+        const canPrepare = successors.some(
+          (next) =>
+            !!next.state.combat ||
+            next.state.scene.checks.length > 0 ||
+            next.state.scene.choices.some((choice) => !choice.locked),
+        );
+        if (
+          moves.length < maxDepth &&
+          !state.combat &&
+          !canLeave &&
+          !canPrepare &&
+          outgoing.has(id) &&
+          !(
+            state.statPoints > 0 &&
+            book.stats.some(
+              (stat) => !stat.hidden && (stat.max === undefined || state.stats[stat.id] < stat.max),
+            )
+          ) &&
+          !(state.scene.ending && book.endings?.some((ending) => ending.passage === id))
+        ) {
+          const lockKey = JSON.stringify([id, origin]);
+          if (!softLocks.has(lockKey)) softLocks.set(lockKey, { passage: id, origin, seed, moves });
+        }
+        // New destinations first; deeper revisits can still discover changed gates.
+        successors.sort(
+          (a, b) =>
+            Number(reachedPassages.has(b.state.scene.passageId)) -
+            Number(reachedPassages.has(a.state.scene.passageId)),
+        );
+        stack.push(...successors);
+        if (explored % 50 === 0) yield explored;
+      }
+      if (stack.length) limited = true;
+    }
+  }
+  const choices = new Map(
+    graph.edges
+      .filter((edge) => edge.kind === 'choice')
+      .map((edge) => [
+        choiceKey(edge.from, edge.label, edge.to),
+        { passage: edge.from, text: edge.label, target: edge.to },
+      ]),
+  );
+  return {
+    explored,
+    limited,
+    reachedPassages: [...reachedPassages].sort(),
+    reachedEndings: [...reachedEndings].sort(),
+    uncoveredEndings: (book.endings ?? [])
+      .map((ending) => ending.passage)
+      .filter((id) => !reachedEndings.has(id)),
+    uncoveredChoices: [...choices]
+      .filter(([key]) => !unlocked.has(key))
+      .map(([, choice]) => choice),
+    softLocks: [...softLocks.values()],
+  };
+}
+
+export function checkCoverage(book: BookDef, options?: CoverageOptions): CoverageReport {
+  const steps = coverageSteps(book, options);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}

@@ -4,9 +4,17 @@ import { SLOTS, deleteSave, readSave, writeSave } from './storage';
 
 interface Props {
   book: BookDef;
-  state: GameState;
+  state: GameState | null;
   onLoad: (state: GameState, warning?: string) => void;
   onClose: () => void;
+}
+
+/** Slot data is unvalidated, so only show the last move if it looks like one. */
+function lastMove(state: GameState): string | undefined {
+  const journal: unknown = state.journal;
+  if (!Array.isArray(journal)) return undefined;
+  const text: unknown = journal[journal.length - 1]?.text;
+  return typeof text === 'string' ? text : undefined;
 }
 
 export function SaveMenu({ book, state, onLoad, onClose }: Props) {
@@ -32,6 +40,7 @@ export function SaveMenu({ book, state, onLoad, onClose }: Props) {
   };
 
   const exportSave = () => {
+    if (!state) return;
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -76,10 +85,15 @@ export function SaveMenu({ book, state, onLoad, onClose }: Props) {
                       ? `Turn ${save.state.turn} · ${new Date(save.savedAt).toLocaleString()}`
                       : 'Empty'}
                   </span>
+                  {save && lastMove(save.state) && (
+                    <span className="muted">Last move: {lastMove(save.state)}</span>
+                  )}
                 </div>
                 <div className="toolbar-actions">
                   <button
+                    disabled={!state}
                     onClick={() => {
+                      if (!state) return;
                       setMessage(
                         writeSave(book.slug, slot, state)
                           ? `Saved to slot ${slot}.`
@@ -109,7 +123,9 @@ export function SaveMenu({ book, state, onLoad, onClose }: Props) {
           })}
         </ul>
         <div className="toolbar-actions">
-          <button onClick={exportSave}>Export to file</button>
+          <button disabled={!state} onClick={exportSave}>
+            Export to file
+          </button>
           <button onClick={() => fileRef.current?.click()}>Import from file</button>
           <input
             ref={fileRef}

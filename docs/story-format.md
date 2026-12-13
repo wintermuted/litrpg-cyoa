@@ -20,7 +20,9 @@ author: wintermuted
 description: Shown on the library card.
 cover: { emoji: '🗝️', color: '#2f3b5c' }
 start: chapel # required: the first passage id
-player: { name: Wren } # available as {{player.name}}
+player:
+  name: Wren # available as {{player.name}}
+  portrait: portraits/sunken-vault/buch-desert-wanderer.webp # optional
 
 stats: # numbers shown on the character sheet
   hp: { name: Health, default: 10, min: 0, max: 10 }
@@ -43,6 +45,10 @@ triggers: # checked after every passage
 
 Stats, items and flags share one namespace, so an id can only be used once. Ids use letters, digits and `_`. Stats are clamped to their `min` and `max`.
 
+The optional `portrait` on the player or an enemy points to an image under `apps/reader/public/`.
+Use a relative AVIF, JPEG, PNG or WebP path. The reader shows the player portrait on the character
+sheet and the enemy portrait during combat.
+
 ## Passages
 
 A passage starts with a `## passage_id` heading and runs until the next one. Everything else is ordinary Markdown. A `# Title` line or HTML comment before the first passage is ignored, so you can label files.
@@ -55,7 +61,54 @@ Rain hammers the broken roof. You have {{gold}} gold.
 [[Approach the guard -> guard]]
 ```
 
-A passage with no choices, checks or combat is an **ending**. The reader shows "The End" with a "Play again" button.
+A passage with no choices, checks or combat is an **ending**. The reader shows "The End" with a "Play again" button, or an authored title if you list the passage in `book.yaml`:
+
+```yaml
+endings:
+  escape: Vaultbreaker
+  death: Taken by the Tide
+```
+
+Named endings cannot contain choices, checks or combat, even in conditional branches. The reader
+remembers discovered endings for each book in browser storage, separately from saves. Restarting
+or undoing a move doesn't erase a discovery. Undiscovered titles stay hidden.
+
+## Character origins
+
+Optional `origins` let readers choose a background before a fresh run. The `stats` and `inventory`
+mappings replace the specified starting values and counts; anything not listed keeps its book
+default. Stat values must respect the defined bounds. To hide a route behind an origin, compare
+the read-only `player.origin` to its ID. Runs with no origin, including older saves, return `""`.
+
+```yaml
+origins:
+  smuggler:
+    name: Smuggler
+    description: You know the chapel's old contraband route.
+    stats: { dex: 4 }
+    inventory: { lockpick: 1 }
+```
+
+```markdown
+[[Take the smugglers' chute -> landing | if: player.origin == "smuggler"]]
+```
+
+## Gear
+
+An item with `equip` can be worn in the reader's inventory. One item can be equipped at a time,
+and gear can only be changed outside of combat.
+
+```yaml
+items:
+  gauntlet:
+    name: Iron gauntlet
+    equip: { str: 2, dex: -2 }
+```
+
+Use signed, nonzero whole numbers for existing stats other than `hp`. Modifiers affect effective
+values used by checks, choices and combat, even beyond a stat's base bounds. Level-ups and stat
+effects still change the base value. Equipping refreshes choices without replaying passage effects
+or text. Losing the last copy of equipped gear removes it automatically.
 
 ## Choices
 
@@ -169,10 +222,35 @@ Conditionals can be nested and work inline as well: `You have {if: has(torch)}a 
 Conditions, amounts and interpolations share one small expression language. It is parsed by the site itself and never run as JavaScript.
 
 - **Values:** numbers, `true`/`false` and `"text"`.
-- **Names:** a bare name looks up a stat, then a flag, then an item count. Use `stat.x`, `flag.x`, `item.x` or `visited.passage_id` to be explicit. `player.name` is the player's name. Flags that have not been set yet are `false`.
+- **Names:** a bare name looks up a stat, then a flag, then an item count. Use `stat.x`, `flag.x`, `item.x` or `visited.passage_id` to be explicit. `player.name` is the player's name and `player.origin` is the chosen origin ID (or `""`). Flags that have not been set yet are `false`.
 - **Dice:** `1d6`, `2d6`, `d20`. Dice can't be used in triggers.
 - **Operators:** `+ - * / %` (division rounds toward zero), `== != < <= > >=`, `&& || !`, or the words `and or not`, and parentheses.
 - **Functions:** `has(item)` or `has(item, 3)`, `count(item)`, `visited(passage)`, `min(a, b, …)`, `max(a, b, …)`, `abs(n)`.
+
+## Run journal
+
+The reader keeps a journal for every run. It always records the player's path: each choice,
+check result and combat outcome, newest first. Books can add a `journal` section with notes that
+appear while their conditions hold:
+
+```yaml
+journal:
+  decisions:
+    guard_bribed: The chapel guard has agreed to let you pass. # shown while guard_bribed is truthy
+  discoveries:
+    sigil: A coral-crusted sigil matches the hollow in the vault door. # an item id works too
+    gauntlet_found: { text: A dead delver's gauntlet could force the door., if: visited(rubble_ok) }
+  leads:
+    open_vault:
+      text: Find a way through the bronze vault door.
+      if: visited(vault_door) # when the lead appears
+      until: visited(vault) # when it is resolved (shown struck through)
+```
+
+Each entry needs `text`. The shorthand `id: text` uses the id itself as the `if` condition, so
+the id must name a stat, flag or item. Only leads can use `until`. Conditions use the expression
+language without dice. Notes are derived from the current state, so they follow undo, loading and
+playtest edits. The path (up to 200 moves) is part of the save; older saves start with an empty path.
 
 ## Author playtesting
 
@@ -195,6 +273,43 @@ seeded generator. This is an author convenience, not an access-control boundary.
   any rolled die's range rejects the entire move. Passage text/effect dice are not
   forced. Each forced die still advances the seeded RNG once, just as a normal die.
   Different outcomes may naturally change which dice are rolled.
+- **Story map:** a read-only graph of every passage, laid out left to right by the
+  fewest moves from the start. Arrows show choices, check success/failure and combat
+  victory/defeat/flee; dashed arrows are conditional. The current passage is
+  highlighted, visited passages are shaded and rounded boxes are endings (⚡ marks
+  trigger targets). Hover for the source file and outcomes. Selecting a passage uses
+  the same rules as **Jump**. The map is only shown with `?debug`.
+- **Coverage checker:** expand **Soft-lock and coverage checker** and select **Check book
+  coverage**. It starts isolated runs for every origin (or the default start in books
+  without origins), without touching saves, undo or ending discoveries. Reports include
+  named endings not reached, hidden/locked choices never enabled in the sample, and
+  witnessed states with no usable choice or check despite having authored exits.
+  Active combat and genuine terminal passages are not mistaken for locked choices.
+  Each soft-lock includes its passage/source location, origin, seed and move sequence.
+  Equipment changes and stat-point allocations are explored before calling a state
+  trapped; available points defer the diagnosis until spent.
+
+The checker uses real engine moves, including triggers, entry effects, combat, gear
+and level-up allocations. The default budget is at most 4,000 states, 60 moves per
+route, and seeds 1 and 42, divided across origins and seeds. Check/combat dice sample
+minimum, maximum and seeded rolls; passage-effect and gate dice remain seeded.
+Search alternates deeper routes with passage-first routes. States differing only in
+RNG, logs or rendered prose share a sample; visits and cached gate contexts remain
+distinct. Choice coverage groups identical labels/targets within a passage.
+
+**This is bounded sampling, not a proof of unreachability or freedom from soft-locks.**
+Intermediate dice results, combinations of different die faces, long loops and paths
+outside the budget can be missed. Even “sample exploration finished” describes only
+the sampled state space. Review uncovered routes manually using the story map and
+playtest controls; a legitimate conditional terminal passage should be declared as a
+named ending. The exported engine `checkCoverage(book, { maxStates, maxDepth, seeds })`
+returns the same report for automated author checks; `coverageSteps` yields progress
+for responsive interfaces. Execution errors are surfaced, not counted as coverage.
+
+Both bundled books have regression checks covering every named ending and authored
+choice with the default sample, with no witnessed soft-locks. Gull Point's expired
+clock intentionally removes investigation routes while leaving the magistrate
+available; losing outcomes and returning the chalice are intentional endings.
 
 Edits refresh available choices/checks, but do not replay passage text, effects,
 triggers or combat initialization. Jump again to refresh rendered text. Every edit
@@ -215,3 +330,6 @@ Progress autosaves to the browser after every move. Players can also:
 Saves remember the dice RNG state and passage-gate rolls, so reloading a save doesn't let the player reroll. If you edit a book, older saves still load as long as the passage they're on still exists. The reader warns that the book has changed; XP and unspent points are retained, and the level is recalculated against the updated thresholds. A save made mid-fight adopts the passage's current combat outcomes, and enemy health is capped at the enemy's new maximum. If an autosave can't be restored, the reader keeps it as a backup and starts a new run without replacing the original until the player makes a move.
 XP, level and unspent stat points are saved too. Legacy saves without these fields start at level 1
 with zero XP and points; loading never replays passage effects or combat rewards.
+The player's origin and equipped gear are part of the save. Ending discoveries are stored separately
+in the browser and are not included in exported saves. The journal's path is saved with the run;
+save slots show its last move.

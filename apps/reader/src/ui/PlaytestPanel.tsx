@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CoveragePanel } from './CoveragePanel';
 import {
   editPlaytestState,
   jumpToPassage,
@@ -40,6 +41,7 @@ export function PlaytestPanel({
       <p className="muted">
         Uses your normal saves. Edits and jumps can be undone. Export a backup first.
       </p>
+      <CoveragePanel book={book} />
       <form
         onSubmit={(event) => {
           event.preventDefault();

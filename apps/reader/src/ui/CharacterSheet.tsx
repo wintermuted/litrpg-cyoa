@@ -1,4 +1,4 @@
-import type { BookDef, GameState } from '@litrpg-cyoa/engine';
+import { effectiveStat, type BookDef, type GameState } from '@litrpg-cyoa/engine';
 
 interface Props {
   book: BookDef;
@@ -6,16 +6,39 @@ interface Props {
   showFlags: boolean;
   onToggleFlags: (show: boolean) => void;
   onSpendPoints: () => void;
+  onEquipmentChange: (itemId?: string) => void;
 }
 
-export function CharacterSheet({ book, state, showFlags, onToggleFlags, onSpendPoints }: Props) {
+export function CharacterSheet({
+  book,
+  state,
+  showFlags,
+  onToggleFlags,
+  onSpendPoints,
+  onEquipmentChange,
+}: Props) {
   const stats = book.stats.filter((s) => !s.hidden);
   const items = book.items.filter((i) => (state.inventory[i.id] ?? 0) > 0);
   const threshold = book.leveling?.thresholds[state.level - 1] ?? 0;
   const nextThreshold = book.leveling?.thresholds[state.level];
+  const origin = book.origins?.find((entry) => entry.id === state.player.origin);
   return (
     <aside className="sheet" aria-label="Character sheet">
-      <h2>{state.player.name}</h2>
+      <header className={book.player.portrait ? 'portrait-heading' : undefined}>
+        {book.player.portrait && (
+          <img
+            className="portrait"
+            src={`${import.meta.env.BASE_URL}${book.player.portrait}`}
+            alt=""
+            width={88}
+            height={88}
+          />
+        )}
+        <div>
+          <h2>{state.player.name}</h2>
+          {origin && <p className="origin-name muted">{origin.name}</p>}
+        </div>
+      </header>
       {book.leveling && (
         <section aria-label="Experience">
           <h3>Level {state.level}</h3>
@@ -41,6 +64,7 @@ export function CharacterSheet({ book, state, showFlags, onToggleFlags, onSpendP
         {stats.length === 0 && <p className="muted">None</p>}
         {stats.map((s) => {
           const value = state.stats[s.id] ?? 0;
+          const effective = effectiveStat(book, state, s.id);
           const ranged = s.max !== undefined;
           const min = s.min ?? 0;
           const pct = ranged ? ((value - min) / Math.max(1, s.max! - min)) * 100 : 0;
@@ -49,8 +73,12 @@ export function CharacterSheet({ book, state, showFlags, onToggleFlags, onSpendP
               <div className="stat-row">
                 <span>{s.name}</span>
                 <span className="stat-value">
-                  {value}
-                  {ranged && <span className="muted"> / {s.max}</span>}
+                  {effective}
+                  {effective !== value ? (
+                    <span className="muted"> ({value} base)</span>
+                  ) : (
+                    ranged && <span className="muted"> / {s.max}</span>
+                  )}
                 </span>
               </div>
               {ranged && (
@@ -65,15 +93,41 @@ export function CharacterSheet({ book, state, showFlags, onToggleFlags, onSpendP
 
       <section>
         <h3>Inventory</h3>
+        {state.combat && items.some((item) => item.equip) && (
+          <p className="muted">Change gear after combat.</p>
+        )}
         {items.length === 0 ? (
           <p className="muted">Empty-handed</p>
         ) : (
           <ul className="inventory">
             {items.map((i) => (
               <li key={i.id} title={i.description}>
-                <span>{i.name}</span>
-                {state.inventory[i.id] > 1 && (
-                  <span className="muted">×{state.inventory[i.id]}</span>
+                <span>
+                  {i.name}
+                  {state.inventory[i.id] > 1 && (
+                    <span className="muted"> ×{state.inventory[i.id]}</span>
+                  )}
+                  {i.equip && (
+                    <small className="gear-modifiers muted">
+                      {state.equipment === i.id && 'Equipped · '}
+                      {Object.entries(i.equip)
+                        .map(
+                          ([id, mod]) =>
+                            `${mod > 0 ? '+' : ''}${mod} ${book.stats.find((stat) => stat.id === id)?.name ?? id}`,
+                        )
+                        .join(', ')}
+                    </small>
+                  )}
+                </span>
+                {i.equip && (
+                  <button
+                    className="ghost gear-action"
+                    disabled={!!state.combat}
+                    aria-label={`${state.equipment === i.id ? 'Remove' : 'Equip'} ${i.name}`}
+                    onClick={() => onEquipmentChange(state.equipment === i.id ? undefined : i.id)}
+                  >
+                    {state.equipment === i.id ? 'Remove' : 'Equip'}
+                  </button>
                 )}
               </li>
             ))}

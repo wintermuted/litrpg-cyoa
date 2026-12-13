@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { newGame } from './engine';
 import { compileFixture, COMBAT_MD, COMBAT_YAML, TEST_MD, TEST_YAML } from './testFixtures';
 
 const errorsFor = (md: string, yaml = TEST_YAML) => compileFixture(yaml, md).errors.join('\n');
@@ -63,6 +64,56 @@ describe('book compiler', () => {
     expect(out.book).toMatchObject({ slug: 'test-book', title: 'Test Book', start: 'start' });
     expect(Object.keys(out.book!.passages)).toHaveLength(8);
     expect(out.book!.version).toMatch(/^[0-9a-f]{8}$/);
+  });
+
+  it('accepts local portraits as book art without adding them to saves', () => {
+    const yaml = `${COMBAT_YAML}\nplayer: { name: Wren, portrait: portraits/wren.webp }\n`.replace(
+      'fleeDc: 10',
+      'fleeDc: 10, portrait: portraits/goblin.webp',
+    );
+    const { book, errors } = compileFixture(yaml, COMBAT_MD);
+    if (!book) throw new Error(errors.join('\n'));
+    expect(book.player.portrait).toBe('portraits/wren.webp');
+    expect(book.enemies[0].portrait).toBe('portraits/goblin.webp');
+    expect(newGame(book, 1).player).toEqual({ name: 'Wren' });
+
+    const bad = yaml
+      .replace('portraits/wren.webp', 'https://example.com/wren.webp')
+      .replace('portraits/goblin.webp', '../goblin.webp');
+    expect(errorsFor(COMBAT_MD, bad)).toContain("'player.portrait' must be a relative");
+    expect(errorsFor(COMBAT_MD, bad)).toContain("'enemies.goblin.portrait' must be a relative");
+  });
+
+  it('rejects invalid origin overrides, equipment modifiers and ending passages', () => {
+    const yaml =
+      TEST_YAML.replace(
+        'key: Brass key',
+        'key: { name: Brass key, equip: { hp: 1, dex: nope, wits: 2 } }',
+      ) +
+      `
+origins:
+  scout:
+    name: Scout
+    description: Finds a way.
+    stats: { hp: 9, strength: 3 }
+    inventory: { key: -1, compass: 1 }
+endings: { start: Just Beginning, missing: Vanished, win: "" }
+`;
+    const errors = errorsFor(TEST_MD, yaml);
+    for (const message of [
+      "cannot modify stat 'hp'",
+      "modifier for 'dex' must be a nonzero whole number",
+      "cannot modify stat 'wits'",
+      "starting value for stat 'hp'",
+      "starting value for stat 'strength'",
+      "starting count for item 'key'",
+      "starting count for item 'compass'",
+      "Ending 'start' cannot contain choices, checks or combat",
+      "Ending 'missing' needs an existing passage",
+      "Ending 'win' needs an existing passage and a non-empty title",
+    ]) {
+      expect(errors).toContain(message);
+    }
   });
 
   it('reports broken links, unknown references and unreachable passages', () => {

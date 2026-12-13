@@ -1,4 +1,4 @@
-import { evaluate, splitRef, toNum, truthy, type EvalContext } from './expr';
+import { effectiveStat, evaluate, splitRef, toNum, truthy, type EvalContext } from './expr';
 import { createRng, randomSeed, type DiceOverride } from './rng';
 import { walkNodes } from './passage';
 import {
@@ -11,6 +11,7 @@ import {
   type Effect,
   type Expr,
   type GameState,
+  type JournalEntry,
   type RollResult,
   type Scene,
   type SceneCheck,
@@ -22,20 +23,30 @@ import {
 
 const MAX_TRIGGER_DEPTH = 5;
 const COMPARISONS = ['<', '<=', '>', '>=', '==', '!='];
+export const MAX_JOURNAL = 200;
+
+const JOURNAL_KINDS = new Set<JournalEntry['kind']>(['choice', 'check', 'combat']);
+
+function withJournal(state: GameState, kind: JournalEntry['kind'], text: string): GameState {
+  const entry: JournalEntry = { turn: state.turn, passage: state.scene.passageId, kind, text };
+  return { ...state, journal: [...(state.journal ?? []), entry].slice(-MAX_JOURNAL) };
+}
 
 const hasPassage = (book: BookDef, id: unknown): id is string =>
   typeof id === 'string' && Object.hasOwn(book.passages, id);
 
-export function newGame(book: BookDef, seed: number = randomSeed()): GameState {
+export function newGame(book: BookDef, seed: number = randomSeed(), originId?: string): GameState {
+  const origin = book.origins?.find((entry) => entry.id === originId);
+  if (originId !== undefined && !origin) throw new Error(`Unknown origin '${originId}'`);
   const state: GameState = {
     format: 1,
     bookSlug: book.slug,
     bookVersion: book.version,
-    stats: Object.fromEntries(book.stats.map((s) => [s.id, s.default])),
-    inventory: { ...book.inventory },
+    stats: { ...Object.fromEntries(book.stats.map((s) => [s.id, s.default])), ...origin?.stats },
+    inventory: { ...book.inventory, ...origin?.inventory },
     flags: { ...book.flags },
     visited: {},
-    player: { ...book.player },
+    player: { name: book.player.name, ...(origin ? { origin: origin.id } : {}) },
     rng: seed >>> 0,
     turn: 0,
     sceneSeed: seed >>> 0,
@@ -44,6 +55,7 @@ export function newGame(book: BookDef, seed: number = randomSeed()): GameState {
     xp: 0,
     level: 1,
     statPoints: 0,
+    journal: [],
     scene: { passageId: book.start, markdown: '', choices: [], checks: [], ending: false },
   };
   return enterPassage(book, state, book.start);
@@ -57,6 +69,10 @@ function clampStat(book: BookDef, id: string, value: number): number {
   return v;
 }
 
+function clearUnownedEquipment(state: GameState): void {
+  if (state.equipment && !(state.inventory[state.equipment] > 0)) delete state.equipment;
+}
+
 function applyEffect(effect: Effect, book: BookDef, ctx: EvalContext & { state: GameState }): void {
   const { state } = ctx;
   switch (effect.kind) {
@@ -68,9 +84,10 @@ function applyEffect(effect: Effect, book: BookDef, ctx: EvalContext & { state: 
       const [ns, key] = splitRef(effect.target);
       if (ns === 'stat' || (!ns && key in state.stats))
         state.stats[key] = clampStat(book, key, toNum(value));
-      else if (ns === 'item' || (!ns && book.items.some((i) => i.id === key)))
+      else if (ns === 'item' || (!ns && book.items.some((i) => i.id === key))) {
         state.inventory[key] = Math.max(0, Math.floor(toNum(value)));
-      else state.flags[key] = value;
+        clearUnownedEquipment(state);
+      } else state.flags[key] = value;
       return;
     }
     case 'give': {
@@ -81,6 +98,7 @@ function applyEffect(effect: Effect, book: BookDef, ctx: EvalContext & { state: 
     case 'take': {
       const n = Math.max(0, Math.floor(toNum(evaluate(effect.amount, ctx))));
       state.inventory[effect.item] = Math.max(0, (state.inventory[effect.item] ?? 0) - n);
+      clearUnownedEquipment(state);
       return;
     }
     case 'stat': {
@@ -176,6 +194,22 @@ export function spendStatPoints(
   return next;
 }
 
+export function setEquipment(book: BookDef, state: GameState, itemId?: string): GameState {
+  if (state.combat) throw new Error('You cannot change gear during combat');
+  if (
+    itemId !== undefined &&
+    (!book.items.some((item) => item.id === itemId && item.equip) || !(state.inventory[itemId] > 0))
+  ) {
+    throw new Error('That gear is not available');
+  }
+  const next = structuredClone(state);
+  if (itemId === undefined) delete next.equipment;
+  else next.equipment = itemId;
+  next.turn++;
+  refreshChoices(book, next);
+  return next;
+}
+
 function refreshChoices(book: BookDef, next: GameState, resnapshotGates = false): void {
   // Refresh requirements and conditional choices without replaying effects, combat or text dice.
   const out: RenderOut = { markdown: '', choices: [], checks: [] };
@@ -258,6 +292,7 @@ export function editPlaytestState(
     level: edits.level,
     statPoints: edits.statPoints,
   });
+  clearUnownedEquipment(next);
   const result = checkSave(book, next);
   if (!result.ok) throw new Error(result.reason);
   next.turn++;
@@ -410,7 +445,7 @@ export function choose(book: BookDef, state: GameState, choiceId: number): GameS
     throw new Error(
       `That choice is locked (requires ${choice.requirement ?? 'something you lack'})`,
     );
-  return enterPassage(book, state, choice.target);
+  return enterPassage(book, withJournal(state, 'choice', choice.text), choice.target);
 }
 
 export function rollCheck(
@@ -447,7 +482,12 @@ export function rollCheck(
     result = { label: check.label, source: check.source, rolls, success: truthy(evaluate(e, ctx)) };
   }
   next.rng = rng.seed;
-  return enterPassage(book, next, result.success ? check.success : check.failure, result);
+  const logged = withJournal(
+    next,
+    'check',
+    `${check.label}: ${result.success ? 'succeeded' : 'failed'}`,
+  );
+  return enterPassage(book, logged, result.success ? check.success : check.failure, result);
 }
 
 export function combatAction(
@@ -471,17 +511,18 @@ export function combatAction(
   next.turn++;
   delete next.scene.lastRoll;
   const log = (text: string) => combat.log.push(`Round ${combat.round}: ${text}`);
-  const finish = (target: string) => {
+  const finish = (target: string, outcome: string) => {
     next.rng = rng.seed;
-    const result = enterPassage(book, next, target);
+    const result = enterPassage(book, withJournal(next, 'combat', outcome), target);
     result.scene.combatLog = [...combat.log];
     return result;
   };
   switch (action.kind) {
     case 'attack': {
-      const hit = roll(20) + (next.stats.str ?? 0);
+      const strength = effectiveStat(book, next, 'str');
+      const hit = roll(20) + strength;
       if (hit >= enemy.defense) {
-        const damage = Math.max(1, roll(6) + (next.stats.str ?? 0));
+        const damage = Math.max(1, roll(6) + strength);
         combat.hp = Math.max(0, combat.hp - damage);
         log(`Attack ${hit} vs ${enemy.defense}: dealt ${damage} damage.`);
       } else log(`Attack ${hit} vs ${enemy.defense}: missed.`);
@@ -491,7 +532,7 @@ export function combatAction(
           awardXp(book, next, enemy.xp);
           log(`Gained ${enemy.xp} XP.`);
         }
-        return finish(combat.victory);
+        return finish(combat.victory, `Defeated ${enemy.name}`);
       }
       break;
     }
@@ -500,21 +541,22 @@ export function combatAction(
       break;
     case 'item': {
       next.inventory[action.item]--;
+      clearUnownedEquipment(next);
       const before = next.stats.hp;
       next.stats.hp = clampStat(book, 'hp', before + item!.heal!);
       log(`Used ${item!.name}: restored ${next.stats.hp - before} health.`);
       break;
     }
     case 'flee': {
-      const escape = roll(20) + (next.stats.dex ?? 0);
+      const escape = roll(20) + effectiveStat(book, next, 'dex');
       log(`Flee ${escape} vs ${enemy.fleeDc}: ${escape >= enemy.fleeDc ? 'escaped' : 'failed'}.`);
-      if (escape >= enemy.fleeDc) return finish(combat.flee!);
+      if (escape >= enemy.fleeDc) return finish(combat.flee!, `Fled from ${enemy.name}`);
       break;
     }
     default:
       throw new Error('Unknown combat action');
   }
-  const defense = 10 + (next.stats.dex ?? 0) + (action.kind === 'defend' ? 5 : 0);
+  const defense = 10 + effectiveStat(book, next, 'dex') + (action.kind === 'defend' ? 5 : 0);
   const hit = roll(20) + enemy.attack;
   if (hit >= defense) {
     next.stats.hp = clampStat(book, 'hp', Math.max(0, next.stats.hp - enemy.damage));
@@ -522,7 +564,7 @@ export function combatAction(
   } else log(`${enemy.name} attack ${hit} vs ${defense}: missed.`);
   if (next.stats.hp <= 0) {
     log('You were defeated.');
-    return finish(combat.defeat);
+    return finish(combat.defeat, `Defeated by ${enemy.name}`);
   }
   next.rng = rng.seed;
   return next;
@@ -581,6 +623,8 @@ function validSceneCaches(
       !!snapshot.player &&
       typeof snapshot.player === 'object' &&
       typeof (snapshot.player as { name?: unknown }).name === 'string' &&
+      ((snapshot.player as { origin?: unknown }).origin === undefined ||
+        typeof (snapshot.player as { origin?: unknown }).origin === 'string') &&
       typeof snapshot.xp === 'number' &&
       Number.isSafeInteger(snapshot.xp) &&
       snapshot.xp >= 0 &&
@@ -623,6 +667,19 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     };
   }
   const updated = s.bookVersion !== book.version;
+  const origin = book.origins?.find((entry) => entry.id === s.player?.origin);
+  if (
+    s.player?.origin !== undefined &&
+    (typeof s.player.origin !== 'string' || (!origin && !updated))
+  ) {
+    return { ok: false, reason: 'This save has an invalid character origin.' };
+  }
+  const gear = book.items.find((item) => item.id === s.equipment && item.equip);
+  const gearCount = gear ? (s.inventory?.[gear.id] ?? 0) : 0;
+  const equipment = gear && Number.isSafeInteger(gearCount) && gearCount > 0 ? gear.id : undefined;
+  if (s.equipment !== undefined && (typeof s.equipment !== 'string' || (!equipment && !updated))) {
+    return { ok: false, reason: 'This save has invalid equipment.' };
+  }
   let combat: CombatState | undefined;
   if (s.combat !== undefined) {
     const c = s.combat;
@@ -667,6 +724,24 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     return { ok: false, reason: 'This save has a damaged combat log.' };
   }
   const legacy = s.xp === undefined && s.level === undefined && s.statPoints === undefined;
+  const journal = s.journal ?? [];
+  if (
+    !Array.isArray(journal) ||
+    journal.length > MAX_JOURNAL ||
+    !journal.every(
+      (entry: Partial<JournalEntry> | null) =>
+        !!entry &&
+        typeof entry === 'object' &&
+        typeof entry.turn === 'number' &&
+        Number.isSafeInteger(entry.turn) &&
+        entry.turn >= 0 &&
+        typeof entry.passage === 'string' &&
+        typeof entry.text === 'string' &&
+        JOURNAL_KINDS.has(entry.kind!),
+    )
+  ) {
+    return { ok: false, reason: 'This save has a damaged journal.' };
+  }
   const xp = legacy ? 0 : s.xp;
   const changedBook = s.bookVersion !== book.version;
   if (typeof xp !== 'number' || !Number.isSafeInteger(xp) || xp < 0) {
@@ -713,8 +788,11 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     inventory: { ...(s.inventory ?? {}) },
     flags: { ...book.flags, ...(s.flags ?? {}) },
     visited: { ...(s.visited ?? {}) },
-    player:
-      s.player && typeof s.player.name === 'string' ? { name: s.player.name } : { ...book.player },
+    player: {
+      name: typeof s.player?.name === 'string' ? s.player.name : book.player.name,
+      ...(origin ? { origin: origin.id } : {}),
+    },
+    ...(equipment ? { equipment } : {}),
     rng: typeof s.rng === 'number' ? s.rng >>> 0 : randomSeed(),
     turn: typeof s.turn === 'number' ? s.turn : 0,
     sceneSeed,
@@ -724,6 +802,7 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     xp,
     level,
     statPoints,
+    journal: journal.map(({ turn, passage, kind, text }) => ({ turn, passage, kind, text })),
     ...(combat ? { combat } : {}),
   };
   const warning = updated
