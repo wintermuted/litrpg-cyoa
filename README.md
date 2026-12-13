@@ -12,6 +12,10 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
 - **Character origins** with different starting stats, items and story choices.
 - **Equippable gear** with stat bonuses and penalties that affect choices, checks and combat.
 - **Ending collections** that remember discovered endings across runs without spoiling the rest.
+- **Library progress** with active-run status, named endings found and a Continue or Start action.
+  Continue resumes the autosave, or the newest active save slot if there is no active autosave.
+  Progress stays in this browser; incompatible older saves are left intact, and books without
+  named endings simply show their run status. The library only reads progress, including in `?debug`.
 - **Flags** for story state, plus conditional text and choices that are hidden or locked until a condition is met.
 - **Dice and skill checks** such as `dex + 2d6 >= 9`, with an animated result.
 - **Round-based combat** against enemy stat blocks: Attack, Defend, Use item and Flee, with enemy health and a persistent combat log.

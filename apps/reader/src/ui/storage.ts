@@ -1,4 +1,4 @@
-import type { GameState } from '@litrpg-cyoa/engine';
+import { checkSave, type BookDef, type GameState } from '@litrpg-cyoa/engine';
 
 export const AUTOSAVE = 'auto';
 export const AUTOSAVE_BACKUP = 'auto-backup';
@@ -66,6 +66,37 @@ export function readSave(slug: string, slot: string): SaveEnvelope | null {
   } catch {
     return null;
   }
+}
+
+export function readLibraryProgress(book: BookDef) {
+  const runs: { slot: string; state: GameState; savedAt: string }[] = [];
+  let unavailableSave = false;
+  for (const slot of [AUTOSAVE, ...SLOTS]) {
+    const save = readSave(book.slug, slot);
+    if (!save) continue;
+    try {
+      const result = checkSave(book, save.state);
+      if (!result.ok) {
+        unavailableSave = true;
+      } else if (!result.state.scene.ending) {
+        runs.push({ slot, state: result.state, savedAt: save.savedAt });
+      }
+    } catch {
+      unavailableSave = true;
+    }
+  }
+  // Prefer the autosave; otherwise resume the most recently saved active slot.
+  const resume =
+    runs.find((run) => run.slot === AUTOSAVE) ??
+    runs.sort((a, b) => (Date.parse(b.savedAt) || 0) - (Date.parse(a.savedAt) || 0))[0];
+  const endings = book.endings?.length ? readEndings(book.slug) : { ids: [] };
+  return {
+    resume,
+    unavailableSave,
+    found: book.endings?.filter((ending) => endings.ids.includes(ending.passage)).length ?? 0,
+    total: book.endings?.length ?? 0,
+    error: endings.error,
+  };
 }
 
 export function deleteSave(slug: string, slot: string): void {

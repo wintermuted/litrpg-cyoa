@@ -23,6 +23,7 @@ import { StoryMap } from './StoryMap';
 import {
   AUTOSAVE,
   AUTOSAVE_BACKUP,
+  SLOTS,
   readEndings,
   readSave,
   recordEnding,
@@ -31,7 +32,11 @@ import {
 
 const MAX_UNDO = 50;
 
-function initialState(book: BookDef): {
+function initialState(
+  book: BookDef,
+  resumeSlot?: string,
+  startNew = false,
+): {
   state: GameState | null;
   notice?: string;
   preserveAutosave?: boolean;
@@ -39,17 +44,23 @@ function initialState(book: BookDef): {
 } {
   const start = () =>
     book.origins?.length ? { state: null, choosingOrigin: true } : { state: newGame(book) };
+  const slot = resumeSlot && SLOTS.includes(resumeSlot) ? resumeSlot : AUTOSAVE;
   let saved: ReturnType<typeof readSave> = null;
   try {
-    saved = readSave(book.slug, AUTOSAVE);
-    if (!saved) return start();
+    if (startNew) return start();
+    saved = readSave(book.slug, slot);
+    if (!saved) {
+      return slot === AUTOSAVE
+        ? start()
+        : { ...start(), preserveAutosave: true, notice: 'That save slot is no longer available.' };
+    }
     const result = checkSave(book, saved.state);
     if (result.ok) return { state: result.state, notice: result.warning };
     writeSave(book.slug, AUTOSAVE_BACKUP, saved.state);
     return {
       ...start(),
       preserveAutosave: true,
-      notice: `Your previous run couldn't be restored. Its autosave is preserved as a backup until you make a move. ${result.reason}`,
+      notice: `Your previous run couldn't be restored. Its save is preserved as a backup until you make a move. ${result.reason}`,
     };
   } catch (error) {
     if (saved) writeSave(book.slug, AUTOSAVE_BACKUP, saved.state);
@@ -61,8 +72,25 @@ function initialState(book: BookDef): {
   }
 }
 
-export function Reader({ book }: { book: BookDef }) {
-  const [initial] = useState(() => initialState(book));
+export function Reader({
+  book,
+  resumeSlot,
+  startNew,
+}: {
+  book: BookDef;
+  resumeSlot?: string;
+  startNew?: boolean;
+}) {
+  const [initial] = useState(() => initialState(book, resumeSlot, startNew));
+  useEffect(() => {
+    if (resumeSlot || startNew) {
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${window.location.search}#/book/${book.slug}`,
+      );
+    }
+  }, [book.slug, resumeSlot, startNew]);
   // Open the journal when resuming a run so the player can see where they left off.
   const [resumed] = useState(() => (initial.state?.journal.length ?? 0) > 0);
   const [state, setState] = useState<GameState | null>(initial.state);
