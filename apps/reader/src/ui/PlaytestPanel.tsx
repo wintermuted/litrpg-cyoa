@@ -39,7 +39,8 @@ export function PlaytestPanel({
     <details className="playtest" open>
       <summary>Author playtest mode</summary>
       <p className="muted">
-        Uses your normal saves. Edits and jumps can be undone. Export a backup first.
+        Edits and jumps can be undone for this visit; your normal autosave is untouched. Manual save
+        slots are shared with normal play.
       </p>
       <CoveragePanel book={book} />
       <form

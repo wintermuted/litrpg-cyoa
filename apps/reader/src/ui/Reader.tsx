@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { marked } from 'marked';
 import {
   checkSave,
@@ -27,14 +27,15 @@ import { clearSeededRunLink, readSeededRun } from './seededRuns';
 import {
   AUTOSAVE,
   AUTOSAVE_BACKUP,
+  boundUndo,
+  createAutosaver,
   SLOTS,
   readEndings,
   readSave,
   recordEnding,
+  restoreUndo,
   writeSave,
 } from './storage';
-
-const MAX_UNDO = 50;
 
 function initialState(
   book: BookDef,
@@ -45,6 +46,7 @@ function initialState(
   notice?: string;
   preserveAutosave?: boolean;
   choosingOrigin?: boolean;
+  history?: GameState[];
 } {
   const start = () =>
     book.origins?.length ? { state: null, choosingOrigin: true } : { state: newGame(book) };
@@ -59,7 +61,12 @@ function initialState(
         : { ...start(), preserveAutosave: true, notice: 'That save slot is no longer available.' };
     }
     const result = checkSave(book, saved.state);
-    if (result.ok) return { state: result.state, notice: result.warning };
+    if (result.ok)
+      return {
+        state: result.state,
+        notice: result.warning,
+        history: slot === AUTOSAVE ? restoreUndo(book, saved.undo) : [],
+      };
     writeSave(book.slug, AUTOSAVE_BACKUP, saved.state);
     return {
       ...start(),
@@ -87,11 +94,18 @@ export function Reader({
   startNew?: boolean;
   reducedMotion: boolean;
 }) {
+  const debug = new URLSearchParams(window.location.search).has('debug');
   const [linkedRun] = useState(() => readSeededRun(book, new URL(window.location.href)));
   const [initial] = useState<ReturnType<typeof initialState>>(() =>
     linkedRun.kind === 'none'
       ? initialState(book, resumeSlot, startNew)
       : { state: null, preserveAutosave: true },
+  );
+  const [autosaver] = useState(() => createAutosaver(book.slug));
+  const storageNotice = useSyncExternalStore(
+    autosaver.subscribe,
+    autosaver.getSnapshot,
+    autosaver.getSnapshot,
   );
   const [showSeededRun, setShowSeededRun] = useState(linkedRun.kind !== 'none');
   useEffect(() => {
@@ -106,12 +120,11 @@ export function Reader({
   // Open the journal when resuming a run so the player can see where they left off.
   const [resumed] = useState(() => (initial.state?.journal.length ?? 0) > 0);
   const [state, setState] = useState<GameState | null>(initial.state);
-  const [history, setHistory] = useState<GameState[]>([]);
+  const [history, setHistory] = useState<GameState[]>(debug ? [] : (initial.history ?? []));
   const [notice, setNotice] = useState(initial.notice);
   const [showSaves, setShowSaves] = useState(false);
   const [showFlags, setShowFlags] = useState(false);
   const [choosingOrigin, setChoosingOrigin] = useState(!!initial.choosingOrigin);
-  const debug = new URLSearchParams(window.location.search).has('debug');
   const collectEnding = (next: GameState | null, known: string[]) => {
     const reached = next?.scene.ending
       ? book.endings?.find((entry) => entry.passage === next.scene.passageId)
@@ -145,8 +158,8 @@ export function Reader({
     !!state && !!book.leveling && state.statPoints > 0 && deferredLevelUp !== levelUpKey;
 
   useEffect(() => {
-    if (state && shouldWriteSave) writeSave(book.slug, AUTOSAVE, state);
-  }, [book.slug, state, shouldWriteSave]);
+    if (state && shouldWriteSave && !debug) autosaver.write(state, history);
+  }, [autosaver, state, history, shouldWriteSave, debug]);
 
   useEffect(() => {
     if (choosingOrigin) originHeading.current?.focus();
@@ -163,8 +176,12 @@ export function Reader({
     [state?.scene.markdown],
   );
 
-  const go = (next: GameState, { resetLevelUpDeferral = false, keepScroll = false } = {}) => {
-    if (state) setHistory((h) => [...h.slice(-(MAX_UNDO - 1)), state]);
+  const go = (
+    next: GameState,
+    { resetLevelUpDeferral = false, keepScroll = false, newRun = false } = {},
+  ) => {
+    const nextHistory = newRun ? [] : boundUndo(state ? [...history, state] : history);
+    setHistory(nextHistory);
     setState(next);
     const updated = collectEnding(next, collection.ids);
     if (updated) setCollection(updated);
@@ -179,7 +196,7 @@ export function Reader({
   };
   const attempt = (
     fn: () => GameState,
-    options?: { resetLevelUpDeferral?: boolean; keepScroll?: boolean },
+    options?: { resetLevelUpDeferral?: boolean; keepScroll?: boolean; newRun?: boolean },
   ) => {
     try {
       go(fn(), options);
@@ -190,7 +207,8 @@ export function Reader({
   const undo = () => {
     const prev = history[history.length - 1];
     if (!prev) return;
-    setHistory(history.slice(0, -1));
+    const nextHistory = history.slice(0, -1);
+    setHistory(nextHistory);
     setState(prev);
     setStateGeneration((generation) => generation + 1);
     setLevelUpGeneration((generation) => generation + 1);
@@ -201,7 +219,7 @@ export function Reader({
     if (book.origins?.length) {
       setChoosingOrigin(true);
     } else {
-      attempt(() => newGame(book), { resetLevelUpDeferral: true });
+      attempt(() => newGame(book), { resetLevelUpDeferral: true, newRun: true });
     }
   };
   const clearRunLink = () =>
@@ -269,7 +287,7 @@ export function Reader({
                 setShowSeededRun(false);
                 return next;
               },
-              { resetLevelUpDeferral: true },
+              { resetLevelUpDeferral: true, newRun: true },
             )
           }
           onCancel={cancelSeededRun}
@@ -320,6 +338,7 @@ export function Reader({
                   onClick={() =>
                     attempt(() => newGame(book, undefined, origin.id), {
                       resetLevelUpDeferral: true,
+                      newRun: true,
                     })
                   }
                 >
@@ -377,7 +396,11 @@ export function Reader({
             >
               ↶ Undo
             </button>
-            <button className="ghost" onClick={startNewRun} title="Start over (you can undo this)">
+            <button
+              className="ghost"
+              onClick={startNewRun}
+              title="Start over (clears undo history)"
+            >
               ⟲ Restart
             </button>
             <button className="ghost" onClick={() => setShowSaves(true)}>
@@ -389,6 +412,11 @@ export function Reader({
         {notice && (
           <p className="notice" role="status">
             {notice}
+          </p>
+        )}
+        {storageNotice && (
+          <p className="notice" role="status">
+            {storageNotice}
           </p>
         )}
         {endingCollection}

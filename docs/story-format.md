@@ -413,19 +413,30 @@ available; losing outcomes and returning the chalice are intentional endings.
 
 Edits refresh available choices/checks, but do not replay passage text, effects,
 triggers or combat initialization. Jump again to refresh rendered text. Every edit
-and jump uses normal autosave, save slots, export/import and undo. Export a backup
-before experimenting: playtesting shares the reader's saves. The dice setting is
+and jump supports in-memory undo. Debug sessions leave the normal autosave and
+its undo history untouched; manual save slots and export/import remain available
+and share the reader's storage. The dice setting is
 session-only UI state, not part of a save or undo snapshot; set it back to normal,
 reload, or remove `?debug` to disable forcing. Edited game state remains until undone,
-loaded or restarted.
+loaded, restarted or reloaded.
 
 ## Saves
 
 Progress autosaves to the browser after every move. Players can also:
 
-- undo up to 50 moves
+- undo up to 50 moves, including after reload or reopening the app offline
 - use three manual save slots
 - export a save to a JSON file and import it again
+
+Undo snapshots are stored atomically with each book's autosave, with a 512 KB
+UTF-8 budget in addition to the 50-move limit; oldest snapshots are dropped first.
+Each restored snapshot passes the same validation and migration as a normal save;
+incompatible or damaged entries are discarded independently. Starting a new run
+(including an origin or seed confirmation) clears undo. Cancelling a picker does
+not. Manual slots and exported files do not include undo history, and older saves
+remain compatible. If browser storage is full, the reader retries without undo
+and warns the player; if even the current run cannot be saved, it stays playable
+in memory and can be exported before closing.
 
 Saves remember the dice RNG state and passage-gate rolls, so reloading a save doesn't let the player reroll. If you edit a book, older saves still load as long as the passage they're on still exists. The reader warns that the book has changed; XP and unspent points are retained, and the level is recalculated against the updated thresholds. A save made mid-fight adopts the passage's current combat outcomes, and enemy health is capped at the enemy's new maximum. If an autosave can't be restored, the reader keeps it as a backup and starts a new run without replacing the original until the player makes a move.
 XP, level and unspent stat points are saved too. Legacy saves without these fields start at level 1

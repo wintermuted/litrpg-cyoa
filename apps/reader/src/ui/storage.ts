@@ -3,13 +3,74 @@ import { checkSave, type BookDef, type GameState } from '@litrpg-cyoa/engine';
 export const AUTOSAVE = 'auto';
 export const AUTOSAVE_BACKUP = 'auto-backup';
 export const SLOTS = ['1', '2', '3'];
+export const MAX_UNDO = 50;
+export const MAX_UNDO_BYTES = 512 * 1024;
 
 export interface SaveEnvelope {
   savedAt: string;
   state: GameState;
+  undo?: GameState[];
 }
 
 const key = (slug: string, slot: string) => `litrpg-cyoa:${slug}:${slot}`;
+
+export function boundUndo(history: GameState[]): GameState[] {
+  const bounded = history.slice(-MAX_UNDO);
+  while (
+    bounded.length &&
+    new TextEncoder().encode(JSON.stringify(bounded)).length > MAX_UNDO_BYTES
+  )
+    bounded.shift();
+  return bounded;
+}
+
+export function restoreUndo(book: BookDef, data: unknown): GameState[] {
+  if (!Array.isArray(data)) return [];
+  const valid: GameState[] = [];
+  for (const entry of data.slice(-MAX_UNDO)) {
+    try {
+      const result = checkSave(book, entry);
+      if (result.ok) valid.push(result.state);
+    } catch {
+      // Older or damaged snapshots may throw during validation; discard only that entry.
+    }
+  }
+  return boundUndo(valid);
+}
+
+/** Save state and undo together so a partial write can never attach history to another run. */
+export function writeAutosave(
+  slug: string,
+  state: GameState,
+  history: GameState[],
+): string | undefined {
+  const undo = boundUndo(history);
+  if (writeSave(slug, AUTOSAVE, state, undo)) return;
+  if (writeSave(slug, AUTOSAVE, state)) {
+    return 'Your run was saved, but undo history could not be saved. Undo is available for this visit only.';
+  }
+  return 'Could not autosave to browser storage. Your run and undo history are available for this visit only. Export a save before closing.';
+}
+
+export function createAutosaver(slug: string) {
+  let error: string | undefined;
+  const listeners = new Set<() => void>();
+  return {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    getSnapshot: () => error,
+    write: (state: GameState, history: GameState[]) => {
+      const nextError = writeAutosave(slug, state, history);
+      if (nextError === error) return;
+      error = nextError;
+      for (const listener of listeners) listener();
+    },
+  };
+}
 
 interface EndingCollection {
   ids: string[];
@@ -46,9 +107,14 @@ export function recordEnding(slug: string, passage: string, known: string[]): En
   }
 }
 
-export function writeSave(slug: string, slot: string, state: GameState): boolean {
+export function writeSave(
+  slug: string,
+  slot: string,
+  state: GameState,
+  undo?: GameState[],
+): boolean {
   try {
-    const envelope: SaveEnvelope = { savedAt: new Date().toISOString(), state };
+    const envelope: SaveEnvelope = { savedAt: new Date().toISOString(), state, undo };
     localStorage.setItem(key(slug, slot), JSON.stringify(envelope));
     return true;
   } catch {
