@@ -6,6 +6,7 @@ import {
   combatAction,
   newGame,
   rollCheck,
+  setEquipment,
   spendStatPoints,
   type BookDef,
   type DiceOverride,
@@ -16,7 +17,14 @@ import { DiceRoll } from './DiceRoll';
 import { SaveMenu } from './SaveMenu';
 import { LevelUp } from './LevelUp';
 import { PlaytestPanel } from './PlaytestPanel';
-import { AUTOSAVE, AUTOSAVE_BACKUP, readSave, writeSave } from './storage';
+import {
+  AUTOSAVE,
+  AUTOSAVE_BACKUP,
+  readEndings,
+  readSave,
+  recordEnding,
+  writeSave,
+} from './storage';
 
 const MAX_UNDO = 50;
 
@@ -24,18 +32,21 @@ function initialState(book: BookDef): {
   state: GameState | null;
   notice?: string;
   preserveAutosave?: boolean;
+  choosingOrigin?: boolean;
 } {
+  const start = () =>
+    book.origins?.length ? { state: null, choosingOrigin: true } : { state: newGame(book) };
   let saved: ReturnType<typeof readSave> = null;
   try {
     saved = readSave(book.slug, AUTOSAVE);
-    if (!saved) return { state: newGame(book) };
+    if (!saved) return start();
     const result = checkSave(book, saved.state);
     if (result.ok) return { state: result.state, notice: result.warning };
     writeSave(book.slug, AUTOSAVE_BACKUP, saved.state);
     return {
-      state: newGame(book),
+      ...start(),
       preserveAutosave: true,
-      notice: `Your previous run couldn't be restored, so a new one has started. Its autosave is preserved as a backup and won't be replaced until you make a move. ${result.reason}`,
+      notice: `Your previous run couldn't be restored. Its autosave is preserved as a backup until you make a move. ${result.reason}`,
     };
   } catch (error) {
     if (saved) writeSave(book.slug, AUTOSAVE_BACKUP, saved.state);
@@ -54,10 +65,18 @@ export function Reader({ book }: { book: BookDef }) {
   const [notice, setNotice] = useState(initial.notice);
   const [showSaves, setShowSaves] = useState(false);
   const [showFlags, setShowFlags] = useState(false);
+  const [choosingOrigin, setChoosingOrigin] = useState(!!initial.choosingOrigin);
+  const [collection, setCollection] = useState(() =>
+    book.endings?.length ? readEndings(book.slug) : { ids: [] },
+  );
+  const originHeading = useRef<HTMLHeadingElement>(null);
   const logRef = useRef<HTMLOListElement>(null);
   const debug = new URLSearchParams(window.location.search).has('debug');
   const [diceOverride, setDiceOverride] = useState<DiceOverride>();
   const override = debug ? diceOverride : undefined;
+  const ending = state?.scene.ending
+    ? book.endings?.find((entry) => entry.passage === state.scene.passageId)
+    : undefined;
 
   useEffect(() => {
     const list = logRef.current;
@@ -76,6 +95,16 @@ export function Reader({ book }: { book: BookDef }) {
   }, [book.slug, state, shouldWriteSave]);
 
   useEffect(() => {
+    if (ending && !debug && !collection.ids.includes(ending.passage)) {
+      setCollection(recordEnding(book.slug, ending.passage, collection.ids));
+    }
+  }, [book.slug, collection.ids, debug, ending]);
+
+  useEffect(() => {
+    if (choosingOrigin) originHeading.current?.focus();
+  }, [choosingOrigin]);
+
+  useEffect(() => {
     document.title = `${book.title} · Lit RPG Adventures`;
   }, [book.title]);
 
@@ -86,20 +115,23 @@ export function Reader({ book }: { book: BookDef }) {
     [state?.scene.markdown],
   );
 
-  const go = (next: GameState, resetLevelUpDeferral = false) => {
-    if (!state) return;
-    setHistory((h) => [...h.slice(-(MAX_UNDO - 1)), state]);
+  const go = (next: GameState, { resetLevelUpDeferral = false, keepScroll = false } = {}) => {
+    if (state) setHistory((h) => [...h.slice(-(MAX_UNDO - 1)), state]);
     setState(next);
+    setChoosingOrigin(false);
     setStateGeneration((generation) => generation + 1);
     if (resetLevelUpDeferral) setLevelUpGeneration((generation) => generation + 1);
     setShouldWriteSave(true);
     setNotice(undefined);
-    const ongoingRound = !!state.combat && !!next.combat && next.combat.round > state.combat.round;
-    if (!ongoingRound) window.scrollTo({ top: 0, behavior: 'smooth' });
+    const ongoingRound = !!state?.combat && !!next.combat && next.combat.round > state.combat.round;
+    if (!keepScroll && !ongoingRound) window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-  const attempt = (fn: () => GameState) => {
+  const attempt = (
+    fn: () => GameState,
+    options?: { resetLevelUpDeferral?: boolean; keepScroll?: boolean },
+  ) => {
     try {
-      go(fn());
+      go(fn(), options);
     } catch (e) {
       setNotice(e instanceof Error ? e.message : String(e));
     }
@@ -114,6 +146,114 @@ export function Reader({ book }: { book: BookDef }) {
     setShouldWriteSave(true);
     setNotice(undefined);
   };
+  const startNewRun = () => {
+    if (book.origins?.length) {
+      setChoosingOrigin(true);
+    } else {
+      attempt(() => newGame(book), { resetLevelUpDeferral: true });
+    }
+  };
+  const saves = showSaves && (
+    <SaveMenu
+      book={book}
+      state={state}
+      onClose={() => setShowSaves(false)}
+      onLoad={(loaded, warning) => {
+        go(loaded, { resetLevelUpDeferral: true });
+        setNotice(warning);
+      }}
+    />
+  );
+  const discovered = book.endings?.filter((entry) => collection.ids.includes(entry.passage));
+  const endingCollection = book.endings && discovered && (
+    <div className="ending-collection">
+      <details>
+        <summary>
+          Endings{' '}
+          <span className="muted">
+            {discovered.length} of {book.endings.length} discovered
+          </span>
+        </summary>
+        {discovered.length > 0 ? (
+          <ul>
+            {discovered.map((entry) => (
+              <li key={entry.passage}>{entry.title}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">No endings discovered yet.</p>
+        )}
+      </details>
+      {collection.error && (
+        <p className="notice" role="status">
+          {collection.error}
+        </p>
+      )}
+    </div>
+  );
+
+  if (choosingOrigin && book.origins) {
+    return (
+      <main className="empty origins">
+        <div className="toolbar">
+          <h1>{book.title}</h1>
+          <button className="ghost" onClick={() => setShowSaves(true)}>
+            Saves
+          </button>
+        </div>
+        {notice && (
+          <p className="notice" role="status">
+            {notice}
+          </p>
+        )}
+        <h2 tabIndex={-1} ref={originHeading}>
+          Choose an origin
+        </h2>
+        <p>Your background determines your starting stats and what you bring.</p>
+        <ul className="origin-options">
+          {book.origins.map((origin) => {
+            const startingStats = book.stats
+              .filter((stat) => !stat.hidden && Object.hasOwn(origin.stats, stat.id))
+              .map((stat) => `${stat.name} ${origin.stats[stat.id]}`);
+            const startingItems = book.items
+              .filter((item) => Object.hasOwn(origin.inventory, item.id))
+              .map((item) => `${item.name} ×${origin.inventory[item.id]}`);
+            const changes = [...startingStats, ...startingItems].join(' · ');
+            return (
+              <li key={origin.id}>
+                <div>
+                  <h3>{origin.name}</h3>
+                  <p>{origin.description}</p>
+                  {changes && <p className="muted">{changes}</p>}
+                </div>
+                <button
+                  aria-label={`Begin as ${origin.name}`}
+                  onClick={() =>
+                    attempt(() => newGame(book, undefined, origin.id), {
+                      resetLevelUpDeferral: true,
+                    })
+                  }
+                >
+                  Begin
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        {state ? (
+          <button className="ghost" onClick={() => setChoosingOrigin(false)}>
+            Return to current run
+          </button>
+        ) : (
+          <a className="button ghost" href="#/">
+            Back to the library
+          </a>
+        )}
+        {endingCollection}
+        {saves}
+      </main>
+    );
+  }
 
   if (!state) {
     return (
@@ -148,11 +288,7 @@ export function Reader({ book }: { book: BookDef }) {
             >
               ↶ Undo
             </button>
-            <button
-              className="ghost"
-              onClick={() => go(newGame(book), true)}
-              title="Start over (you can undo this)"
-            >
+            <button className="ghost" onClick={startNewRun} title="Start over (you can undo this)">
               ⟲ Restart
             </button>
             <button className="ghost" onClick={() => setShowSaves(true)}>
@@ -166,6 +302,7 @@ export function Reader({ book }: { book: BookDef }) {
             {notice}
           </p>
         )}
+        {endingCollection}
         {debug && (
           <PlaytestPanel
             key={JSON.stringify(state)}
@@ -197,10 +334,25 @@ export function Reader({ book }: { book: BookDef }) {
 
         {!showLevelUp && state.combat && enemy && (
           <section className="combat" aria-label="Combat encounter">
-            <h2>{enemy.name}</h2>
-            <p>
-              Enemy health: {state.combat.hp} / {enemy.hp} · Round {state.combat.round + 1}
-            </p>
+            <header
+              className={enemy.portrait ? 'portrait-heading combat-portrait-heading' : undefined}
+            >
+              {enemy.portrait && (
+                <img
+                  className="portrait"
+                  src={`${import.meta.env.BASE_URL}${enemy.portrait}`}
+                  alt=""
+                  width={112}
+                  height={112}
+                />
+              )}
+              <div>
+                <h2>{enemy.name}</h2>
+                <p>
+                  Enemy health: {state.combat.hp} / {enemy.hp} · Round {state.combat.round + 1}
+                </p>
+              </div>
+            </header>
             <progress aria-label="Enemy health" value={state.combat.hp} max={enemy.hp} />
             <div className="toolbar-actions">
               <button
@@ -291,9 +443,9 @@ export function Reader({ book }: { book: BookDef }) {
 
         {!showLevelUp && scene.ending && (
           <div className="ending">
-            <p>The End</p>
+            <h2>{ending?.title ?? 'The End'}</h2>
             <div className="toolbar-actions">
-              <button onClick={() => go(newGame(book), true)}>Play again</button>
+              <button onClick={startNewRun}>Play again</button>
               <a className="button ghost" href="#/">
                 Back to the library
               </a>
@@ -308,19 +460,12 @@ export function Reader({ book }: { book: BookDef }) {
         showFlags={showFlags}
         onToggleFlags={setShowFlags}
         onSpendPoints={() => setDeferredLevelUp(null)}
+        onEquipmentChange={(itemId) =>
+          attempt(() => setEquipment(book, state, itemId), { keepScroll: true })
+        }
       />
 
-      {showSaves && (
-        <SaveMenu
-          book={book}
-          state={state}
-          onClose={() => setShowSaves(false)}
-          onLoad={(loaded, warning) => {
-            go(loaded, true);
-            setNotice(warning);
-          }}
-        />
-      )}
+      {saves}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   jumpToPassage,
   newGame,
   rollCheck,
+  setEquipment,
   spendStatPoints,
   type PlaytestEdits,
 } from './engine';
@@ -32,6 +33,37 @@ const choiceId = (s: GameState, text: string) => {
 const checkId = (s: GameState, label: string) => s.scene.checks.find((c) => c.label === label)!.id;
 
 describe('engine', () => {
+  it('refreshes requirements on gear changes without repeating entry effects or consuming dice', () => {
+    const yaml = TEST_YAML.replace('key: Brass key', 'key: { name: Brass key, equip: { dex: 2 } }');
+    const md = TEST_MD.replace('req: has(key)', 'req: has(key) && dex >= 5').replace(
+      '## door\n',
+      '## door\n{take: key}\nDexterity: {{dex}}.\n',
+    );
+    const out = compileFixture(yaml, md);
+    if (!out.book) throw new Error(out.errors.join('\n'));
+    const book = out.book;
+    const original = newGame(book, 42);
+    const id = choiceId(original, 'Open the door');
+    const equipped = setEquipment(book, original, 'key');
+
+    expect(original.scene.choices[id].locked).toBe(true);
+    expect(equipped.scene.choices[id].locked).toBe(false);
+    expect(equipped.stats).toEqual(original.stats);
+    expect(equipped.inventory).toEqual(original.inventory);
+    expect(equipped.rng).toBe(original.rng);
+    expect(setEquipment(book, equipped).scene.choices[id].locked).toBe(true);
+    expect(() => setEquipment(book, original, 'gold')).toThrow('not available');
+    expect(checkSave(book, JSON.parse(JSON.stringify(equipped)))).toEqual({
+      ok: true,
+      state: equipped,
+    });
+    expect(checkSave(book, { ...equipped, inventory: {} })).toMatchObject({ ok: false });
+
+    const door = choose(book, equipped, id);
+    expect(door.equipment).toBeUndefined();
+    expect(door.scene.markdown).toContain('Dexterity: 3.');
+  });
+
   describe('playtesting', () => {
     it('forces every check die, preserves the seeded draw count and never mutates undo snapshots', () => {
       const out = compileFixture(TEST_YAML, TEST_MD.replace('dex + 1d6 >= 4', '2d6 >= 7'));

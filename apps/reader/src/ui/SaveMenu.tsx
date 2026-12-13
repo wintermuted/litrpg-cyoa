@@ -4,7 +4,7 @@ import { SLOTS, deleteSave, readSave, writeSave } from './storage';
 
 interface Props {
   book: BookDef;
-  state: GameState;
+  state: GameState | null;
   onLoad: (state: GameState, warning?: string) => void;
   onClose: () => void;
 }
@@ -32,6 +32,7 @@ export function SaveMenu({ book, state, onLoad, onClose }: Props) {
   };
 
   const exportSave = () => {
+    if (!state) return;
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -79,7 +80,9 @@ export function SaveMenu({ book, state, onLoad, onClose }: Props) {
                 </div>
                 <div className="toolbar-actions">
                   <button
+                    disabled={!state}
                     onClick={() => {
+                      if (!state) return;
                       setMessage(
                         writeSave(book.slug, slot, state)
                           ? `Saved to slot ${slot}.`
@@ -109,7 +112,9 @@ export function SaveMenu({ book, state, onLoad, onClose }: Props) {
           })}
         </ul>
         <div className="toolbar-actions">
-          <button onClick={exportSave}>Export to file</button>
+          <button disabled={!state} onClick={exportSave}>
+            Export to file
+          </button>
           <button onClick={() => fileRef.current?.click()}>Import from file</button>
           <input
             ref={fileRef}

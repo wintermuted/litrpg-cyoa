@@ -4,9 +4,14 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
 
 **Play:** https://wintermuted.github.io/litrpg-cyoa/
 
+[Art credits](apps/reader/public/art-credits.html)
+
 ## Features
 
 - **Stats and inventory** on a live character sheet, with min/max clamping.
+- **Character origins** with different starting stats, items and story choices.
+- **Equippable gear** with stat bonuses and penalties that affect choices, checks and combat.
+- **Ending collections** that remember discovered endings across runs without spoiling the rest.
 - **Flags** for story state, plus conditional text and choices that are hidden or locked until a condition is met.
 - **Dice and skill checks** such as `dex + 2d6 >= 9`, with an animated result.
 - **Round-based combat** against enemy stat blocks: Attack, Defend, Use item and Flee, with enemy health and a persistent combat log.
@@ -71,4 +76,3 @@ Pushing to `main` checks formatting, runs lint, type-check, tests and the build 
 ## Roadmap
 
 - A visual node-graph editor that reads and writes the same file format.
-- Character creation as an engine extension.

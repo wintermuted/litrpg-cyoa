@@ -1,5 +1,5 @@
 export * from './types';
-export { parseExpr, evaluate, truthy, toNum, ExprError, FUNCTIONS } from './expr';
+export { parseExpr, effectiveStat, evaluate, truthy, toNum, ExprError, FUNCTIONS } from './expr';
 export { parsePassages, parseBody, walkNodes } from './passage';
 export {
   newGame,
@@ -8,6 +8,7 @@ export {
   rollCheck,
   combatAction,
   spendStatPoints,
+  setEquipment,
   editPlaytestState,
   jumpToPassage,
   checkSave,

@@ -233,11 +233,20 @@ export function nameArg(e: Expr | undefined): string | undefined {
 export interface EvalContext {
   book: Pick<BookDef, 'items'>;
   state: Pick<GameState, 'stats' | 'flags' | 'inventory' | 'visited' | 'player'> &
-    Partial<Pick<GameState, 'xp' | 'level' | 'sceneDice'>>;
+    Partial<Pick<GameState, 'xp' | 'level' | 'sceneDice' | 'equipment'>>;
   rng?: Rng;
   rolls?: DiceRoll[];
   diceCacheKey?: string;
   diceSeed?: number;
+}
+
+export function effectiveStat(
+  book: Pick<BookDef, 'items'>,
+  state: Pick<GameState, 'stats' | 'equipment'>,
+  id: string,
+): number {
+  const gear = state.equipment && book.items.find((item) => item.id === state.equipment);
+  return (state.stats[id] ?? 0) + (gear ? (gear.equip?.[id] ?? 0) : 0);
 }
 
 function resolveIdent(name: string, ctx: EvalContext): Value {
@@ -247,12 +256,12 @@ function resolveIdent(name: string, ctx: EvalContext): Value {
     case undefined:
       if (key === 'xp') return state.xp ?? 0;
       if (key === 'level') return state.level ?? 1;
-      if (key in state.stats) return state.stats[key];
+      if (key in state.stats) return effectiveStat(book, state, key);
       if (key in state.flags) return state.flags[key];
       if (book.items.some((i) => i.id === key)) return state.inventory[key] ?? 0;
       return false;
     case 'stat':
-      return state.stats[key] ?? 0;
+      return effectiveStat(book, state, key);
     case 'flag':
       return state.flags[key] ?? false;
     case 'item':
@@ -261,6 +270,7 @@ function resolveIdent(name: string, ctx: EvalContext): Value {
       return state.visited[key] ?? 0;
     case 'player':
       if (key === 'name') return state.player.name;
+      if (key === 'origin') return state.player.origin ?? '';
   }
   throw new Error(`Unknown reference '${name}'`);
 }

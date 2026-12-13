@@ -4,9 +4,11 @@ import { parsePassages, walkNodes } from './passage';
 import {
   ID_RE,
   type BookDef,
+  type EndingDef,
   type EnemyDef,
   type Expr,
   type ItemDef,
+  type OriginDef,
   type Passage,
   type StatDef,
   type Trigger,
@@ -102,11 +104,11 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
     }
     return v;
   };
-  const mapping = (key: string): Obj => {
-    const v = meta[key];
+  const mapping = (key: string, parent = meta, label = key): Obj => {
+    const v = parent[key];
     if (v === undefined || v === null) return {};
     if (!isObj(v)) {
-      err('book.yaml', `'${key}' must be a mapping`);
+      err('book.yaml', `'${label}' must be a mapping`);
       return {};
     }
     return v;
@@ -122,7 +124,18 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
     color: typeof coverRaw.color === 'string' ? coverRaw.color : '#3a3f58',
   };
   const playerRaw = mapping('player');
-  const player = { name: typeof playerRaw.name === 'string' ? playerRaw.name : 'Adventurer' };
+  const portraitPath = (value: unknown, where: string): string | undefined => {
+    if (value === undefined) return undefined;
+    if (typeof value === 'string' && /^(?:[\w-]+\/)*[\w-]+\.(avif|jpe?g|png|webp)$/i.test(value))
+      return value;
+    err('book.yaml', `'${where}.portrait' must be a relative AVIF, JPEG, PNG or WebP path`);
+    return undefined;
+  };
+  const playerPortrait = portraitPath(playerRaw.portrait, 'player');
+  const player = {
+    name: typeof playerRaw.name === 'string' ? playerRaw.name : 'Adventurer',
+    ...(playerPortrait ? { portrait: playerPortrait } : {}),
+  };
   let leveling: BookDef['leveling'];
   if (meta.leveling !== undefined) {
     const config = mapping('leveling');
@@ -199,6 +212,20 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
           err('book.yaml', `Item '${id}' heal must be a positive whole number`);
         else item.heal = def.heal;
       }
+      if (def.equip !== undefined) {
+        const modifiers = Object.entries(mapping('equip', def, `items.${id}.equip`));
+        if (modifiers.length === 0)
+          err('book.yaml', `Item '${id}' equip needs at least one stat modifier`);
+        const equip: Record<string, number> = Object.create(null);
+        for (const [stat, value] of modifiers) {
+          if (stat === 'hp' || !stats.some((entry) => entry.id === stat)) {
+            err('book.yaml', `Item '${id}' cannot modify stat '${stat}' when equipped`);
+          } else if (!isNum(value) || !Number.isSafeInteger(value) || value === 0) {
+            err('book.yaml', `Item '${id}' modifier for '${stat}' must be a nonzero whole number`);
+          } else equip[stat] = value;
+        }
+        item.equip = equip;
+      }
       items.push(item);
     } else err('book.yaml', `Item '${id}' must be a name or a mapping`);
   }
@@ -220,6 +247,8 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
       damage: 2,
       fleeDc: 10,
     };
+    const enemyPortrait = portraitPath(def.portrait, `enemies.${id}`);
+    if (enemyPortrait) enemy.portrait = enemyPortrait;
     for (const key of ['hp', 'attack', 'defense', 'damage', 'fleeDc', 'xp'] as const) {
       if (def[key] === undefined && key !== 'hp') continue;
       const value = def[key];
@@ -260,6 +289,47 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
     else err('book.yaml', `Flag '${id}' must be true/false, a number or text`);
   }
 
+  const origins: OriginDef[] = [];
+  for (const [id, def] of Object.entries(mapping('origins'))) {
+    if (
+      !ID_RE.test(id) ||
+      !isObj(def) ||
+      typeof def.name !== 'string' ||
+      !def.name.trim() ||
+      typeof def.description !== 'string' ||
+      !def.description.trim()
+    ) {
+      err('book.yaml', `Origin '${id}' needs a valid id, name and description`);
+      continue;
+    }
+    const origin: OriginDef = {
+      id,
+      name: def.name,
+      description: def.description,
+      stats: Object.create(null),
+      inventory: Object.create(null),
+    };
+    for (const [key, value] of Object.entries(mapping('stats', def, `origins.${id}.stats`))) {
+      const stat = stats.find((entry) => entry.id === key);
+      if (
+        !stat ||
+        !isNum(value) ||
+        (stat.min !== undefined && value < stat.min) ||
+        (stat.max !== undefined && value > stat.max)
+      ) {
+        err('book.yaml', `Origin '${id}' needs a valid starting value for stat '${key}'`);
+      } else origin.stats[key] = value;
+    }
+    for (const [key, value] of Object.entries(
+      mapping('inventory', def, `origins.${id}.inventory`),
+    )) {
+      if (!itemIds.has(key) || !isNum(value) || !Number.isSafeInteger(value) || value < 0) {
+        err('book.yaml', `Origin '${id}' needs a valid starting count for item '${key}'`);
+      } else origin.inventory[key] = value;
+    }
+    origins.push(origin);
+  }
+
   const owners = new Map<string, string>();
   for (const [kind, ids] of [
     ['stat', [...statIds]],
@@ -292,6 +362,23 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
     }
   }
   if (start && !passages[start]) err('book.yaml', `Start passage '${start}' does not exist`);
+
+  const endings: EndingDef[] = [];
+  for (const [id, title] of Object.entries(mapping('endings'))) {
+    const passage = passages[id];
+    if (!passage || typeof title !== 'string' || !title.trim()) {
+      err('book.yaml', `Ending '${id}' needs an existing passage and a non-empty title`);
+      continue;
+    }
+    let terminal = true;
+    walkNodes(passage.body, (node) => {
+      if (node.kind === 'choice' || node.kind === 'check' || node.kind === 'combat') {
+        terminal = false;
+      }
+    });
+    if (!terminal) err('book.yaml', `Ending '${id}' cannot contain choices, checks or combat`);
+    else endings.push({ passage: id, title });
+  }
 
   // Triggers
   const triggers: Trigger[] = [];
@@ -343,8 +430,8 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
           } else if (ns === 'visited') {
             if (!passages[key]) err(where, `Unknown passage '${key}'`);
           } else if (ns === 'player') {
-            if (key !== 'name')
-              err(where, `Unknown reference '${e.name}' (only player.name is available)`);
+            if (key !== 'name' && key !== 'origin')
+              err(where, `Unknown reference '${e.name}' (use player.name or player.origin)`);
           } else err(where, `Unknown reference '${e.name}'`);
           return;
         }
@@ -493,6 +580,8 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
     triggers,
     passages,
     ...(leveling ? { leveling } : {}),
+    ...(origins.length ? { origins } : {}),
+    ...(endings.length ? { endings } : {}),
   };
   return { book: { ...content, version: hash(JSON.stringify(content)) }, errors, warnings };
 }

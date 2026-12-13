@@ -20,7 +20,9 @@ author: wintermuted
 description: Shown on the library card.
 cover: { emoji: '🗝️', color: '#2f3b5c' }
 start: chapel # required: the first passage id
-player: { name: Wren } # available as {{player.name}}
+player:
+  name: Wren # available as {{player.name}}
+  portrait: portraits/sunken-vault/buch-desert-wanderer.webp # optional
 
 stats: # numbers shown on the character sheet
   hp: { name: Health, default: 10, min: 0, max: 10 }
@@ -43,6 +45,10 @@ triggers: # checked after every passage
 
 Stats, items and flags share one namespace, so an id can only be used once. Ids use letters, digits and `_`. Stats are clamped to their `min` and `max`.
 
+The optional `portrait` on the player or an enemy points to an image under `apps/reader/public/`.
+Use a relative AVIF, JPEG, PNG or WebP path. The reader shows the player portrait on the character
+sheet and the enemy portrait during combat.
+
 ## Passages
 
 A passage starts with a `## passage_id` heading and runs until the next one. Everything else is ordinary Markdown. A `# Title` line or HTML comment before the first passage is ignored, so you can label files.
@@ -55,7 +61,54 @@ Rain hammers the broken roof. You have {{gold}} gold.
 [[Approach the guard -> guard]]
 ```
 
-A passage with no choices, checks or combat is an **ending**. The reader shows "The End" with a "Play again" button.
+A passage with no choices, checks or combat is an **ending**. The reader shows "The End" with a "Play again" button, or an authored title if you list the passage in `book.yaml`:
+
+```yaml
+endings:
+  escape: Vaultbreaker
+  death: Taken by the Tide
+```
+
+Named endings cannot contain choices, checks or combat, even in conditional branches. The reader
+remembers discovered endings for each book in browser storage, separately from saves. Restarting
+or undoing a move doesn't erase a discovery. Undiscovered titles stay hidden.
+
+## Character origins
+
+Optional `origins` let readers choose a background before a fresh run. The `stats` and `inventory`
+mappings replace the specified starting values and counts; anything not listed keeps its book
+default. Stat values must respect the defined bounds. To hide a route behind an origin, compare
+the read-only `player.origin` to its ID. Runs with no origin, including older saves, return `""`.
+
+```yaml
+origins:
+  smuggler:
+    name: Smuggler
+    description: You know the chapel's old contraband route.
+    stats: { dex: 4 }
+    inventory: { lockpick: 1 }
+```
+
+```markdown
+[[Take the smugglers' chute -> landing | if: player.origin == "smuggler"]]
+```
+
+## Gear
+
+An item with `equip` can be worn in the reader's inventory. One item can be equipped at a time,
+and gear can only be changed outside of combat.
+
+```yaml
+items:
+  gauntlet:
+    name: Iron gauntlet
+    equip: { str: 2, dex: -2 }
+```
+
+Use signed, nonzero whole numbers for existing stats other than `hp`. Modifiers affect effective
+values used by checks, choices and combat, even beyond a stat's base bounds. Level-ups and stat
+effects still change the base value. Equipping refreshes choices without replaying passage effects
+or text. Losing the last copy of equipped gear removes it automatically.
 
 ## Choices
 
@@ -169,7 +222,7 @@ Conditionals can be nested and work inline as well: `You have {if: has(torch)}a 
 Conditions, amounts and interpolations share one small expression language. It is parsed by the site itself and never run as JavaScript.
 
 - **Values:** numbers, `true`/`false` and `"text"`.
-- **Names:** a bare name looks up a stat, then a flag, then an item count. Use `stat.x`, `flag.x`, `item.x` or `visited.passage_id` to be explicit. `player.name` is the player's name. Flags that have not been set yet are `false`.
+- **Names:** a bare name looks up a stat, then a flag, then an item count. Use `stat.x`, `flag.x`, `item.x` or `visited.passage_id` to be explicit. `player.name` is the player's name and `player.origin` is the chosen origin ID (or `""`). Flags that have not been set yet are `false`.
 - **Dice:** `1d6`, `2d6`, `d20`. Dice can't be used in triggers.
 - **Operators:** `+ - * / %` (division rounds toward zero), `== != < <= > >=`, `&& || !`, or the words `and or not`, and parentheses.
 - **Functions:** `has(item)` or `has(item, 3)`, `count(item)`, `visited(passage)`, `min(a, b, …)`, `max(a, b, …)`, `abs(n)`.
@@ -215,3 +268,5 @@ Progress autosaves to the browser after every move. Players can also:
 Saves remember the dice RNG state and passage-gate rolls, so reloading a save doesn't let the player reroll. If you edit a book, older saves still load as long as the passage they're on still exists. The reader warns that the book has changed; XP and unspent points are retained, and the level is recalculated against the updated thresholds. A save made mid-fight adopts the passage's current combat outcomes, and enemy health is capped at the enemy's new maximum. If an autosave can't be restored, the reader keeps it as a backup and starts a new run without replacing the original until the player makes a move.
 XP, level and unspent stat points are saved too. Legacy saves without these fields start at level 1
 with zero XP and points; loading never replays passage effects or combat rewards.
+The player's origin and equipped gear are part of the save. Ending discoveries are stored separately
+in the browser and are not included in exported saves.

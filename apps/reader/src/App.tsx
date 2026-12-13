@@ -30,6 +30,9 @@ export function App() {
         <a href="#/" className="brand">
           <span aria-hidden="true">📖</span> Lit RPG Adventures
         </a>
+        <a className="art-credits-link" href={`${import.meta.env.BASE_URL}art-credits.html`}>
+          Art credits
+        </a>
       </header>
       {match ? (
         book ? (

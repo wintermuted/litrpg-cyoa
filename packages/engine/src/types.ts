@@ -62,6 +62,7 @@ export interface Combat {
 export interface EnemyDef {
   id: string;
   name: string;
+  portrait?: string;
   hp: number;
   attack: number;
   defense: number;
@@ -110,6 +111,25 @@ export interface ItemDef {
   name: string;
   description?: string;
   heal?: number;
+  equip?: Record<string, number>;
+}
+
+export interface OriginDef {
+  id: string;
+  name: string;
+  description: string;
+  stats: Record<string, number>;
+  inventory: Record<string, number>;
+}
+
+export interface EndingDef {
+  passage: string;
+  title: string;
+}
+
+export interface PlayerState {
+  name: string;
+  origin?: string;
 }
 
 export interface Trigger {
@@ -125,11 +145,13 @@ export interface BookDef {
   description: string;
   cover: { emoji: string; color: string };
   start: string;
-  player: { name: string };
+  player: { name: string; portrait?: string };
   stats: StatDef[];
   items: ItemDef[];
   enemies: EnemyDef[];
   leveling?: { thresholds: number[]; pointsPerLevel: number };
+  origins?: OriginDef[];
+  endings?: EndingDef[];
   inventory: Record<string, number>;
   flags: Record<string, Value>;
   triggers: Trigger[];
@@ -186,7 +208,7 @@ export interface SceneEvalContext {
   flags: Record<string, Value>;
   inventory: Record<string, number>;
   visited: Record<string, number>;
-  player: { name: string };
+  player: PlayerState;
   xp: number;
   level: number;
 }
@@ -199,7 +221,8 @@ export interface GameState {
   inventory: Record<string, number>;
   flags: Record<string, Value>;
   visited: Record<string, number>;
-  player: { name: string };
+  player: PlayerState;
+  equipment?: string;
   /** Current RNG state, so rolls are reproducible across save/load. */
   rng: number;
   turn: number;

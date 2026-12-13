@@ -74,8 +74,17 @@ a:focus-visible {
 }
 
 .topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
   padding: 0.9rem 1.5rem;
   border-bottom: 1px solid var(--border);
+}
+
+.art-credits-link {
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 
 .brand {
@@ -260,6 +269,36 @@ a:focus-visible {
   margin-top: 0;
 }
 
+.portrait-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.portrait {
+  flex: none;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.portrait-heading > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.combat-portrait-heading {
+  margin-bottom: 0.85rem;
+}
+
+.combat-portrait-heading h2 {
+  margin-bottom: 0.25rem;
+}
+
+.combat-portrait-heading p {
+  margin: 0;
+}
+
 .combat progress {
   width: 100%;
   accent-color: var(--failure);
@@ -345,9 +384,10 @@ a:focus-visible {
   max-width: 68ch;
 }
 
-.ending > p {
+.ending > h2 {
   font-family: var(--serif);
   font-size: 1.6rem;
+  font-weight: normal;
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--accent);
@@ -355,6 +395,66 @@ a:focus-visible {
 
 .ending .toolbar-actions {
   justify-content: center;
+}
+
+.ending-collection {
+  margin: 1rem 0;
+  max-width: 68ch;
+  border-block: 1px solid var(--border);
+  padding: 0.6rem 0;
+}
+
+.ending-collection summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.ending-collection summary span {
+  margin-inline-start: 0.4rem;
+  font-weight: normal;
+}
+
+.ending-collection :is(p, ul) {
+  margin-block: 0.5rem 0.25rem;
+}
+
+.origins h2,
+.origin-options h3 {
+  font-family: var(--serif);
+}
+
+.origins h2 {
+  font-size: 1.8rem;
+  margin-block: 1.5rem 0.5rem;
+}
+
+.origin-options {
+  list-style: none;
+  padding: 0;
+  margin: 1.5rem 0;
+}
+
+.origin-options li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-top: 1px solid var(--border);
+  padding-block: 0.9rem;
+}
+
+.origin-options li > div {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.origin-options :is(h3, p) {
+  margin: 0;
+}
+
+.origin-options p + p {
+  margin-top: 0.3rem;
 }
 
 /* Dice */
@@ -451,6 +551,10 @@ a:focus-visible {
   margin: 0 0 0.5rem;
 }
 
+.origin-name {
+  margin: -0.35rem 0 0;
+}
+
 .sheet h3 {
   font-size: 0.75rem;
   text-transform: uppercase;
@@ -501,6 +605,16 @@ a:focus-visible {
   justify-content: space-between;
   gap: 0.5rem;
   padding: 0.2rem 0;
+}
+
+.gear-modifiers {
+  display: block;
+}
+
+.gear-action {
+  align-self: start;
+  font-size: 0.85rem;
+  padding: 0.35rem 0.55rem;
 }
 
 .toggle {
