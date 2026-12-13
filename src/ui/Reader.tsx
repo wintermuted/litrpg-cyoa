@@ -9,19 +9,32 @@ import { AUTOSAVE, AUTOSAVE_BACKUP, readSave, writeSave } from './storage';
 
 const MAX_UNDO = 50;
 
-function initialState(book: BookDef): { state: GameState; notice?: string } {
-  const saved = readSave(book.slug, AUTOSAVE);
-  if (!saved) return { state: newGame(book) };
-  const result = checkSave(book, saved.state);
-  if (result.ok) return { state: result.state, notice: result.warning };
-  // Keep the unreadable run so it can be restored if the book changes back.
-  writeSave(book.slug, AUTOSAVE_BACKUP, saved.state);
-  return { state: newGame(book), notice: `Your previous run couldn't be restored, so a new one has started (the old autosave was kept as a backup). ${result.reason}` };
+function initialState(book: BookDef): { state: GameState | null; notice?: string; preserveAutosave?: boolean } {
+  let saved: ReturnType<typeof readSave> = null;
+  try {
+    saved = readSave(book.slug, AUTOSAVE);
+    if (!saved) return { state: newGame(book) };
+    const result = checkSave(book, saved.state);
+    if (result.ok) return { state: result.state, notice: result.warning };
+    writeSave(book.slug, AUTOSAVE_BACKUP, saved.state);
+    return {
+      state: newGame(book),
+      preserveAutosave: true,
+      notice: `Your previous run couldn't be restored, so a new one has started. Its autosave is preserved as a backup and won't be replaced until you make a move. ${result.reason}`,
+    };
+  } catch (error) {
+    if (saved) writeSave(book.slug, AUTOSAVE_BACKUP, saved.state);
+    return {
+      state: null,
+      preserveAutosave: true,
+      notice: `This book couldn't be started: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
 }
 
 export function Reader({ book }: { book: BookDef }) {
   const [initial] = useState(() => initialState(book));
-  const [state, setState] = useState(initial.state);
+  const [state, setState] = useState<GameState | null>(initial.state);
   const [history, setHistory] = useState<GameState[]>([]);
   const [notice, setNotice] = useState(initial.notice);
   const [showSaves, setShowSaves] = useState(false);
@@ -32,13 +45,14 @@ export function Reader({ book }: { book: BookDef }) {
     const list = logRef.current;
     if (list) list.scrollTop = list.scrollHeight;
   }, [state]);
-  const [deferredLevelUp, setDeferredLevelUp] = useState('');
-  const levelUpKey = `${state.level}:${state.statPoints}`;
-  const showLevelUp = !!book.leveling && state.statPoints > 0 && deferredLevelUp !== levelUpKey;
+  const [deferredLevelUp, setDeferredLevelUp] = useState<GameState | null>(null);
+  const [stateGeneration, setStateGeneration] = useState(0);
+  const [shouldWriteSave, setShouldWriteSave] = useState(!initial.preserveAutosave);
+  const showLevelUp = !!state && !!book.leveling && state.statPoints > 0 && deferredLevelUp !== state;
 
   useEffect(() => {
-    writeSave(book.slug, AUTOSAVE, state);
-  }, [book.slug, state]);
+    if (state && shouldWriteSave) writeSave(book.slug, AUTOSAVE, state);
+  }, [book.slug, state, shouldWriteSave]);
 
   useEffect(() => {
     document.title = `${book.title} · Lit RPG Adventures`;
@@ -46,11 +60,14 @@ export function Reader({ book }: { book: BookDef }) {
 
   // Passage Markdown comes from the book author at build time; values interpolated
   // from game state are HTML-escaped by the engine.
-  const html = useMemo(() => marked.parse(state.scene.markdown, { async: false }) as string, [state.scene.markdown]);
+  const html = useMemo(() => marked.parse(state?.scene.markdown ?? '', { async: false }) as string, [state?.scene.markdown]);
 
   const go = (next: GameState) => {
+    if (!state) return;
     setHistory((h) => [...h.slice(-(MAX_UNDO - 1)), state]);
     setState(next);
+    setStateGeneration((generation) => generation + 1);
+    setShouldWriteSave(true);
     setNotice(undefined);
     const ongoingRound = !!state.combat && !!next.combat && next.combat.round > state.combat.round;
     if (!ongoingRound) window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -67,8 +84,21 @@ export function Reader({ book }: { book: BookDef }) {
     if (!prev) return;
     setHistory(history.slice(0, -1));
     setState(prev);
+    setStateGeneration((generation) => generation + 1);
+    setShouldWriteSave(true);
     setNotice(undefined);
   };
+
+  if (!state) {
+    return (
+      <main className="empty">
+        <h1>{book.title} couldn't be started</h1>
+        <p className="notice" role="alert">{notice}</p>
+        <p>Your existing autosave was not changed.</p>
+        <a className="button ghost" href="#/">Back to the library</a>
+      </main>
+    );
+  }
 
   const { scene } = state;
   const enemy = book.enemies.find((e) => e.id === state.combat?.enemy);
@@ -100,11 +130,11 @@ export function Reader({ book }: { book: BookDef }) {
         {scene.lastRoll && <DiceRoll key={state.turn} roll={scene.lastRoll} />}
 
         {showLevelUp && (
-          <LevelUp key={`${state.turn}:${levelUpKey}`} book={book} state={state}
-            onClose={() => setDeferredLevelUp(levelUpKey)}
+          <LevelUp key={`${stateGeneration}:${state.turn}:${state.level}:${state.statPoints}`} book={book} state={state}
+            onClose={() => setDeferredLevelUp(state)}
             onConfirm={(allocations) => attempt(() => {
               const next = spendStatPoints(book, state, allocations);
-              setDeferredLevelUp(`${next.level}:${next.statPoints}`);
+              setDeferredLevelUp(next);
               return next;
             })} />
         )}
@@ -179,7 +209,7 @@ export function Reader({ book }: { book: BookDef }) {
       </main>
 
       <CharacterSheet book={book} state={state} showFlags={showFlags} onToggleFlags={setShowFlags}
-        onSpendPoints={() => setDeferredLevelUp('')} />
+        onSpendPoints={() => setDeferredLevelUp(null)} />
 
       {showSaves && (
         <SaveMenu

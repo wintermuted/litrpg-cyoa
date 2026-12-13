@@ -12,7 +12,9 @@ export function LevelUp({ book, state, onConfirm, onClose }: {
   return (
     <section className="combat" aria-label="Level up">
       <h2>Level {state.level}!</h2>
-      <p>You have {remaining} stat {remaining === 1 ? 'point' : 'points'} to spend. Each point adds 1 to a stat.</p>
+      <p role="status" aria-live="polite" aria-atomic="true">
+        You have {remaining} stat {remaining === 1 ? 'point' : 'points'} to spend. Each point adds 1 to a stat.
+      </p>
       {book.stats.filter((stat) => !stat.hidden).map((stat) => {
         const allocated = allocations[stat.id] ?? 0;
         const value = state.stats[stat.id] + allocated;

@@ -95,7 +95,9 @@ without leveling (0 and 1 respectively). For example: `[[Enter -> guild | req: l
 The level-up screen spends one point for +1 to any visible stat, without exceeding its maximum.
 Players can revise allocations before confirming, or bank unspent points and reopen the screen
 from the character sheet. Confirming is an undoable move; it refreshes choices without replaying
-passage effects or consuming RNG. Already rendered story text stays unchanged until the next visit.
+passage effects or consuming RNG. Dice outcomes in passage conditions and choice requirements are
+cached for that visit and reused after allocation, save/load and undo. Already rendered story text
+stays unchanged until the next visit.
 Use `{if: !visited(reward_passage)}` in an earlier passage or a flag to make an XP reward one-time;
 otherwise passage effects, including XP, run on every visit.
 
@@ -178,6 +180,6 @@ Progress autosaves to the browser after every move. Players can also:
 - use three manual save slots
 - export a save to a JSON file and import it again
 
-Saves remember the dice RNG state, so reloading a save doesn't let the player reroll. If you edit a book, older saves still load as long as the passage they're on still exists. The reader warns that the book has changed. A save made mid-fight adopts the passage's current combat outcomes, and enemy health is capped at the enemy's new maximum. If an autosave can't be restored, the reader keeps it as a backup and starts a new run.
+Saves remember the dice RNG state and passage-gate rolls, so reloading a save doesn't let the player reroll. If you edit a book, older saves still load as long as the passage they're on still exists. The reader warns that the book has changed; XP and unspent points are retained, and the level is recalculated against the updated thresholds. A save made mid-fight adopts the passage's current combat outcomes, and enemy health is capped at the enemy's new maximum. If an autosave can't be restored, the reader keeps it as a backup and starts a new run without replacing the original until the player makes a move.
 XP, level and unspent stat points are saved too. Legacy saves without these fields start at level 1
 with zero XP and points; loading never replays passage effects or combat rewards.

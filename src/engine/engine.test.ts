@@ -64,6 +64,66 @@ describe('engine', () => {
       }
     });
 
+    it('migrates valid progression across threshold and point rebalancing', () => {
+      const originalBook = makeBook();
+      const original = newGame(originalBook, 1);
+      const changedThresholds = compileFixture(yaml.replace('[0, 25, 75]', '[0, 50, 100]'), TEST_MD.replace(
+        'You have {{gold}} gold.', '{xp: +25}\nLevel {{level}}, XP {{xp}}.',
+      ));
+      if (!changedThresholds.book) throw new Error(changedThresholds.errors.join('\n'));
+      expect(checkSave(changedThresholds.book, original)).toMatchObject({
+        ok: true, state: { xp: 25, level: 1, statPoints: 2 },
+      });
+
+      const changedPoints = compileFixture(yaml.replace('pointsPerLevel: 2', 'pointsPerLevel: 1'), TEST_MD.replace(
+        'You have {{gold}} gold.', '{xp: +25}\nLevel {{level}}, XP {{xp}}.',
+      ));
+      if (!changedPoints.book) throw new Error(changedPoints.errors.join('\n'));
+      expect(checkSave(changedPoints.book, original)).toMatchObject({
+        ok: true, state: { xp: 25, level: 2, statPoints: 2 },
+      });
+    });
+
+    it('reuses cached passage dice and passage-time gate context after allocation', () => {
+      const source = TEST_MD.replace('You have {{gold}} gold.',
+        '{xp: +25}\n{if: dex + 1d6 >= 5}\n[[Gated -> win | req: dex + 1d6 >= 7]]\n{/if}');
+      const out = compileFixture(yaml, source);
+      if (!out.book) throw new Error(out.errors.join('\n'));
+      for (let seed = 1; seed <= 30; seed++) {
+        const state = newGame(out.book, seed);
+        const after = spendStatPoints(out.book, state, {});
+        expect(after.sceneDice).toEqual(state.sceneDice);
+        expect(after.scene.choices).toEqual(state.scene.choices);
+        expect(after.rng).toBe(state.rng);
+        expect(checkSave(out.book, JSON.parse(JSON.stringify(after)))).toMatchObject({
+          ok: true, state: { sceneDice: state.sceneDice, sceneContexts: state.sceneContexts, sceneSeed: state.sceneSeed },
+        });
+      }
+
+      const claimed = TEST_MD.replace('You have {{gold}} gold.', '[[Enter -> door]]')
+        .replace('## door\n{set: opened = true}\n{if: opened}Opened.{else}Closed.{/if}\n[[Back -> start]]',
+          '## door\n{xp: +25}\n{if: !opened}{set: opened = true}[[Continue -> win]]{/if}');
+      const claimedBook = compileFixture(yaml, claimed);
+      if (!claimedBook.book) throw new Error(claimedBook.errors.join('\n'));
+      const door = choose(claimedBook.book, newGame(claimedBook.book, 1), 0);
+      expect(door.flags.opened).toBe(true);
+      expect(door.scene.choices.map((choice) => choice.text)).toEqual(['Continue']);
+      expect(spendStatPoints(claimedBook.book, door, {}).scene.choices.map((choice) => choice.text)).toEqual(['Continue']);
+    });
+
+    it('starts combat when allocation activates its passage branch', () => {
+      const md = COMBAT_MD.replace(
+        '{give: potion}\n{combat: goblin -> win | lose | escape}\n[[Leave -> escape]]\n{check: 1d6 > 0 -> win | lose}',
+        '{xp: +25}\n{if: str >= 3}{combat: goblin -> win | lose}{else}[[Wait -> escape]]{/if}',
+      );
+      const book = combatBook(`${COMBAT_YAML}\nleveling:\n  thresholds: [0, 25, 75]\n  pointsPerLevel: 2`, md);
+      const initial = newGame(book, 1);
+      expect(initial.combat).toBeUndefined();
+      const allocated = spendStatPoints(book, initial, { str: 1 });
+      expect(allocated.combat).toMatchObject({ enemy: 'goblin', hp: 20, round: 0 });
+      expect(allocated.scene.ending).toBe(false);
+    });
+
     it('preserves deterministic XP rolls and rejects invalid dynamic awards', () => {
       expect(newGame(makeBook('1d6 + 25'), 42)).toEqual(newGame(makeBook('1d6 + 25'), 42));
       expect(() => newGame(makeBook('hp - 10'), 42)).toThrow(/XP awards/);

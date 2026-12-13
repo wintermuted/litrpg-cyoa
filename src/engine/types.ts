@@ -169,6 +169,15 @@ export interface Scene {
   combatLog?: string[];
 }
 
+export interface SceneEvalContext {
+  flags: Record<string, Value>;
+  inventory: Record<string, number>;
+  visited: Record<string, number>;
+  player: { name: string };
+  xp: number;
+  level: number;
+}
+
 export interface GameState {
   format: 1;
   bookSlug: string;
@@ -181,6 +190,10 @@ export interface GameState {
   /** Current RNG state, so rolls are reproducible across save/load. */
   rng: number;
   turn: number;
+  /** Seed and cached gate dice for repeatable choice refreshes in this passage visit. */
+  sceneSeed: number;
+  sceneDice: Record<string, number[]>;
+  sceneContexts: Record<string, SceneEvalContext>;
   xp: number;
   level: number;
   statPoints: number;

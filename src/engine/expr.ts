@@ -1,4 +1,4 @@
-import type { Rng } from './rng';
+import { createRng, type Rng } from './rng';
 import type { BinOp, BookDef, DiceRoll, Expr, GameState, Value } from './types';
 
 /**
@@ -205,9 +205,12 @@ export function nameArg(e: Expr | undefined): string | undefined {
 
 export interface EvalContext {
   book: Pick<BookDef, 'items'>;
-  state: Pick<GameState, 'stats' | 'flags' | 'inventory' | 'visited' | 'player'> & Partial<Pick<GameState, 'xp' | 'level'>>;
+  state: Pick<GameState, 'stats' | 'flags' | 'inventory' | 'visited' | 'player'> &
+    Partial<Pick<GameState, 'xp' | 'level' | 'sceneDice'>>;
   rng?: Rng;
   rolls?: DiceRoll[];
+  diceCacheKey?: string;
+  diceSeed?: number;
 }
 
 function resolveIdent(name: string, ctx: EvalContext): Value {
@@ -235,8 +238,8 @@ function resolveIdent(name: string, ctx: EvalContext): Value {
   throw new Error(`Unknown reference '${name}'`);
 }
 
-function callFn(e: Extract<Expr, { kind: 'call' }>, ctx: EvalContext): Value {
-  const num = (i: number) => toNum(evaluate(e.args[i], ctx));
+function callFn(e: Extract<Expr, { kind: 'call' }>, ctx: EvalContext, path: string): Value {
+  const num = (i: number) => toNum(evaluate(e.args[i], ctx, `${path}.a${i}`));
   switch (e.name) {
     case 'has': {
       const item = nameArg(e.args[0]) ?? '';
@@ -256,7 +259,16 @@ function callFn(e: Extract<Expr, { kind: 'call' }>, ctx: EvalContext): Value {
   throw new Error(`Unknown function '${e.name}'`);
 }
 
-export function evaluate(e: Expr, ctx: EvalContext): Value {
+function diceSeed(seed: number, key: string): number {
+  let hash = seed ^ 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+export function evaluate(e: Expr, ctx: EvalContext, path = 'root'): Value {
   switch (e.kind) {
     case 'num':
     case 'bool':
@@ -265,22 +277,29 @@ export function evaluate(e: Expr, ctx: EvalContext): Value {
     case 'ident':
       return resolveIdent(e.name, ctx);
     case 'dice': {
-      const rng = ctx.rng;
-      if (!rng) throw new Error('Dice cannot be rolled here');
-      const values = Array.from({ length: e.count }, () => rng.int(1, e.sides));
+      const key = ctx.diceCacheKey === undefined ? undefined : `${ctx.diceCacheKey}:${path}`;
+      let values = key === undefined ? undefined : ctx.state.sceneDice?.[key];
+      if (!values) {
+        const rng = ctx.diceSeed === undefined
+          ? ctx.rng
+          : createRng(diceSeed(ctx.diceSeed, key ?? path));
+        if (!rng) throw new Error('Dice cannot be rolled here');
+        values = Array.from({ length: e.count }, () => rng.int(1, e.sides));
+        if (key !== undefined && ctx.state.sceneDice) ctx.state.sceneDice[key] = values;
+      }
       const total = values.reduce((a, b) => a + b, 0);
       ctx.rolls?.push({ notation: `${e.count}d${e.sides}`, sides: e.sides, values, total });
       return total;
     }
     case 'unary': {
-      const v = evaluate(e.arg, ctx);
+      const v = evaluate(e.arg, ctx, `${path}.u`);
       return e.op === '!' ? !truthy(v) : -toNum(v);
     }
     case 'binary': {
-      if (e.op === '&&') return truthy(evaluate(e.left, ctx)) && truthy(evaluate(e.right, ctx));
-      if (e.op === '||') return truthy(evaluate(e.left, ctx)) || truthy(evaluate(e.right, ctx));
-      const l = evaluate(e.left, ctx);
-      const r = evaluate(e.right, ctx);
+      if (e.op === '&&') return truthy(evaluate(e.left, ctx, `${path}.l`)) && truthy(evaluate(e.right, ctx, `${path}.r`));
+      if (e.op === '||') return truthy(evaluate(e.left, ctx, `${path}.l`)) || truthy(evaluate(e.right, ctx, `${path}.r`));
+      const l = evaluate(e.left, ctx, `${path}.l`);
+      const r = evaluate(e.right, ctx, `${path}.r`);
       switch (e.op) {
         case '+':
           return typeof l === 'string' || typeof r === 'string' ? `${l}${r}` : toNum(l) + toNum(r);
@@ -308,7 +327,7 @@ export function evaluate(e: Expr, ctx: EvalContext): Value {
       throw new Error(`Unknown operator '${e.op}'`);
     }
     case 'call':
-      return callFn(e, ctx);
+      return callFn(e, ctx, path);
   }
 }
 
