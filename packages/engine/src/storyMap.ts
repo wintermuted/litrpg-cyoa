@@ -1,4 +1,5 @@
 import type { BookDef, StoryNode } from './types';
+import { walkNodes } from './passage';
 
 export type MapEdgeKind = 'choice' | 'success' | 'failure' | 'victory' | 'defeat' | 'flee';
 
@@ -18,7 +19,7 @@ export interface MapNode {
   /** Shortest number of moves from the start (trigger-only passages follow the deepest column). */
   depth: number;
   start: boolean;
-  /** Has no choices, checks or combat in any branch. */
+  /** Has no choices, checks, combat or shop in any branch. */
   terminal: boolean;
   endingTitle?: string;
   /** Global triggers can send the player here from anywhere. */
@@ -128,13 +129,17 @@ export function storyMap(book: BookDef): StoryMap {
   const nodes = order.map((id): MapNode => {
     const passage = book.passages[id];
     const ending = book.endings?.find((entry) => entry.passage === id);
+    let hasShop = false;
+    walkNodes(passage.body, (node) => {
+      if (node.kind === 'shop') hasShop = true;
+    });
     return {
       id,
       file: passage.file,
       line: passage.line,
       depth: depth.get(id)!,
       start: id === book.start,
-      terminal: !edges.some((edge) => edge.from === id),
+      terminal: !hasShop && !edges.some((edge) => edge.from === id),
       ...(ending ? { endingTitle: ending.title } : {}),
       triggerTarget: triggerTargets.has(id),
     };

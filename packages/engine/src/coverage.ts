@@ -1,4 +1,12 @@
-import { choose, combatAction, newGame, rollCheck, setEquipment, spendStatPoints } from './engine';
+import {
+  choose,
+  combatAction,
+  newGame,
+  rollCheck,
+  setEquipment,
+  spendStatPoints,
+  trade,
+} from './engine';
 import { storyMap } from './storyMap';
 import type { BookDef, CombatAction, GameState } from './types';
 
@@ -80,8 +88,11 @@ export function* coverageSteps(
           state.stats,
           state.inventory,
           state.flags,
+          state.standing,
           state.visited,
           state.equipment,
+          state.shopStock,
+          state.scene.shop,
           state.xp,
           state.statPoints,
           state.scene.passageId,
@@ -125,6 +136,23 @@ export function* coverageSteps(
                 `${id}: ${action.kind}${action.kind === 'item' ? ` ${action.item}` : ''} (${dice ?? 'seeded'})`,
               );
         } else {
+          const merchant = book.merchants?.find((entry) => entry.id === state.scene.shop);
+          if (merchant) {
+            for (const offer of merchant.inventory) {
+              const balance = state.inventory[merchant.currency] ?? 0;
+              const owned = state.inventory[offer.item] ?? 0;
+              const stock = state.shopStock?.[merchant.id]?.[offer.item] ?? offer.stock;
+              if (balance >= offer.price && stock !== 0 && owned < Number.MAX_SAFE_INTEGER)
+                add(trade(book, state, 'buy', offer.item), `${id}: buy ${offer.item}`);
+              if (
+                offer.buyBack !== undefined &&
+                owned > 0 &&
+                Number.isSafeInteger(balance + offer.buyBack) &&
+                (stock === undefined || stock < Number.MAX_SAFE_INTEGER)
+              )
+                add(trade(book, state, 'sell', offer.item), `${id}: sell ${offer.item}`);
+            }
+          }
           for (const choice of state.scene.choices)
             if (!choice.locked)
               add(
@@ -153,6 +181,7 @@ export function* coverageSteps(
           (state.scene.checks.length > 0 || state.scene.choices.some((choice) => !choice.locked));
         const canPrepare = successors.some(
           (next) =>
+            !!next.state.scene.shop ||
             !!next.state.combat ||
             next.state.scene.checks.length > 0 ||
             next.state.scene.choices.some((choice) => !choice.locked),

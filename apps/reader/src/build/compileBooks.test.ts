@@ -9,6 +9,7 @@ import {
   newGame,
   rollCheck,
   setEquipment,
+  trade,
   type GameState,
 } from '@litrpg-cyoa/engine';
 import { compileBooks } from './compileBooks';
@@ -36,6 +37,22 @@ describe('bundled books', () => {
     expect(s.scene.markdown).toContain('Wren');
     const pews = choose(book, s, s.scene.choices.find((c) => c.target === 'pews')!.id);
     expect(pews.inventory.lockpick).toBe(1);
+  });
+
+  it('trades at the Sunken Vault merchant without selling the ending-critical chalice', () => {
+    const book = result.books.find((entry) => entry.slug === 'sunken-vault')!;
+    const start = newGame(book, 1, 'smuggler');
+    const shop = choose(
+      book,
+      start,
+      start.scene.choices.find((choice) => choice.target === 'merchant')!.id,
+    );
+    const bought = trade(book, shop, 'buy', 'gauntlet');
+    const sold = trade(book, setEquipment(book, bought, 'gauntlet'), 'sell', 'gauntlet');
+    expect(sold.inventory.gold).toBe(3);
+    expect(sold.equipment).toBeUndefined();
+    expect(() => trade(book, sold, 'sell', 'chalice')).toThrow('not available');
+    expect(checkSave(book, JSON.parse(JSON.stringify(sold)))).toEqual({ ok: true, state: sold });
   });
 
   it('opens a different route and carry-in for each Sunken Vault origin', () => {
@@ -105,6 +122,29 @@ describe('bundled books', () => {
       return book.endings?.find((ending) => ending.passage === state.scene.passageId)?.title;
     };
 
+    it('earns Dagny testimony through standing without spending a favor', () => {
+      const start = newGame(book, 1, 'constable');
+      expect(journalView(book, start).npcs).toEqual([]);
+      const docks = move(start, 'docks');
+      expect(docks.standing?.dagny).toBe(-1);
+      expect(docks.scene.choices.find((choice) => choice.target === 'dagny_talks')?.locked).toBe(
+        true,
+      );
+      const helped = path(docks, 'brannoc', 'docks_return');
+      expect(helped.standing?.dagny).toBe(3);
+      expect(journalView(book, helped).discoveries.map((note) => note.id)).toContain('dagny_trust');
+      const testimony = move(helped, 'dagny_talks');
+      expect(testimony.inventory.dagny_statement).toBe(1);
+      expect(testimony.stats.favors).toBe(helped.stats.favors);
+      expect(checkSave(book, JSON.parse(JSON.stringify(testimony)))).toEqual({
+        ok: true,
+        state: testimony,
+      });
+      const refused = rollCheck(book, docks, 0, 'min');
+      expect(refused.standing?.dagny).toBe(-2);
+      expect(journalView(book, docks).npcs[0].label).toBe('wary');
+    });
+
     it('solves the case with clues and favors, tracking leads in the journal', () => {
       const start = newGame(book, 1, 'regular');
       const lamp = path(start, 'lighthouse', 'tamsin', 'lamp_room');
@@ -134,6 +174,7 @@ describe('bundled books', () => {
       expect(title(solved)).toBe('The Lantern Relit');
       const view = journalView(book, solved);
       expect(view.discoveries.map((note) => note.id)).toEqual([
+        'dagny_trust',
         'tamsin_sober',
         'watered_oil',
         'ledger_page',

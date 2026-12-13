@@ -61,12 +61,20 @@ flags:
   refused_bribe: false
   accused: ""
 
+npcs:
+  dagny:
+    name: Dagny Rusk
+    thresholds: { hostile: -3, wary: -1, neutral: 0, friendly: 3, trusted: 5 }
+
 journal:
   decisions:
     helped_brannoc: You spent an hour mending nets with old Brannoc. He owes you a favor.
     refused_bribe: You refused Corwin Vell's purse.
     took_bribe: { text: You took Corwin Vell's purse., if: has(vell_purse) }
   discoveries:
+    dagny_trust:
+      text: Dagny trusts Brannoc's judgment. She will share her testimony without calling in a favor.
+      if: npc.dagny >= 3
     tamsin_sober:
       text: Tamsin was sober. She swears the lamp guttered out on new oil delivered that morning.
       if: talked_tamsin

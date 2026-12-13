@@ -10,6 +10,9 @@ import {
   type ItemDef,
   type JournalDef,
   type JournalNote,
+  type MerchantDef,
+  type MerchantOffer,
+  type NpcDef,
   type OriginDef,
   type Passage,
   type StatDef,
@@ -48,6 +51,7 @@ const RESERVED = new Set<string>([
   'items',
   'player',
   'visited',
+  'npc',
   ...FUNCTIONS,
 ]);
 const ARITY: Record<string, [number, number]> = {
@@ -234,6 +238,98 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
   const itemIds = new Set(items.map((i) => i.id));
   const statIds = new Set(stats.map((s) => s.id));
 
+  const npcs: NpcDef[] = [];
+  for (const [id, def] of Object.entries(mapping('npcs'))) {
+    if (
+      !ID_RE.test(id) ||
+      ['__proto__', 'constructor', 'prototype'].includes(id) ||
+      !isObj(def) ||
+      typeof def.name !== 'string' ||
+      !def.name.trim()
+    ) {
+      err('book.yaml', `NPC '${id}' needs a valid id and a non-empty name`);
+      continue;
+    }
+    if (def.standing !== undefined && (!isNum(def.standing) || !Number.isSafeInteger(def.standing)))
+      err('book.yaml', `NPC '${id}' standing must be a safe whole number`);
+    const thresholds: Record<string, number> = Object.create(null);
+    const rawThresholds =
+      def.thresholds === undefined
+        ? { hostile: -10, wary: -1, neutral: 0, friendly: 3, trusted: 6 }
+        : mapping('thresholds', def, `npcs.${id}.thresholds`);
+    for (const [label, minimum] of Object.entries(rawThresholds)) {
+      if (!ID_RE.test(label) || !isNum(minimum) || !Number.isSafeInteger(minimum)) {
+        err('book.yaml', `NPC '${id}' thresholds need valid labels and safe whole-number minima`);
+      } else if (Object.values(thresholds).includes(minimum)) {
+        err('book.yaml', `NPC '${id}' threshold minima must be distinct`);
+      } else thresholds[label] = minimum;
+    }
+    if (!Object.keys(thresholds).length)
+      err('book.yaml', `NPC '${id}' needs at least one threshold`);
+    npcs.push({
+      id,
+      name: def.name,
+      ...(isNum(def.standing) ? { standing: def.standing } : {}),
+      thresholds,
+    });
+  }
+  const npcIds = new Set(npcs.map((npc) => npc.id));
+
+  const merchants: MerchantDef[] = [];
+  for (const [id, def] of Object.entries(mapping('merchants'))) {
+    if (!ID_RE.test(id) || ['__proto__', 'constructor', 'prototype'].includes(id) || !isObj(def)) {
+      err('book.yaml', `Merchant '${id}' needs a valid id and a mapping`);
+      continue;
+    }
+    if (
+      typeof def.currency !== 'string' ||
+      !itemIds.has(def.currency) ||
+      ['__proto__', 'constructor', 'prototype'].includes(def.currency)
+    ) {
+      err('book.yaml', `Merchant '${id}' currency must name an existing item`);
+      continue;
+    }
+    const offers: MerchantOffer[] = [];
+    for (const [item, rawOffer] of Object.entries(
+      mapping('inventory', def, `merchants.${id}.inventory`),
+    )) {
+      const offer = isNum(rawOffer) ? { price: rawOffer } : rawOffer;
+      if (
+        !itemIds.has(item) ||
+        ['__proto__', 'constructor', 'prototype'].includes(item) ||
+        item === def.currency ||
+        !isObj(offer)
+      ) {
+        err(
+          'book.yaml',
+          `Merchant '${id}' offer '${item}' must be a non-currency item with a price`,
+        );
+        continue;
+      }
+      const parsed: MerchantOffer = { item, price: 0 };
+      for (const key of ['price', 'buyBack', 'stock'] as const) {
+        const value = offer[key];
+        if (value === undefined && key !== 'price') continue;
+        if (!isNum(value) || !Number.isSafeInteger(value) || value < 0) {
+          err(
+            'book.yaml',
+            `Merchant '${id}' ${item}.${key} must be a non-negative safe whole number`,
+          );
+        } else parsed[key] = value;
+      }
+      if (parsed.buyBack !== undefined && parsed.buyBack > parsed.price)
+        err('book.yaml', `Merchant '${id}' ${item}.buyBack cannot exceed its price`);
+      offers.push(parsed);
+    }
+    if (!offers.length) err('book.yaml', `Merchant '${id}' needs inventory`);
+    merchants.push({
+      id,
+      name: typeof def.name === 'string' ? def.name : id,
+      currency: def.currency,
+      inventory: offers,
+    });
+  }
+
   const enemies: EnemyDef[] = [];
   for (const [id, def] of Object.entries(mapping('enemies'))) {
     if (!ID_RE.test(id) || !isObj(def)) {
@@ -374,11 +470,17 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
     }
     let terminal = true;
     walkNodes(passage.body, (node) => {
-      if (node.kind === 'choice' || node.kind === 'check' || node.kind === 'combat') {
+      if (
+        node.kind === 'choice' ||
+        node.kind === 'check' ||
+        node.kind === 'combat' ||
+        node.kind === 'shop'
+      ) {
         terminal = false;
       }
     });
-    if (!terminal) err('book.yaml', `Ending '${id}' cannot contain choices, checks or combat`);
+    if (!terminal)
+      err('book.yaml', `Ending '${id}' cannot contain choices, checks, combat or shops`);
     else endings.push({ passage: id, title });
   }
 
@@ -431,6 +533,8 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
             if (!itemIds.has(key)) err(where, `Unknown item '${key}'`);
           } else if (ns === 'visited') {
             if (!passages[key]) err(where, `Unknown passage '${key}'`);
+          } else if (ns === 'npc') {
+            if (!npcIds.has(key)) err(where, `Unknown NPC '${key}'`);
           } else if (ns === 'player') {
             if (key !== 'name' && key !== 'origin')
               err(where, `Unknown reference '${e.name}' (use player.name or player.origin)`);
@@ -519,8 +623,14 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
   for (const p of Object.values(passages)) {
     const where = `${p.file}:${p.line} (${p.id})`;
     let combats = 0;
+    let shops = 0;
     walkNodes(p.body, (n) => {
       switch (n.kind) {
+        case 'shop':
+          shops++;
+          if (!merchants.some((merchant) => merchant.id === n.merchant))
+            err(where, `Unknown merchant '${n.merchant}'`);
+          return;
         case 'combat':
           combats++;
           if (!enemies.some((enemy) => enemy.id === n.combat.enemy))
@@ -571,7 +681,8 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
             const [ns, key] = splitRef(ef.target);
             if (ns === 'stat' && !statIds.has(key)) err(where, `Unknown stat '${key}'`);
             else if (ns === 'item' && !itemIds.has(key)) err(where, `Unknown item '${key}'`);
-            else if (ns !== undefined && !['stat', 'item', 'flag'].includes(ns))
+            else if (ns === 'npc' && !npcIds.has(key)) err(where, `Unknown NPC '${key}'`);
+            else if (ns !== undefined && !['stat', 'item', 'flag', 'npc'].includes(ns))
               err(where, `Can't set '${ef.target}'`);
             return checkExpr(ef.value, where);
           }
@@ -585,6 +696,8 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
       }
     });
     if (combats > 1) err(where, 'Only one combat directive is allowed per passage');
+    if (shops > 1) err(where, 'Only one shop directive is allowed per passage');
+    if (shops && combats) err(where, 'Shops and combat cannot share a passage');
   }
 
   // Reachability from the start passage (trigger destinations are reachable from anywhere).
@@ -633,6 +746,8 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
     ...(origins.length ? { origins } : {}),
     ...(endings.length ? { endings } : {}),
     ...(journal ? { journal } : {}),
+    ...(merchants.length ? { merchants } : {}),
+    ...(npcs.length ? { npcs } : {}),
   };
   return { book: { ...content, version: hash(JSON.stringify(content)) }, errors, warnings };
 }

@@ -33,6 +33,41 @@ const choiceId = (s: GameState, text: string) => {
 const checkId = (s: GameState, label: string) => s.scene.checks.find((c) => c.label === label)!.id;
 
 describe('engine', () => {
+  it('keeps the original run seed through moves, undo snapshots and save restoration', () => {
+    const start = newGame(book, 0);
+    const next = rollCheck(book, start, checkId(start, 'Leap the gap'));
+    expect(next.rng).not.toBe(start.rng);
+    expect(next.runSeed).toBe(0);
+    expect(start.runSeed).toBe(0);
+    const restored = checkSave(book, JSON.parse(JSON.stringify(next)));
+    expect(restored).toMatchObject({ ok: true, state: { runSeed: 0, rng: next.rng } });
+    expect(rollCheck(book, newGame(book, next.runSeed), checkId(start, 'Leap the gap'))).toEqual(
+      next,
+    );
+  });
+
+  it('loads legacy seeds without inventing a starting seed and preserves book-update migration', () => {
+    const start = newGame(book, 4294967295);
+    const { runSeed: _runSeed, ...legacy } = start;
+    const restored = checkSave(book, legacy);
+    expect(restored.ok && restored.state.runSeed).toBeUndefined();
+    expect(checkSave({ ...book, version: 'updated' }, start)).toMatchObject({
+      ok: true,
+      state: { runSeed: 4294967295, bookVersion: 'updated' },
+      warning: expect.any(String),
+    });
+  });
+
+  it.each([-1, 4294967296, 1.5, '42', null, NaN, Infinity])(
+    'rejects invalid original seed metadata: %s',
+    (runSeed) => {
+      expect(checkSave(book, { ...newGame(book, 42), runSeed })).toMatchObject({
+        ok: false,
+        reason: 'This save has an invalid run seed.',
+      });
+    },
+  );
+
   it('refreshes requirements on gear changes without repeating entry effects or consuming dice', () => {
     const yaml = TEST_YAML.replace('key: Brass key', 'key: { name: Brass key, equip: { dex: 2 } }');
     const md = TEST_MD.replace('req: has(key)', 'req: has(key) && dex >= 5').replace(

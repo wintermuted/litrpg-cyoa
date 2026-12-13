@@ -45,9 +45,15 @@ export function newGame(book: BookDef, seed: number = randomSeed(), originId?: s
     stats: { ...Object.fromEntries(book.stats.map((s) => [s.id, s.default])), ...origin?.stats },
     inventory: { ...book.inventory, ...origin?.inventory },
     flags: { ...book.flags },
+    standing: Object.fromEntries(
+      (book.npcs ?? [])
+        .filter((npc) => npc.standing !== undefined)
+        .map((npc) => [npc.id, npc.standing!]),
+    ),
     visited: {},
     player: { name: book.player.name, ...(origin ? { origin: origin.id } : {}) },
     rng: seed >>> 0,
+    runSeed: seed >>> 0,
     turn: 0,
     sceneSeed: seed >>> 0,
     sceneDice: {},
@@ -82,7 +88,13 @@ function applyEffect(effect: Effect, book: BookDef, ctx: EvalContext & { state: 
     case 'set': {
       const value = evaluate(effect.value, ctx);
       const [ns, key] = splitRef(effect.target);
-      if (ns === 'stat' || (!ns && key in state.stats))
+      if (ns === 'npc') {
+        if (!book.npcs?.some((npc) => npc.id === key)) throw new Error(`Unknown NPC '${key}'`);
+        if (typeof value !== 'number' || !Number.isSafeInteger(value))
+          throw new Error(`NPC '${key}' standing must be a safe whole number`);
+        state.standing ??= {};
+        state.standing[key] = value;
+      } else if (ns === 'stat' || (!ns && key in state.stats))
         state.stats[key] = clampStat(book, key, toNum(value));
       else if (ns === 'item' || (!ns && book.items.some((i) => i.id === key))) {
         state.inventory[key] = Math.max(0, Math.floor(toNum(value)));
@@ -117,6 +129,7 @@ function levelForXp(book: BookDef, xp: number): number {
 
 function snapshotSceneContext(state: GameState): SceneEvalContext {
   return {
+    standing: { ...state.standing },
     flags: structuredClone(state.flags),
     inventory: { ...state.inventory },
     visited: { ...state.visited },
@@ -210,6 +223,52 @@ export function setEquipment(book: BookDef, state: GameState, itemId?: string): 
   return next;
 }
 
+/** One-item trades are immutable moves and never consume RNG or replay passage effects. */
+export function trade(
+  book: BookDef,
+  state: GameState,
+  kind: 'buy' | 'sell',
+  itemId: string,
+): GameState {
+  const merchant = book.merchants?.find((entry) => entry.id === state.scene.shop);
+  const offer = merchant?.inventory.find((entry) => entry.item === itemId);
+  if (state.combat || !merchant || !offer || (kind !== 'buy' && kind !== 'sell'))
+    throw new Error('That trade is not available');
+  const stock = state.shopStock?.[merchant.id]?.[itemId] ?? offer.stock;
+  const owned = state.inventory[itemId] ?? 0;
+  const balance = state.inventory[merchant.currency] ?? 0;
+  const price = kind === 'buy' ? offer.price : offer.buyBack;
+  if (price === undefined) throw new Error('This merchant does not buy that item');
+  if (kind === 'buy' && stock === 0) throw new Error('That item is sold out');
+  if (kind === 'buy' && balance < price) throw new Error('Not enough currency');
+  if (kind === 'sell' && owned < 1) throw new Error('You do not own that item');
+  const nextOwned = owned + (kind === 'buy' ? 1 : -1);
+  const nextBalance = balance + (kind === 'buy' ? -price : price);
+  const nextStock = stock === undefined ? undefined : stock + (kind === 'buy' ? -1 : 1);
+  if (
+    ![
+      owned,
+      balance,
+      nextOwned,
+      nextBalance,
+      ...(nextStock === undefined ? [] : [nextStock]),
+    ].every((n) => Number.isSafeInteger(n) && n >= 0)
+  )
+    throw new Error('Trade counts must remain non-negative safe whole numbers');
+  const next = structuredClone(state);
+  next.inventory[itemId] = nextOwned;
+  next.inventory[merchant.currency] = nextBalance;
+  if (nextStock !== undefined) {
+    next.shopStock ??= {};
+    next.shopStock[merchant.id] ??= {};
+    next.shopStock[merchant.id][itemId] = nextStock;
+  }
+  if (kind === 'sell' && next.equipment === itemId) delete next.equipment;
+  next.turn++;
+  refreshChoices(book, next, true);
+  return next;
+}
+
 function refreshChoices(book: BookDef, next: GameState, resnapshotGates = false): void {
   // Refresh requirements and conditional choices without replaying effects, combat or text dice.
   const out: RenderOut = { markdown: '', choices: [], checks: [] };
@@ -222,6 +281,8 @@ function refreshChoices(book: BookDef, next: GameState, resnapshotGates = false)
   );
   next.scene.choices = out.choices;
   next.scene.checks = out.checks;
+  if (out.shop) next.scene.shop = out.shop;
+  else delete next.scene.shop;
   if (!next.combat && out.combat) {
     const enemy = book.enemies.find((entry) => entry.id === out.combat!.enemy);
     if (!enemy) throw new Error(`Unknown enemy '${out.combat.enemy}'`);
@@ -232,7 +293,8 @@ function refreshChoices(book: BookDef, next: GameState, resnapshotGates = false)
       log: [`${enemy.name} blocks your path.`],
     };
   }
-  next.scene.ending = !next.combat && !out.combat && !out.choices.length && !out.checks.length;
+  next.scene.ending =
+    !next.combat && !out.combat && !out.shop && !out.choices.length && !out.checks.length;
 }
 
 export interface PlaytestEdits {
@@ -310,6 +372,7 @@ export function escapeHtml(s: string): string {
 }
 
 interface RenderOut {
+  shop?: string;
   markdown: string;
   choices: SceneChoice[];
   checks: SceneCheck[];
@@ -373,6 +436,9 @@ function render(
       case 'combat':
         out.combat = n.combat;
         break;
+      case 'shop':
+        out.shop = n.merchant;
+        break;
     }
   });
 }
@@ -408,7 +474,8 @@ export function enterPassage(
     markdown: out.markdown.trim(),
     choices: out.choices,
     checks: out.checks,
-    ending: !out.combat && out.choices.length === 0 && out.checks.length === 0,
+    ending: !out.combat && !out.shop && out.choices.length === 0 && out.checks.length === 0,
+    ...(out.shop ? { shop: out.shop } : {}),
   };
   if (lastRoll) scene.lastRoll = lastRoll;
   state.scene = scene;
@@ -574,6 +641,21 @@ export type SaveCheck =
   | { ok: true; state: GameState; warning?: string }
   | { ok: false; reason: string };
 
+function validStanding(value: unknown): value is Record<string, number> {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    Object.entries(value).every(
+      ([id, n]) =>
+        ID_RE.test(id) &&
+        !['__proto__', 'constructor', 'prototype'].includes(id) &&
+        typeof n === 'number' &&
+        Number.isSafeInteger(n),
+    )
+  );
+}
+
 function validSceneCaches(
   value: unknown,
 ): value is { sceneDice: GameState['sceneDice']; sceneContexts: GameState['sceneContexts'] } {
@@ -605,6 +687,7 @@ function validSceneCaches(
     const record = (candidate: unknown) =>
       !!candidate && typeof candidate === 'object' && !Array.isArray(candidate);
     return (
+      (snapshot.standing === undefined || validStanding(snapshot.standing)) &&
       record(snapshot.flags) &&
       Object.values(snapshot.flags as Record<string, unknown>).every(
         (v) =>
@@ -667,6 +750,66 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     };
   }
   const updated = s.bookVersion !== book.version;
+  if (
+    s.runSeed !== undefined &&
+    (typeof s.runSeed !== 'number' ||
+      !Number.isSafeInteger(s.runSeed) ||
+      s.runSeed < 0 ||
+      s.runSeed > 0xffffffff)
+  )
+    return { ok: false, reason: 'This save has an invalid run seed.' };
+  const npcIds = new Set(book.npcs?.map((npc) => npc.id));
+  if (
+    s.standing !== undefined &&
+    (!validStanding(s.standing) ||
+      (!updated && Object.keys(s.standing).some((id) => !npcIds.has(id))))
+  )
+    return { ok: false, reason: 'This save has damaged or incompatible NPC standing.' };
+  const migrateStanding = (saved: Record<string, number> = {}) => ({
+    ...Object.fromEntries(
+      (book.npcs ?? [])
+        .filter((npc) => npc.standing !== undefined)
+        .map((npc) => [npc.id, npc.standing!]),
+    ),
+    ...Object.fromEntries(Object.entries(saved).filter(([id]) => npcIds.has(id))),
+  });
+  const record = (value: unknown): value is Record<string, unknown> =>
+    !!value && typeof value === 'object' && !Array.isArray(value);
+  if (s.shopStock !== undefined) {
+    if (
+      !record(s.shopStock) ||
+      !Object.entries(s.shopStock).every(([id, stock]) => {
+        const merchant = book.merchants?.find((entry) => entry.id === id);
+        return (
+          merchant &&
+          record(stock) &&
+          Object.entries(stock).every(
+            ([item, count]) =>
+              merchant.inventory.some(
+                (offer) => offer.item === item && offer.stock !== undefined,
+              ) &&
+              typeof count === 'number' &&
+              Number.isSafeInteger(count) &&
+              count >= 0,
+          )
+        );
+      })
+    )
+      return { ok: false, reason: 'This save has damaged or incompatible shop stock.' };
+  }
+  if (scene.shop !== undefined) {
+    let declared = false;
+    walkNodes(book.passages[scene.passageId].body, (node) => {
+      if (node.kind === 'shop' && node.merchant === scene.shop) declared = true;
+    });
+    if (
+      typeof scene.shop !== 'string' ||
+      !declared ||
+      s.combat ||
+      !book.merchants?.some((merchant) => merchant.id === scene.shop)
+    )
+      return { ok: false, reason: 'This save has damaged or incompatible shop data.' };
+  }
   const origin = book.origins?.find((entry) => entry.id === s.player?.origin);
   if (
     s.player?.origin !== undefined &&
@@ -765,6 +908,13 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     return { ok: false, reason: 'This save has damaged passage evaluation data.' };
   }
   if (
+    !updated &&
+    Object.values(s.sceneContexts ?? {}).some((context) =>
+      Object.keys(context.standing ?? {}).some((id) => !npcIds.has(id)),
+    )
+  )
+    return { ok: false, reason: 'This save has incompatible NPC passage evaluation data.' };
+  if (
     typeof level !== 'number' ||
     !Number.isSafeInteger(level) ||
     level < 1 ||
@@ -787,17 +937,25 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     },
     inventory: { ...(s.inventory ?? {}) },
     flags: { ...book.flags, ...(s.flags ?? {}) },
+    standing: migrateStanding(s.standing),
     visited: { ...(s.visited ?? {}) },
     player: {
       name: typeof s.player?.name === 'string' ? s.player.name : book.player.name,
       ...(origin ? { origin: origin.id } : {}),
     },
     ...(equipment ? { equipment } : {}),
+    ...(s.shopStock !== undefined ? { shopStock: structuredClone(s.shopStock) } : {}),
     rng: typeof s.rng === 'number' ? s.rng >>> 0 : randomSeed(),
+    ...(s.runSeed !== undefined ? { runSeed: s.runSeed } : {}),
     turn: typeof s.turn === 'number' ? s.turn : 0,
     sceneSeed,
     sceneDice: structuredClone((s.sceneDice ?? {}) as GameState['sceneDice']),
-    sceneContexts: structuredClone((s.sceneContexts ?? {}) as GameState['sceneContexts']),
+    sceneContexts: Object.fromEntries(
+      Object.entries(s.sceneContexts ?? {}).map(([key, context]) => [
+        key,
+        { ...structuredClone(context), standing: migrateStanding(context.standing) },
+      ]),
+    ),
     scene: structuredClone(scene),
     xp,
     level,

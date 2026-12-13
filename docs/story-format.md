@@ -61,7 +61,7 @@ Rain hammers the broken roof. You have {{gold}} gold.
 [[Approach the guard -> guard]]
 ```
 
-A passage with no choices, checks or combat is an **ending**. The reader shows "The End" with a "Play again" button, or an authored title if you list the passage in `book.yaml`:
+A passage with no choices, checks, combat or shop is an **ending**. The reader shows "The End" with a "Play again" button, or an authored title if you list the passage in `book.yaml`:
 
 ```yaml
 endings:
@@ -69,7 +69,7 @@ endings:
   death: Taken by the Tide
 ```
 
-Named endings cannot contain choices, checks or combat, even in conditional branches. The reader
+Named endings cannot contain choices, checks, combat or shops, even in conditional branches. The reader
 remembers discovered endings for each book in browser storage, separately from saves. Restarting
 or undoing a move doesn't erase a discovery. Undiscovered titles stay hidden.
 
@@ -109,6 +109,106 @@ Use signed, nonzero whole numbers for existing stats other than `hp`. Modifiers 
 values used by checks, choices and combat, even beyond a stat's base bounds. Level-ups and stat
 effects still change the base value. Equipping refreshes choices without replaying passage effects
 or text. Losing the last copy of equipped gear removes it automatically.
+
+## Shops and trading
+
+Declare `merchants` in `book.yaml`. Currency is any item in the book's catalog, not a stat.
+Each merchant lists items they sell, with fixed prices in that currency:
+
+```yaml
+merchants:
+  salvage:
+    name: Nessa's salvage
+    currency: gold
+    inventory:
+      potion: { price: 2, buyBack: 1, stock: 2 }
+      gauntlet: { price: 4, buyBack: 2, stock: 1 }
+      torch: 1 # price only; unlimited stock and no buy-back
+```
+
+Open the shop in a passage with `{shop: salvage}`. Add a normal choice so the player can leave:
+
+```markdown
+## merchant
+
+"Coins only," says Nessa.
+{shop: salvage}
+[[Return to the chapel -> chapel]]
+```
+
+One shop directive is allowed per passage, including conditional branches. It can appear inside
+an `{if}` block, but cannot share a passage with combat. Merchant ids and inventory references
+are validated; a merchant cannot trade its own currency.
+
+`price` is required. `price`, optional `buyBack` and optional `stock` must be non-negative safe
+whole numbers. A bare number is shorthand for `{ price: N }`. Without `stock`, supply is unlimited;
+`stock: 0` starts sold out. Without `buyBack`, the merchant does not buy that item. Buy-back cannot
+exceed the purchase price, preventing profitable buy/sell loops.
+
+Each buy or sell exchanges one item. Buying needs enough currency and stock; selling needs an
+owned item and a buy-back price. Selling equipped gear unequips it, even if another copy remains.
+Sales replenish finite stock (which can exceed its starting amount); unlimited stock stays
+unlimited. Stock is independent for each merchant and persists across passage visits and saves.
+
+Trades are undoable and autosaved. They refresh conditional shop availability and choices using
+the updated inventory, without replaying passage effects or text, or consuming/rerolling dice.
+Already rendered prose stays unchanged until the next visit. Global triggers still run on passage
+entry, not on trades. Old saves without shop stock remain loadable and use starting stock.
+Editing a book's YAML changes its content hash, so existing saves show the "book was updated"
+notice. The bounded coverage checker explores legal buys and sells as well as equipment changes,
+so shop-reachable items can unlock choices and endings.
+
+## NPC standing
+
+Declare people in `book.yaml` using an `npcs` mapping:
+
+```yaml
+npcs:
+  dagny:
+    name: Dagny Rusk
+    # Optional: starts known to the player. Omit to introduce her in a passage.
+    standing: 0
+    thresholds: { hostile: -3, wary: -1, neutral: 0, friendly: 3, trusted: 5 }
+```
+
+NPC ids use letters, digits and `_` and are always referenced as `npc.<id>`, separately
+from stats, items and flags. `name` is required. Starting standing defaults to zero for
+expressions; omitting it keeps the NPC out of the character sheet and journal until the
+first `{set: npc.id = ...}` effect. Merely testing or displaying a value does not reveal them.
+
+Standing and threshold minima must be signed safe whole numbers. Optional `thresholds`
+map identifier labels to distinct minima. The highest reached minimum supplies the current
+label; values below every minimum keep the lowest label. Without thresholds the defaults
+are `hostile: -10`, `wary: -1`, `neutral: 0`, `friendly: 3`, `trusted: 6`. Custom thresholds
+replace those defaults and must contain at least one entry. Labels are descriptive, not
+expression constants: compare standing to the corresponding number.
+
+Use the existing effect syntax to set, raise or lower standing, including in the target
+passage of a choice. Effects run on every visit; guard one-time rewards with flags or visits.
+
+```markdown
+## help_nets
+
+{if: !helped_brannoc}
+{set: npc.dagny = max(npc.dagny, 3)}
+{set: helped_brannoc = true}
+{/if}
+[[Ask for testimony -> statement | req: npc.dagny >= 3]]
+```
+
+`npc.dagny` works in all expression positions: `{if}` text/shops, choice `if`/`req`,
+checks (`wits + npc.dagny + 2d6 >= 9`), effects, interpolation and journal/trigger
+conditions. Shop prices remain fixed; gate shop access with an `{if: npc.dagny >= 3}`
+block or author separate merchant passages for different price lists.
+
+Known NPC names, scores and threshold labels appear in both the character sheet and
+journal. Standing persists across saves and undo; older saves without it load authored
+starting values without replaying effects. Updated books retain surviving NPC values,
+discard removed NPCs and initialize newly declared starting relationships. As with other
+YAML edits, adding NPCs changes the content hash and old saves show the book-updated notice.
+The bounded coverage checker includes standing in its state identity and explores
+standing-gated paths through normal moves. Gull Point's Dagny rewards helping Brannoc
+with a no-favor testimony option; a failed accusation makes her less cooperative.
 
 ## Choices
 

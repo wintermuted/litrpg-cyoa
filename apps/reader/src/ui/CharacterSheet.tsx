@@ -1,4 +1,4 @@
-import { effectiveStat, type BookDef, type GameState } from '@litrpg-cyoa/engine';
+import { effectiveStat, knownNpcs, type BookDef, type GameState } from '@litrpg-cyoa/engine';
 
 interface Props {
   book: BookDef;
@@ -22,6 +22,7 @@ export function CharacterSheet({
   const threshold = book.leveling?.thresholds[state.level - 1] ?? 0;
   const nextThreshold = book.leveling?.thresholds[state.level];
   const origin = book.origins?.find((entry) => entry.id === state.player.origin);
+  const npcs = knownNpcs(book, state);
   return (
     <aside className="sheet" aria-label="Character sheet">
       <header className={book.player.portrait ? 'portrait-heading' : undefined}>
@@ -134,6 +135,22 @@ export function CharacterSheet({
           </ul>
         )}
       </section>
+
+      {npcs.length > 0 && (
+        <section aria-label="NPC standing">
+          <h3>People</h3>
+          <ul className="flags">
+            {npcs.map((npc) => (
+              <li key={npc.id}>
+                <span>{npc.name}</span>
+                <span>
+                  {npc.label} ({npc.standing})
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <label className="toggle">
         <input

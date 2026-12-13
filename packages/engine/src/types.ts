@@ -85,6 +85,7 @@ export type StoryNode =
   | { kind: 'if'; cond: Expr; then: StoryNode[]; else: StoryNode[] }
   | { kind: 'effect'; effect: Effect }
   | { kind: 'choice'; choice: Choice }
+  | { kind: 'shop'; merchant: string }
   | { kind: 'combat'; combat: Combat }
   | { kind: 'check'; check: Check };
 
@@ -112,6 +113,29 @@ export interface ItemDef {
   description?: string;
   heal?: number;
   equip?: Record<string, number>;
+}
+
+export interface MerchantOffer {
+  item: string;
+  price: number;
+  buyBack?: number;
+  stock?: number;
+}
+
+export interface MerchantDef {
+  id: string;
+  name: string;
+  currency: string;
+  inventory: MerchantOffer[];
+}
+
+export interface NpcDef {
+  id: string;
+  name: string;
+  /** Omit to keep the NPC unknown until a standing effect introduces them. */
+  standing?: number;
+  /** Label -> minimum standing; the lowest label also covers lower values. */
+  thresholds: Record<string, number>;
 }
 
 export interface OriginDef {
@@ -175,6 +199,8 @@ export interface BookDef {
   stats: StatDef[];
   items: ItemDef[];
   enemies: EnemyDef[];
+  merchants?: MerchantDef[];
+  npcs?: NpcDef[];
   leveling?: { thresholds: number[]; pointsPerLevel: number };
   origins?: OriginDef[];
   endings?: EndingDef[];
@@ -227,11 +253,13 @@ export interface Scene {
   choices: SceneChoice[];
   checks: SceneCheck[];
   ending: boolean;
+  shop?: string;
   lastRoll?: RollResult;
   combatLog?: string[];
 }
 
 export interface SceneEvalContext {
+  standing?: Record<string, number>;
   flags: Record<string, Value>;
   inventory: Record<string, number>;
   visited: Record<string, number>;
@@ -250,8 +278,14 @@ export interface GameState {
   visited: Record<string, number>;
   player: PlayerState;
   equipment?: string;
+  /** Remaining finite stock by merchant and item; missing entries use authored stock. */
+  shopStock?: Record<string, Record<string, number>>;
+  /** Known NPCs only; missing entries read the authored starting value or zero. */
+  standing?: Record<string, number>;
   /** Current RNG state, so rolls are reproducible across save/load. */
   rng: number;
+  /** Original run seed; absent in saves created before seed sharing. */
+  runSeed?: number;
   turn: number;
   /** Seed and cached gate dice for repeatable choice refreshes in this passage visit. */
   sceneSeed: number;

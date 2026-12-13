@@ -2,19 +2,49 @@ import { useEffect, useState } from 'react';
 import books from 'virtual:books';
 import { Library } from './ui/Library';
 import { Reader } from './ui/Reader';
+import { ReadingSettings, useSystemPreferences } from './ui/ReaderPreferences';
+import {
+  readReadingSettings,
+  resolveReadingSettings,
+  writeReadingSettings,
+  type ReadingSettings as Settings,
+} from './ui/readingSettings';
 
-function useHash(): string {
-  const [hash, setHash] = useState(window.location.hash);
+function useHash() {
+  // Start parameters are consumed with replaceState; revisiting the same link must still remount.
+  const [route, setRoute] = useState({ hash: window.location.hash, revision: 0 });
   useEffect(() => {
-    const onChange = () => setHash(window.location.hash);
+    const onChange = () =>
+      setRoute((previous) => ({
+        hash: window.location.hash,
+        revision: previous.revision + 1,
+      }));
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
-  return hash;
+  return route;
 }
 
 export function App() {
-  const hash = useHash();
+  const [preferences, setPreferences] = useState(readReadingSettings);
+  const { prefersDark, prefersReducedMotion } = useSystemPreferences();
+  const { theme, reducedMotion } = resolveReadingSettings(
+    preferences.settings,
+    prefersDark,
+    prefersReducedMotion,
+  );
+  const { textSize, lineSpacing } = preferences.settings;
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = theme;
+    root.dataset.textSize = textSize;
+    root.dataset.lineSpacing = lineSpacing;
+    root.dataset.reducedMotion = String(reducedMotion);
+  }, [theme, textSize, lineSpacing, reducedMotion]);
+  const changeSettings = (settings: Settings) => {
+    setPreferences({ settings, error: writeReadingSettings(settings) });
+  };
+  const { hash, revision } = useHash();
   const match = /^#\/book\/([\w-]+)/.exec(hash);
   const book = match ? books.find((b) => b.slug === match[1]) : undefined;
   const params = new URLSearchParams(hash.split('?')[1]);
@@ -22,7 +52,15 @@ export function App() {
   const inLibrary = !match;
 
   useEffect(() => {
-    if (inLibrary) document.title = 'Lit RPG Adventures';
+    if (inLibrary) {
+      document.title = 'Lit RPG Adventures';
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('seed') || url.searchParams.has('origin')) {
+        url.searchParams.delete('seed');
+        url.searchParams.delete('origin');
+        window.history.replaceState(null, '', url.href);
+      }
+    }
   }, [inLibrary]);
 
   return (
@@ -35,13 +73,19 @@ export function App() {
           Art credits
         </a>
       </header>
+      <ReadingSettings
+        settings={preferences.settings}
+        error={preferences.error}
+        onChange={changeSettings}
+      />
       {match ? (
         book ? (
           <Reader
-            key={`${book.slug}:${hash}`}
+            key={`${book.slug}:${revision}`}
             book={book}
             resumeSlot={params.get('slot') ?? undefined}
             startNew={params.has('new')}
+            reducedMotion={reducedMotion}
           />
         ) : (
           <main className="empty">

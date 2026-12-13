@@ -8,11 +8,72 @@
   --accent: #d9a650;
   --accent-ink: #1b1406;
   --success: #6fbf73;
-  --failure: #e0675e;
+  --failure: #ec7970;
   --radius: 10px;
   --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
   --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --line-spacing: 1.5;
+  --passage-spacing: 1.7;
   color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  --bg: #faf9f5;
+  --surface: #ffffff;
+  --surface-2: #eeece4;
+  --border: #77776d;
+  --text: #252820;
+  --muted: #585b50;
+  --accent: #79500b;
+  --accent-ink: #ffffff;
+  --success: #24622a;
+  --failure: #a42620;
+  color-scheme: light;
+}
+
+:root[data-theme='sepia'] {
+  --bg: #f3e8cd;
+  --surface: #f9efd8;
+  --surface-2: #e6d9bb;
+  --border: #83704c;
+  --text: #342b1e;
+  --muted: #645338;
+  --accent: #754511;
+  --accent-ink: #ffffff;
+  --success: #285d29;
+  --failure: #a1251d;
+  color-scheme: light;
+}
+
+:root[data-text-size='large'] {
+  font-size: 112.5%;
+}
+
+:root[data-text-size='extra-large'] {
+  font-size: 125%;
+}
+
+:root[data-line-spacing='relaxed'] {
+  --line-spacing: 1.8;
+  --passage-spacing: 1.9;
+}
+
+:root[data-line-spacing='wide'] {
+  --line-spacing: 2;
+  --passage-spacing: 2.2;
+}
+
+:root[data-reduced-motion='true'],
+:root[data-reduced-motion='true'] *,
+:root[data-reduced-motion='true'] *::before,
+:root[data-reduced-motion='true'] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+:root[data-reduced-motion='true'] .card:hover {
+  transform: none;
 }
 
 * {
@@ -24,7 +85,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--sans);
-  line-height: 1.5;
+  line-height: var(--line-spacing);
 }
 
 a {
@@ -63,8 +124,7 @@ button.ghost,
   border-color: var(--border);
 }
 
-button:focus-visible,
-a:focus-visible {
+:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -74,12 +134,54 @@ a:focus-visible {
 }
 
 .topbar {
+  flex-wrap: wrap;
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   gap: 1rem;
   padding: 0.9rem 1.5rem;
   border-bottom: 1px solid var(--border);
+}
+
+.reading-settings {
+  padding: 0.75rem 1.5rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.reading-settings summary {
+  cursor: pointer;
+  width: fit-content;
+  font-weight: 600;
+}
+
+.settings-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-top: 1rem;
+}
+
+.settings-controls label {
+  display: grid;
+  gap: 0.25rem;
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.settings-controls select {
+  font: inherit;
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.settings-controls p {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 .art-credits-link {
@@ -221,6 +323,36 @@ a:focus-visible {
   gap: 0.5rem;
 }
 
+.seeded-run {
+  padding: 1rem;
+  margin-bottom: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.seeded-run p:first-child {
+  margin-top: 0;
+}
+
+.seeded-run label {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.75rem 0;
+  min-width: 0;
+}
+
+.seeded-run :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
 .playtest {
   padding: 1rem;
   margin-bottom: 1.5rem;
@@ -273,6 +405,34 @@ a:focus-visible {
 
 .combat h2 {
   margin-top: 0;
+}
+
+.shop {
+  padding: 1rem;
+  margin-top: 1.5rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.shop h2 {
+  margin-top: 0;
+}
+
+.shop-offers {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.shop-offers li {
+  padding: 1rem 0;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.shop-offers p {
+  margin: 0.4rem 0;
 }
 
 .portrait-heading {
@@ -330,7 +490,7 @@ a:focus-visible {
 .passage {
   font-family: var(--serif);
   font-size: 1.15rem;
-  line-height: 1.7;
+  line-height: var(--passage-spacing);
   max-width: 68ch;
 }
 
@@ -754,15 +914,6 @@ a:focus-visible {
   to {
     transform: rotate(0) scale(1);
     opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .die {
-    animation: none;
-  }
-  .card {
-    transition: none;
   }
 }
 
