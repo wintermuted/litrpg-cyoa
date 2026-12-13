@@ -43,7 +43,8 @@ describe('engine', () => {
       expect(next.scene.choices[0].locked).toBe(false);
       expect(initial.scene.choices[0].locked).toBe(true);
       expect(spendStatPoints(book, snapshot, { dex: 1 })).toEqual(next);
-      for (const allocation of [{ hp: 1 }, { dex: 3 }, { dex: -1 }, { dex: 0.5 }, { unknown: 1 }, { dex: Infinity }]) {
+      const invalidAllocations: Record<string, number>[] = [{ hp: 1 }, { dex: 3 }, { dex: -1 }, { dex: 0.5 }, { unknown: 1 }, { dex: Infinity }];
+      for (const allocation of invalidAllocations) {
         expect(() => spendStatPoints(book, initial, allocation)).toThrow();
       }
       expect(spendStatPoints(book, initial, {})).toMatchObject({ statPoints: 2 });
