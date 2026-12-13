@@ -53,6 +53,7 @@ export function newGame(book: BookDef, seed: number = randomSeed(), originId?: s
     visited: {},
     player: { name: book.player.name, ...(origin ? { origin: origin.id } : {}) },
     rng: seed >>> 0,
+    runSeed: seed >>> 0,
     turn: 0,
     sceneSeed: seed >>> 0,
     sceneDice: {},
@@ -749,6 +750,14 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     };
   }
   const updated = s.bookVersion !== book.version;
+  if (
+    s.runSeed !== undefined &&
+    (typeof s.runSeed !== 'number' ||
+      !Number.isSafeInteger(s.runSeed) ||
+      s.runSeed < 0 ||
+      s.runSeed > 0xffffffff)
+  )
+    return { ok: false, reason: 'This save has an invalid run seed.' };
   const npcIds = new Set(book.npcs?.map((npc) => npc.id));
   if (
     s.standing !== undefined &&
@@ -937,6 +946,7 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     ...(equipment ? { equipment } : {}),
     ...(s.shopStock !== undefined ? { shopStock: structuredClone(s.shopStock) } : {}),
     rng: typeof s.rng === 'number' ? s.rng >>> 0 : randomSeed(),
+    ...(s.runSeed !== undefined ? { runSeed: s.runSeed } : {}),
     turn: typeof s.turn === 'number' ? s.turn : 0,
     sceneSeed,
     sceneDice: structuredClone((s.sceneDice ?? {}) as GameState['sceneDice']),

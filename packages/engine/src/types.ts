@@ -284,6 +284,8 @@ export interface GameState {
   standing?: Record<string, number>;
   /** Current RNG state, so rolls are reproducible across save/load. */
   rng: number;
+  /** Original run seed; absent in saves created before seed sharing. */
+  runSeed?: number;
   turn: number;
   /** Seed and cached gate dice for repeatable choice refreshes in this passage visit. */
   sceneSeed: number;

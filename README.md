@@ -10,6 +10,18 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
 
 - **Stats and inventory** on a live character sheet, with min/max clamping.
 - **Character origins** with different starting stats, items and story choices.
+- **Shareable seeded runs** with the original seed and origin shown in the reader.
+  Copy run link shares a fresh start for that book; Start from seed accepts an unsigned
+  32-bit decimal seed (0 through 4294967295) and an optional origin. Links use
+  `#/book/sunken-vault?seed=42&origin=smuggler`; parameters before the hash are also
+  accepted. Opening a link only previews the start: your run and autosave remain
+  untouched until you confirm. Cancel returns to the library, where Continue resumes
+  your saved run (or Start opens a fresh adventure if none is in progress).
+  Manual save slots and ending collections are never cleared. Seeds reproduce rolls
+  only with the same book version, origin and choices, not a saved position or forced
+  debug rolls. Older saves still load, but cannot be shared because they did not store
+  their original seed; start a new run to enable sharing. Share links omit debug and
+  unrelated URL parameters.
 - **Equippable gear** with stat bonuses and penalties that affect choices, checks and combat.
 - **Ending collections** that remember discovered endings across runs without spoiling the rest.
 - **Library progress** with active-run status, named endings found and a Continue or Start action.

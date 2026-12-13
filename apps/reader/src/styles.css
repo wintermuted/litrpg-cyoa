@@ -323,6 +323,36 @@ button.ghost,
   gap: 0.5rem;
 }
 
+.seeded-run {
+  padding: 1rem;
+  margin-bottom: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.seeded-run p:first-child {
+  margin-top: 0;
+}
+
+.seeded-run label {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.75rem 0;
+  min-width: 0;
+}
+
+.seeded-run :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
 .playtest {
   padding: 1rem;
   margin-bottom: 1.5rem;

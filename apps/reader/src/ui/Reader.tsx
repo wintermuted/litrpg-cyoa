@@ -22,6 +22,8 @@ import { PlaytestPanel } from './PlaytestPanel';
 import { Journal } from './Journal';
 import { StoryMap } from './StoryMap';
 import { Shop } from './Shop';
+import { RunIdentity, SeededRunForm } from './SeededRun';
+import { clearSeededRunLink, readSeededRun } from './seededRuns';
 import {
   AUTOSAVE,
   AUTOSAVE_BACKUP,
@@ -85,16 +87,22 @@ export function Reader({
   startNew?: boolean;
   reducedMotion: boolean;
 }) {
-  const [initial] = useState(() => initialState(book, resumeSlot, startNew));
+  const [linkedRun] = useState(() => readSeededRun(book, new URL(window.location.href)));
+  const [initial] = useState<ReturnType<typeof initialState>>(() =>
+    linkedRun.kind === 'none'
+      ? initialState(book, resumeSlot, startNew)
+      : { state: null, preserveAutosave: true },
+  );
+  const [showSeededRun, setShowSeededRun] = useState(linkedRun.kind !== 'none');
   useEffect(() => {
-    if (resumeSlot || startNew) {
+    if (linkedRun.kind === 'none' && (resumeSlot || startNew)) {
       window.history.replaceState(
         null,
         '',
         `${window.location.pathname}${window.location.search}#/book/${book.slug}`,
       );
     }
-  }, [book.slug, resumeSlot, startNew]);
+  }, [book.slug, resumeSlot, startNew, linkedRun.kind]);
   // Open the journal when resuming a run so the player can see where they left off.
   const [resumed] = useState(() => (initial.state?.journal.length ?? 0) > 0);
   const [state, setState] = useState<GameState | null>(initial.state);
@@ -196,6 +204,16 @@ export function Reader({
       attempt(() => newGame(book), { resetLevelUpDeferral: true });
     }
   };
+  const clearRunLink = () =>
+    window.history.replaceState(null, '', clearSeededRunLink(new URL(window.location.href)));
+  const cancelSeededRun = () => {
+    clearRunLink();
+    if (!state && linkedRun.kind !== 'none') {
+      window.location.hash = '#/';
+      return;
+    }
+    setShowSeededRun(false);
+  };
   const saves = showSaves && (
     <SaveMenu
       book={book}
@@ -235,6 +253,31 @@ export function Reader({
     </div>
   );
 
+  if (showSeededRun) {
+    return (
+      <main className="empty">
+        <h1>{book.title}</h1>
+        {notice && <p role="alert">{notice}</p>}
+        <SeededRunForm
+          book={book}
+          input={linkedRun}
+          onStart={(seed, origin) =>
+            attempt(
+              () => {
+                const next = newGame(book, seed, origin);
+                clearRunLink();
+                setShowSeededRun(false);
+                return next;
+              },
+              { resetLevelUpDeferral: true },
+            )
+          }
+          onCancel={cancelSeededRun}
+        />
+      </main>
+    );
+  }
+
   if (choosingOrigin && book.origins) {
     return (
       <main className="empty origins">
@@ -253,6 +296,9 @@ export function Reader({
           Choose an origin
         </h2>
         <p>Your background determines your starting stats and what you bring.</p>
+        <button className="ghost" onClick={() => setShowSeededRun(true)}>
+          Start from seed
+        </button>
         <ul className="origin-options">
           {book.origins.map((origin) => {
             const startingStats = book.stats
@@ -346,6 +392,12 @@ export function Reader({
           </p>
         )}
         {endingCollection}
+        <RunIdentity
+          key={`${state.runSeed}:${state.player.origin ?? ''}`}
+          book={book}
+          state={state}
+          onEnterSeed={() => setShowSeededRun(true)}
+        />
         <Journal book={book} state={state} defaultOpen={resumed} />
         {debug && (
           <PlaytestPanel

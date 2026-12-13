@@ -10,14 +10,19 @@ import {
   type ReadingSettings as Settings,
 } from './ui/readingSettings';
 
-function useHash(): string {
-  const [hash, setHash] = useState(window.location.hash);
+function useHash() {
+  // Start parameters are consumed with replaceState; revisiting the same link must still remount.
+  const [route, setRoute] = useState({ hash: window.location.hash, revision: 0 });
   useEffect(() => {
-    const onChange = () => setHash(window.location.hash);
+    const onChange = () =>
+      setRoute((previous) => ({
+        hash: window.location.hash,
+        revision: previous.revision + 1,
+      }));
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
-  return hash;
+  return route;
 }
 
 export function App() {
@@ -39,7 +44,7 @@ export function App() {
   const changeSettings = (settings: Settings) => {
     setPreferences({ settings, error: writeReadingSettings(settings) });
   };
-  const hash = useHash();
+  const { hash, revision } = useHash();
   const match = /^#\/book\/([\w-]+)/.exec(hash);
   const book = match ? books.find((b) => b.slug === match[1]) : undefined;
   const params = new URLSearchParams(hash.split('?')[1]);
@@ -47,7 +52,15 @@ export function App() {
   const inLibrary = !match;
 
   useEffect(() => {
-    if (inLibrary) document.title = 'Lit RPG Adventures';
+    if (inLibrary) {
+      document.title = 'Lit RPG Adventures';
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('seed') || url.searchParams.has('origin')) {
+        url.searchParams.delete('seed');
+        url.searchParams.delete('origin');
+        window.history.replaceState(null, '', url.href);
+      }
+    }
   }, [inLibrary]);
 
   return (
@@ -68,7 +81,7 @@ export function App() {
       {match ? (
         book ? (
           <Reader
-            key={`${book.slug}:${hash}`}
+            key={`${book.slug}:${revision}`}
             book={book}
             resumeSlot={params.get('slot') ?? undefined}
             startNew={params.has('new')}
