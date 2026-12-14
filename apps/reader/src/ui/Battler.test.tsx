@@ -53,7 +53,7 @@ triggers:
   [
     {
       file: 'story.md',
-      text: '## start\n{stat: hp -9}\n[[Fight -> fight]]\n## fight\n{combat: rat -> won | death}\n## conditional\n{if: str >= 4}\n{combat: rat -> won | death}\n{/if}\n## won\nDone.\n## death\nDead.',
+      text: '## start\n{stat: hp -9}\n[[Fight -> fight]]\n[[Conditional fight -> conditional]]\n## fight\n{combat: rat -> won | death}\n## conditional\n{if: str >= 4}\n{combat: rat -> won | death}\n{/if}\n## won\nDone.\n## death\nDead.',
     },
   ],
 );
