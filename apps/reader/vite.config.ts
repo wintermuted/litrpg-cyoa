@@ -36,6 +36,18 @@ export default defineConfig({
         // Books are compiled into the JS bundle; portraits and icons are public assets.
         globPatterns: ['**/*.{html,js,css,json,webmanifest,png,svg,webp,woff,woff2}'],
         navigateFallback: 'index.html',
+        // Audio is optional and large, so it is cached the first time it plays.
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => /\/audio\/(?:music|sfx)\/[\w-]+\.mp3$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'litrpg-audio',
+              expiration: { maxEntries: 60 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
         cleanupOutdatedCaches: true,
         skipWaiting: false,
         clientsClaim: false,

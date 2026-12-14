@@ -201,6 +201,18 @@ button.ghost,
   margin: 0;
 }
 
+.settings-controls input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.settings-controls .sound-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-basis: 100%;
+}
+
 .art-credits-link {
   color: var(--muted);
   font-size: 0.875rem;

@@ -4,7 +4,7 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
 
 **Play:** https://wintermuted.github.io/litrpg-cyoa/
 
-[Art credits](apps/reader/public/art-credits.html)
+[Credits](apps/reader/public/art-credits.html)
 
 ## Features
 
@@ -33,10 +33,17 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   Open the keyboard-accessible Reading settings disclosure above the library or any book to
   override them. Reduced motion disables animations, transitions and smooth passage scrolling.
   Preferences persist separately in browser storage; they never change game saves or book versions.
+- **Music and sound effects** (off by default): looping exploration and battle music, plus short
+  cues for choices, dice, hits, misses, healing, victory, defeat, level-ups, trades and endings.
+  Turn sound on and adjust music and effects volume in the Sound settings. Undo and loading
+  change the music without replaying effects. Books can choose tracks per book, for combat
+  and per passage ([details](docs/story-format.md#music-and-sound)). All audio is CC0 (see Credits).
 - **Install and read offline:** on HTTPS (or localhost), use your browser's Install app or
   Add to Home Screen action. Wait for **Ready offline** on your first online visit before
   disconnecting. The complete bundled library, compiled books and portraits are cached,
-  including books you have not opened yet. Install is optional; offline reading also
+  including books you have not opened yet. Music and sound effects (about 5.6 MB) are not
+  precached: each file downloads the first time it plays and is then cached for offline use.
+  Install is optional; offline reading also
   works in a normal browser tab. Browser storage eviction or clearing site data removes
   offline assets (and may remove saves); export important saves separately.
 - **Safe app updates:** new versions download in the background and show **Update available**.
@@ -111,7 +118,8 @@ and other Vite base paths. Books live in the precached JS bundle; public portrai
 and credits are also precached. Navigation falls back to the cached app shell, preserving
 `?debug` and hash-based book/seed links. The manifest splash uses the dark reading theme;
 browser chrome follows the selected light/dark/sepia theme. The original geometric icon
-source is `apps/reader/public/icons/book.svg` (CC0, see Art credits).
+source is `apps/reader/public/icons/book.svg` (CC0, see Credits). Audio under
+`apps/reader/public/audio/` uses a cache-first runtime cache instead of precaching.
 
 Service workers are disabled in Vite development. To check offline behavior, build and
 use `npm run preview` on a separate port, wait for **Ready offline**, then disable the

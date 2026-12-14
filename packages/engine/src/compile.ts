@@ -3,6 +3,8 @@ import { evaluate, FUNCTIONS, nameArg, parseExpr, splitRef, walkExpr } from './e
 import { parsePassages, walkNodes } from './passage';
 import {
   ID_RE,
+  TRACK_RE,
+  type BookAudio,
   type BookDef,
   type EndingDef,
   type EnemyDef,
@@ -484,6 +486,38 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
     else endings.push({ passage: id, title });
   }
 
+  // Audio: track ids are validated against the reader's catalog at build time.
+  let audio: BookAudio | undefined;
+  if (meta.audio !== undefined && meta.audio !== null) {
+    const audioRaw = mapping('audio');
+    const track = (value: unknown, label: string): string | null | undefined => {
+      if (value === undefined) return undefined;
+      if (value === 'none') return null;
+      if (typeof value === 'string' && TRACK_RE.test(value)) return value;
+      err('book.yaml', `'${label}' must be a track id or 'none'`);
+      return undefined;
+    };
+    audio = {};
+    for (const key of Object.keys(audioRaw)) {
+      if (!['music', 'combat', 'passages'].includes(key))
+        err('book.yaml', `Unknown audio setting '${key}'`);
+    }
+    const music = track(audioRaw.music, 'audio.music');
+    if (music !== undefined) audio.music = music;
+    const combat = track(audioRaw.combat, 'audio.combat');
+    if (combat !== undefined) audio.combat = combat;
+    const overrides: Record<string, string | null> = Object.create(null);
+    for (const [id, value] of Object.entries(mapping('passages', audioRaw, 'audio.passages'))) {
+      if (!Object.hasOwn(passages, id)) {
+        err('book.yaml', `audio.passages: unknown passage '${id}'`);
+        continue;
+      }
+      const t = track(value, `audio.passages.${id}`);
+      if (t !== undefined) overrides[id] = t;
+    }
+    if (Object.keys(overrides).length) audio.passages = overrides;
+  }
+
   // Triggers
   const triggers: Trigger[] = [];
   const rawTriggers = meta.triggers ?? [];
@@ -749,5 +783,13 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
     ...(merchants.length ? { merchants } : {}),
     ...(npcs.length ? { npcs } : {}),
   };
-  return { book: { ...content, version: hash(JSON.stringify(content)) }, errors, warnings };
+  return {
+    book: {
+      ...content,
+      ...(audio ? { audio } : {}),
+      version: hash(JSON.stringify(content)),
+    },
+    errors,
+    warnings,
+  };
 }

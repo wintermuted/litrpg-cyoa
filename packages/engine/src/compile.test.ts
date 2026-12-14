@@ -169,6 +169,28 @@ endings: { start: Just Beginning, missing: Vanished, win: "" }
     }
   });
 
+  it('compiles optional audio without changing the book version', () => {
+    const plain = compileFixture().book!;
+    const yaml = `${TEST_YAML}\naudio:\n  music: tomb-ambience\n  combat: none\n  passages: { door: beach-tide, win: none }\n`;
+    const scored = compileFixture(yaml).book!;
+    expect(scored.audio).toEqual({
+      music: 'tomb-ambience',
+      combat: null,
+      passages: { door: 'beach-tide', win: null },
+    });
+    expect(scored.version).toBe(plain.version);
+    const errors = errorsFor(
+      TEST_MD,
+      `${TEST_YAML}\naudio:\n  music: Bad_Track\n  volume: 3\n  passages: { nowhere: tomb }\n`,
+    );
+    for (const message of [
+      "'audio.music' must be a track id or 'none'",
+      "Unknown audio setting 'volume'",
+      "audio.passages: unknown passage 'nowhere'",
+    ])
+      expect(errors).toContain(message);
+  });
+
   it('reports broken links, unknown references and unreachable passages', () => {
     const errors = errorsFor(
       `${TEST_MD}\n## orphan\n[[Go -> nowhere]]\n{give: sword}\n{stat: mana +1}\n{if: mystery}x{/if}\n{check: has(shield) -> win | missing}`,

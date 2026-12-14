@@ -301,6 +301,32 @@ Ties hit or escape. Zero enemy health routes to victory immediately; zero player
 The reader displays enemy health and a round-by-round dice log, including the final outcome after leaving combat.
 Re-entering the encounter starts a fresh fight. Saves and undo retain enemy health, round, log and RNG without replaying passage effects; loading or undoing and repeating an action produces the same dice.
 
+## Music and sound
+
+Readers can turn on music and sound effects from the **Sound** settings (off by default).
+Sound effects play automatically for choices, dice, combat hits and misses, healing, victory,
+defeat, fleeing, level-ups, trades, gear changes and endings. Optionally choose the music in
+`book.yaml`:
+
+```yaml
+audio:
+  music: tomb-ambience # default track for this book
+  combat: battle-theme-a # track while a fight is active
+  passages: # per-passage overrides
+    lamp_room: tomb-ambience
+    epilogue: none # silence
+```
+
+Every setting is optional. Without one, the reader plays `tomb-ambience` and `battle-theme-a` during
+combat. Use `none` for silence. Combat music takes precedence over passage overrides.
+Available tracks are listed in `apps/reader/src/audio/catalog.ts`: `tomb-ambience`,
+`battle-theme-a` and `beach-where-dreams-die`. Unknown tracks, settings or passages fail the build.
+Audio settings are presentation only: changing them does not change the book version, so
+existing saves keep loading without the "book was updated" notice.
+
+To add a track, put an MP3 under `apps/reader/public/audio/music/`, catalogue it with its
+source, author and license (CC0 or CC BY only), and credit it in `apps/reader/public/art-credits.html`.
+
 ## Conditional text
 
 ```markdown

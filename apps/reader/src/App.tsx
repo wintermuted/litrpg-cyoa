@@ -4,6 +4,9 @@ import { Library } from './ui/Library';
 import { Reader } from './ui/Reader';
 import { ReadingSettings, useSystemPreferences } from './ui/ReaderPreferences';
 import { OfflineStatus } from './ui/OfflineStatus';
+import { SoundSettings } from './ui/SoundSettings';
+import { AudioPlayer } from './audio/player';
+import { readAudioSettings, writeAudioSettings, type AudioSettings } from './audio/audioSettings';
 import {
   readReadingSettings,
   resolveReadingSettings,
@@ -48,6 +51,22 @@ export function App() {
   const changeSettings = (settings: Settings) => {
     setPreferences({ settings, error: writeReadingSettings(settings) });
   };
+  const [sound, setSound] = useState(readAudioSettings);
+  const [audio] = useState(() => new AudioPlayer(import.meta.env.BASE_URL));
+  useEffect(() => audio.setSettings(sound.settings), [audio, sound.settings]);
+  useEffect(() => {
+    window.addEventListener('pointerdown', audio.unlock, true);
+    window.addEventListener('keydown', audio.unlock, true);
+    return () => {
+      window.removeEventListener('pointerdown', audio.unlock, true);
+      window.removeEventListener('keydown', audio.unlock, true);
+    };
+  }, [audio]);
+  const changeSound = (settings: AudioSettings) => {
+    // Create or resume the audio context inside the enabling gesture.
+    audio.setSettings(settings);
+    setSound({ settings, error: writeAudioSettings(settings) });
+  };
   const { hash, revision } = useHash();
   const match = /^#\/book\/([\w-]+)/.exec(hash);
   const book = match ? books.find((b) => b.slug === match[1]) : undefined;
@@ -74,7 +93,7 @@ export function App() {
           <span aria-hidden="true">📖</span> Lit RPG Adventures
         </a>
         <a className="art-credits-link" href={`${import.meta.env.BASE_URL}art-credits.html`}>
-          Art credits
+          Credits
         </a>
       </header>
       <OfflineStatus />
@@ -83,6 +102,7 @@ export function App() {
         error={preferences.error}
         onChange={changeSettings}
       />
+      <SoundSettings settings={sound.settings} error={sound.error} onChange={changeSound} />
       {match ? (
         book ? (
           <Reader
@@ -91,6 +111,7 @@ export function App() {
             resumeSlot={params.get('slot') ?? undefined}
             startNew={params.has('new')}
             reducedMotion={reducedMotion}
+            audio={audio}
           />
         ) : (
           <main className="empty">

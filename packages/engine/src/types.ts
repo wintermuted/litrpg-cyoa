@@ -188,6 +188,16 @@ export interface Trigger {
   goto: string;
 }
 
+/** Music track ids from the reader's audio catalog; `null` plays silence. */
+export interface BookAudio {
+  music?: string | null;
+  combat?: string | null;
+  passages?: Record<string, string | null>;
+}
+
+/** Track ids use lowercase letters, digits and dashes; `none` means silence. */
+export const TRACK_RE = /^[a-z0-9][a-z0-9-]*$/;
+
 export interface BookDef {
   slug: string;
   title: string;
@@ -209,6 +219,8 @@ export interface BookDef {
   flags: Record<string, Value>;
   triggers: Trigger[];
   passages: Record<string, Passage>;
+  /** Presentation only, so it is excluded from `version`. */
+  audio?: BookAudio;
   /** Content hash, used to detect saves made against an older edition of the book. */
   version: string;
 }
