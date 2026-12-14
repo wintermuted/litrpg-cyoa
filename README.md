@@ -74,6 +74,9 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   Or start a **Gauntlet**: five seeded encounters at rising levels. Health, items, and
   reward bonuses carry forward between fights. Fleeing is disabled, and leaving or
   reloading the arena ends the current run. Share the arena URL to replay its lineup.
+  The bestiary tracks practice results by opponent and setup, and Gauntlet tracks finished
+  runs and your personal best. Battler records are stored in this browser and can be
+  reset without affecting story or campaign saves.
 - **XP and leveling** from passage rewards and combat victories, with configurable thresholds and a level-up screen to spend stat points.
 - **Triggers** such as "if health drops to 0, go to the death passage".
 - **Autosave, undo, three save slots and export/import** of saves, all stored in `localStorage`. There is no backend.

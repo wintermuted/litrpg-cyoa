@@ -80,12 +80,16 @@ export function summarizeGauntletFight(totals: GauntletTotals, fight: GameState)
   const next = {
     ...totals,
     wins: totals.wins + Number(fight.scene.passageId === 'victory'),
-    // The final line of a finished arena encounter is tagged with its last round.
-    rounds: totals.rounds + Number(/^Round (\d+):/.exec(log.at(-1) ?? '')?.[1] ?? 0),
+    rounds: totals.rounds + finishedFightRounds(fight),
   };
   for (const event of combatEvents(log)) {
     if (event.kind === 'enemy-hit') next.damageDealt += event.amount;
     if (event.kind === 'player-hit') next.damageTaken += event.amount;
   }
   return next;
+}
+
+export function finishedFightRounds(fight: GameState) {
+  // The final line of a finished arena encounter is tagged with its last round.
+  return Number(/^Round (\d+):/.exec(fight.scene.combatLog?.at(-1) ?? '')?.[1] ?? 0);
 }
