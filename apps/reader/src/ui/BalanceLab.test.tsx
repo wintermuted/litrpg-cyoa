@@ -2,7 +2,7 @@
 
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { compileBestiary, MAX_ENEMY_LEVEL } from '@litrpg-cyoa/engine';
+import { compileBestiary, MAX_ENEMY_LEVEL, scaleEnemy, type BookDef } from '@litrpg-cyoa/engine';
 import { expect, it, vi } from 'vitest';
 import { BalanceLab } from './BalanceLab';
 import { balanceFlag, balanceGroups, LAB_RUNS, measureMatchup } from './balanceMatchups';
@@ -12,11 +12,11 @@ const { stockEnemies } = compileBestiary(`
 enemies:
   rat: { name: Cave rat, hp: 1, attack: 0, defense: 2, damage: 1 }
 `);
-const story = {
+const story: BookDef = {
   ...STOCK_CHARACTER,
   slug: 'story',
   title: 'Rat stories',
-  enemies: [{ ...stockEnemies[0], name: 'Story rat', damage: 100 }],
+  enemies: [{ ...scaleEnemy(stockEnemies[0], 1), name: 'Story rat', damage: 100 }],
   origins: [
     { id: 'scout', name: 'Scout', description: '', stats: { dex: 6 }, inventory: {} },
     { id: 'guard', name: 'Guard', description: '', stats: { str: 6 }, inventory: {} },
