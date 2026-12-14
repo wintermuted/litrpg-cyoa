@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { ReadingSettings as Settings } from './readingSettings';
+import { FooterPopover } from './FooterPopover';
 
 function subscribeMedia(query: string, onChange: () => void) {
   const media = window.matchMedia(query);
@@ -34,65 +35,62 @@ export function ReadingSettings({
   onChange: (settings: Settings) => void;
 }) {
   return (
-    <details className="reading-settings">
-      <summary>Reading settings</summary>
-      <div className="settings-controls">
-        <label>
-          Text size
-          <select
-            value={settings.textSize}
-            onChange={(event) =>
-              onChange({ ...settings, textSize: event.target.value as Settings['textSize'] })
-            }
-          >
-            <option value="standard">Standard</option>
-            <option value="large">Large</option>
-            <option value="extra-large">Extra large</option>
-          </select>
-        </label>
-        <label>
-          Line spacing
-          <select
-            value={settings.lineSpacing}
-            onChange={(event) =>
-              onChange({ ...settings, lineSpacing: event.target.value as Settings['lineSpacing'] })
-            }
-          >
-            <option value="standard">Standard</option>
-            <option value="relaxed">Relaxed</option>
-            <option value="wide">Wide</option>
-          </select>
-        </label>
-        <label>
-          Theme
-          <select
-            value={settings.theme}
-            onChange={(event) =>
-              onChange({ ...settings, theme: event.target.value as Settings['theme'] })
-            }
-          >
-            <option value="system">System preference</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-            <option value="sepia">Sepia</option>
-          </select>
-        </label>
-        <label>
-          Motion
-          <select
-            value={settings.motion}
-            onChange={(event) =>
-              onChange({ ...settings, motion: event.target.value as Settings['motion'] })
-            }
-          >
-            <option value="system">System preference</option>
-            <option value="reduced">Reduced motion</option>
-            <option value="full">Full motion</option>
-          </select>
-        </label>
-        <p className="muted">Applies to every book on this browser, without changing your saves.</p>
-        {error && <p role="alert">{error}</p>}
-      </div>
-    </details>
+    <FooterPopover id="reading-settings" title="Reading settings">
+      <label>
+        Text size
+        <select
+          value={settings.textSize}
+          onChange={(event) =>
+            onChange({ ...settings, textSize: event.target.value as Settings['textSize'] })
+          }
+        >
+          <option value="standard">Standard</option>
+          <option value="large">Large</option>
+          <option value="extra-large">Extra large</option>
+        </select>
+      </label>
+      <label>
+        Line spacing
+        <select
+          value={settings.lineSpacing}
+          onChange={(event) =>
+            onChange({ ...settings, lineSpacing: event.target.value as Settings['lineSpacing'] })
+          }
+        >
+          <option value="standard">Standard</option>
+          <option value="relaxed">Relaxed</option>
+          <option value="wide">Wide</option>
+        </select>
+      </label>
+      <label>
+        Theme
+        <select
+          value={settings.theme}
+          onChange={(event) =>
+            onChange({ ...settings, theme: event.target.value as Settings['theme'] })
+          }
+        >
+          <option value="system">System preference</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+          <option value="sepia">Sepia</option>
+        </select>
+      </label>
+      <label>
+        Motion
+        <select
+          value={settings.motion}
+          onChange={(event) =>
+            onChange({ ...settings, motion: event.target.value as Settings['motion'] })
+          }
+        >
+          <option value="system">System preference</option>
+          <option value="reduced">Reduced motion</option>
+          <option value="full">Full motion</option>
+        </select>
+      </label>
+      <p className="muted">Applies to every book on this browser, without changing your saves.</p>
+      {error && <p role="alert">{error}</p>}
+    </FooterPopover>
   );
 }

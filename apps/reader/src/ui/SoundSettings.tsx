@@ -1,4 +1,5 @@
 import type { AudioSettings } from '../audio/audioSettings';
+import { FooterPopover } from './FooterPopover';
 
 export function SoundSettings({
   settings,
@@ -25,25 +26,22 @@ export function SoundSettings({
     </label>
   );
   return (
-    <details className="reading-settings">
-      <summary>Sound {settings.enabled ? 'on' : 'off'}</summary>
-      <div className="settings-controls">
-        <label className="sound-toggle">
-          <input
-            type="checkbox"
-            checked={settings.enabled}
-            onChange={(event) => onChange({ ...settings, enabled: event.target.checked })}
-          />
-          Play music and sound effects
-        </label>
-        {volume('music', 'Music')}
-        {volume('effects', 'Effects')}
-        <p className="muted">
-          Off by default. Every sound repeats something shown on screen. Audio downloads the first
-          time it plays and is then available offline.
-        </p>
-        {error && <p role="alert">{error}</p>}
-      </div>
-    </details>
+    <FooterPopover id="sound-settings" title="Sound" status={settings.enabled ? 'On' : 'Off'}>
+      <label className="sound-toggle">
+        <input
+          type="checkbox"
+          checked={settings.enabled}
+          onChange={(event) => onChange({ ...settings, enabled: event.target.checked })}
+        />
+        Play music and sound effects
+      </label>
+      {volume('music', 'Music')}
+      {volume('effects', 'Effects')}
+      <p className="muted">
+        Off by default. Every sound repeats something shown on screen. Audio downloads the first
+        time it plays and is then available offline.
+      </p>
+      {error && <p role="alert">{error}</p>}
+    </FooterPopover>
   );
 }

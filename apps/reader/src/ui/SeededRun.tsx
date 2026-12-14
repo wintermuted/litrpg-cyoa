@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BookDef, GameState } from '@litrpg-cyoa/engine';
 import { runLink, validateSeededRun, type SeededRunInput } from './seededRuns';
+import { FooterPopover } from './FooterPopover';
 
 export function RunIdentity({
   book,
@@ -22,40 +23,47 @@ export function RunIdentity({
       setMessage('Could not copy the link. Select and copy the run link below.');
     }
   };
+  const originName =
+    book.origins?.find((origin) => origin.id === state.player.origin)?.name ??
+    'Default (no origin)';
   return (
-    <details className="reading-settings run-identity" aria-label="Run seed and sharing">
-      <summary>
-        Run{' '}
-        <span className="muted">
-          <strong>Seed:</strong> {state.runSeed ?? 'Unavailable for this older save'}
-          {' · '}
-          <strong>Origin:</strong>{' '}
-          {book.origins?.find((origin) => origin.id === state.player.origin)?.name ??
-            'Default (no origin)'}
-        </span>
-      </summary>
-      <div className="settings-controls">
-        <div className="toolbar-actions">
-          <button className="ghost" disabled={!link} onClick={copy}>
-            Copy run link
-          </button>
-          <button className="ghost" onClick={onEnterSeed}>
-            Start from seed
-          </button>
-        </div>
-        {message && (
-          <div role="status">
-            <p>{message}</p>
-            {link && (
-              <label>
-                Run link
-                <input readOnly value={link} onFocus={(event) => event.target.select()} />
-              </label>
-            )}
-          </div>
-        )}
+    <FooterPopover
+      id="run-identity"
+      title="Run"
+      status={`Seed ${state.runSeed ?? 'unavailable'} · ${originName}`}
+      label="Run seed and sharing"
+      className="run-identity"
+    >
+      <p>
+        <strong>Seed:</strong> {state.runSeed ?? 'Unavailable for this older save'}
+        {' · '}
+        <strong>Origin:</strong> {originName}
+      </p>
+      <div className="toolbar-actions">
+        <button className="ghost" disabled={!link} onClick={copy}>
+          Copy run link
+        </button>
+        <button
+          className="ghost"
+          popovertarget="run-identity"
+          popovertargetaction="hide"
+          onClick={onEnterSeed}
+        >
+          Start from seed
+        </button>
       </div>
-    </details>
+      {message && (
+        <div role="status">
+          <p>{message}</p>
+          {link && (
+            <label>
+              Run link
+              <input readOnly value={link} onFocus={(event) => event.target.select()} />
+            </label>
+          )}
+        </div>
+      )}
+    </FooterPopover>
   );
 }
 
