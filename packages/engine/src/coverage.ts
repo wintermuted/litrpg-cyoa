@@ -116,7 +116,7 @@ export function* coverageSteps(
         state.scene.checks,
         state.sceneDice,
         state.sceneContexts,
-        state.combat && { ...state.combat, round: 0, log: [] },
+        state.combat && { ...state.combat, round: 0, log: [], events: undefined },
       ]);
       if (seen.has(key)) continue;
       seen.add(key);
