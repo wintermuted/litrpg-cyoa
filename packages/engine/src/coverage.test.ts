@@ -24,7 +24,7 @@ describe('coverage checker', () => {
 
   it('distinguishes status countdowns even when neither combatant can act', () => {
     const fight = book(
-      `title: Stun\nstart: arena\nenemies:\n  guard: { hp: 1 }\nendings: { won: Victory }`,
+      `title: Stun\nstart: arena\nstats: { hp: 10 }\nenemies:\n  guard: { hp: 1 }\nendings: { won: Victory }`,
       `## arena\n{combat: guard -> won | lost}\n## won\nWon.\n## lost\nLost.`,
     );
     const state = newGame(fight, 1);

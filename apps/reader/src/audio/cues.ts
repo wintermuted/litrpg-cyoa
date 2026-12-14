@@ -46,7 +46,10 @@ export function deriveCues(prev: GameState, next: GameState, move: Move): Cue[] 
       } else if (thisRound.some((line) => /^Round \d+: Enemy retreat: /.test(line)))
         cues.push('victory');
       else if (thisRound.some((line) => line.endsWith('You were defeated.'))) cues.push('defeat');
-      else if (thisRound.some((line) => /^Round \d+: Flee .*: escaped\.$/.test(line)))
+      else if (
+        (!thisRound.length && move.action === 'flee') ||
+        thisRound.some((line) => /^Round \d+: Flee .*: escaped\.$/.test(line))
+      )
         cues.push('flee');
       else cues.push('victory');
       break;
