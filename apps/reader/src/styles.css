@@ -208,7 +208,18 @@ button.ghost,
   display: flex;
   flex-wrap: wrap;
   gap: 1rem;
-  padding-top: 1rem;
+  padding: 1rem 3px 3px;
+  /* Each open panel scrolls on its own; the footer cap is only a fallback. */
+  max-height: calc(50dvh - 3rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The panels stack below 40rem, so split the footer height between them. */
+@media (max-width: 40rem) {
+  .settings-controls {
+    max-height: calc(25dvh - 3rem);
+  }
 }
 
 .settings-controls label {
