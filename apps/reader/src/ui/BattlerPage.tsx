@@ -22,11 +22,19 @@ import {
   PlayerAvatar,
   useCombatFinale,
 } from './Combat';
-import { practiceBook, STOCK_CHARACTER } from './practiceBattle';
+import {
+  estimatePracticeOdds,
+  practiceBook,
+  PRACTICE_ODDS_ROUND_LIMIT,
+  PRACTICE_ODDS_RUNS,
+  STOCK_CHARACTER,
+} from './practiceBattle';
+
+const NO_STOCK_ENEMIES: readonly StockEnemy[] = [];
 
 export function BattlerPage({
   books,
-  stockEnemies = [],
+  stockEnemies = NO_STOCK_ENEMIES,
   audio,
   battleParams,
 }: {
@@ -35,10 +43,13 @@ export function BattlerPage({
   audio?: AudioPlayer;
   battleParams?: URLSearchParams;
 }) {
-  const entries: { book: BookDef; enemy: EnemyDef; stock?: StockEnemy }[] = [
-    ...books.flatMap((book) => book.enemies.map((enemy) => ({ book, enemy }))),
-    ...stockEnemies.map((stock) => ({ book: STOCK_CHARACTER, enemy: scaleEnemy(stock, 1), stock })),
-  ];
+  const entries = useMemo<{ book: BookDef; enemy: EnemyDef; stock?: StockEnemy }[]>(
+    () => [
+      ...books.flatMap((book) => book.enemies.map((enemy) => ({ book, enemy }))),
+      ...stockEnemies.map((stock) => ({ book: STOCK_CHARACTER, enemy: scaleEnemy(stock, 1), stock })),
+    ],
+    [books, stockEnemies],
+  );
   const stockId = battleParams?.get('stock');
   const battleIndex = entries.findIndex(({ book, enemy, stock }) =>
     stockId
@@ -63,6 +74,10 @@ export function BattlerPage({
   const [origin, setOrigin] = useState(() => (validOrigin ? (battleOrigin ?? '') : ''));
   const [level, setLevel] = useState(() => (battleEntry?.stock && validLevel ? battleLevel : 1));
   const entry = entries[selected];
+  const setupEnemy = useMemo(
+    () => (entry?.stock && level !== 1 ? scaleEnemy(entry.stock, level) : entry?.enemy),
+    [entry, level],
+  );
   const inBattle = battleParams !== undefined;
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -102,7 +117,7 @@ export function BattlerPage({
           starts fresh. Your adventures and saves stay untouched.
         </p>
       </header>
-      {!entry ? (
+      {!entry || !setupEnemy ? (
         <section className="empty">
           <h2>The bestiary is empty</h2>
           <p>Monsters will appear here when a book includes enemies.</p>
@@ -183,7 +198,7 @@ export function BattlerPage({
             )}
             <BattleSetup
               source={entry.book}
-              enemy={entry.stock ? scaleEnemy(entry.stock, level) : entry.enemy}
+              enemy={setupEnemy}
               origin={origin}
               stock={!!entry.stock}
             />
@@ -194,7 +209,7 @@ export function BattlerPage({
   );
 }
 
-function BattleSetup({
+export function BattleSetup({
   source,
   enemy,
   origin,
@@ -205,10 +220,9 @@ function BattleSetup({
   origin: string;
   stock: boolean;
 }) {
-  const preview = useMemo(
-    () => newGame(practiceBook(source, enemy.id, enemy), 1, origin || undefined),
-    [source, enemy, origin],
-  );
+  const book = useMemo(() => practiceBook(source, enemy.id, enemy), [source, enemy]);
+  const preview = useMemo(() => newGame(book, 1, origin || undefined), [book, origin]);
+  const odds = useMemo(() => estimatePracticeOdds(book, origin || undefined), [book, origin]);
   const params = new URLSearchParams(
     stock
       ? { stock: enemy.id, level: String(enemy.level) }
@@ -254,6 +268,33 @@ function BattleSetup({
         <a className="button" href={`#/battler/fight?${params}`}>
           Battle {enemy.name}
         </a>
+        <div className="battle-odds" aria-live="polite" aria-atomic="true">
+          <h4>Estimated battle odds</h4>
+          <dl className="battle-stats">
+            <div>
+              <dt>Win</dt>
+              <dd>{odds.winPercent}%</dd>
+            </div>
+            <div>
+              <dt>Loss</dt>
+              <dd>{odds.lossPercent}%</dd>
+            </div>
+            {odds.unfinishedPercent > 0 && (
+              <div>
+                <dt>Unfinished</dt>
+                <dd>{odds.unfinishedPercent}%</dd>
+              </div>
+            )}
+            <div>
+              <dt>Average rounds</dt>
+              <dd>{odds.averageRounds.toFixed(1)}</dd>
+            </div>
+          </dl>
+        </div>
+        <p className="battle-odds-note muted">
+          Based on {PRACTICE_ODDS_RUNS} simulated fights, attacking every round without items or
+          fleeing. Fights still going at round {PRACTICE_ODDS_ROUND_LIMIT} count as unfinished.
+        </p>
       </section>
     </>
   );

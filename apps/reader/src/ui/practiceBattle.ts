@@ -1,4 +1,7 @@
-import type { BookDef, Passage } from '@litrpg-cyoa/engine';
+import { combatAction, newGame, type BookDef, type Passage } from '@litrpg-cyoa/engine';
+
+export const PRACTICE_ODDS_RUNS = 500;
+export const PRACTICE_ODDS_ROUND_LIMIT = 40;
 
 export const STOCK_CHARACTER: BookDef = {
   slug: 'stock-practice',
@@ -55,5 +58,32 @@ export function practiceBook(
       defeat: ending('defeat'),
       fled: ending('fled'),
     },
+  };
+}
+
+/** Estimates the outcome of attacking every round in a practice battle. */
+export function estimatePracticeOdds(book: BookDef, origin?: string) {
+  let wins = 0;
+  let losses = 0;
+  let unfinished = 0;
+  let totalRounds = 0;
+
+  for (let seed = 1; seed <= PRACTICE_ODDS_RUNS; seed++) {
+    let state = newGame(book, seed, origin);
+    for (let round = 0; state.combat && round < PRACTICE_ODDS_ROUND_LIMIT; round++) {
+      state = combatAction(book, state, { kind: 'attack' });
+      totalRounds++;
+    }
+    if (state.combat) unfinished++;
+    else if (state.scene.passageId === 'victory') wins++;
+    else if (state.scene.passageId === 'defeat') losses++;
+    else throw new Error(`Unexpected practice outcome '${state.scene.passageId}'`);
+  }
+
+  return {
+    winPercent: (wins * 100) / PRACTICE_ODDS_RUNS,
+    lossPercent: (losses * 100) / PRACTICE_ODDS_RUNS,
+    unfinishedPercent: (unfinished * 100) / PRACTICE_ODDS_RUNS,
+    averageRounds: totalRounds / PRACTICE_ODDS_RUNS,
   };
 }

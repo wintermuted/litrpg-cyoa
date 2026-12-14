@@ -64,7 +64,8 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   off. The same screen is used in stories and Battler, and Battler results appear in a card on the battlefield.
 - **Battler practice page** at `#/battler`: pick a story opponent and its book's character
   or origin, or choose a [stock enemy](docs/story-format.md#combat-encounters) at level 1–10
-  with a default practice character. Then enter a full-screen battlefield with
+  with a default practice character. Preview estimated win/loss odds and average rounds
+  from seeded, attack-only practice fights. Then enter a full-screen battlefield with
   the enemy on the field and your commands and health in a bottom panel.
   Return to Battler to change your setup. Each fight and rematch restores starting
   stats and inventory; practice never reads or writes story saves, ending collections
