@@ -53,7 +53,7 @@ items:
     equip: { str: 2, dex: -2 }
   sigil: { name: Drowned sigil, description: A coral-crusted medallion. It feels like a key. }
   chalice: { name: Chalice of the Tide }
-  potion: { name: Healing potion, description: Restores 4 health in combat., heal: 4 }
+  potion: { name: Healing potion, description: Restores 4 health., heal: 4 }
 
 merchants:
   salvage:

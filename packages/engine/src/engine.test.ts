@@ -10,6 +10,7 @@ import {
   rollCheck,
   setEquipment,
   spendStatPoints,
+  consumeItem,
   type PlaytestEdits,
 } from './engine';
 import { createRng } from './rng';
@@ -97,6 +98,34 @@ describe('engine', () => {
     const door = choose(book, equipped, id);
     expect(door.equipment).toBeUndefined();
     expect(door.scene.markdown).toContain('Dexterity: 3.');
+  });
+
+  it('heals outside combat as a refreshing move without consuming dice', () => {
+    const yaml = TEST_YAML.replace(
+      'gold: Gold',
+      'gold: Gold\n  potion: { name: Potion, heal: 2 }',
+    ).replace('inventory: { gold: 2 }', 'inventory: { gold: 2, potion: 3 }');
+    const md = TEST_MD.replace('req: has(key)', 'req: has(key) && hp >= 5');
+    const out = compileFixture(yaml, md);
+    if (!out.book) throw new Error(out.errors.join('\n'));
+    const book = out.book;
+    const hurt = newGame(book, 42);
+    hurt.stats.hp = 1;
+    const id = choiceId(hurt, 'Open the door');
+
+    const once = consumeItem(book, hurt, 'potion');
+    expect(hurt.stats.hp).toBe(1);
+    expect(once.stats.hp).toBe(3);
+    expect(once.inventory.potion).toBe(2);
+    expect(once.rng).toBe(hurt.rng);
+    expect(once.scene.choices[id].locked).toBe(true);
+    const twice = consumeItem(book, once, 'potion');
+    expect(twice.stats.hp).toBe(5);
+    expect(twice.scene.choices[id].locked).toBe(false);
+    expect(() => consumeItem(book, twice, 'potion')).toThrow('full health');
+    expect(() => consumeItem(book, hurt, 'gold')).toThrow('not available');
+    const fight = combatBook();
+    expect(() => consumeItem(fight, newGame(fight, 1), 'potion')).toThrow('combat panel');
   });
 
   describe('playtesting', () => {

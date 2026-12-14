@@ -10,6 +10,7 @@ import {
   setEquipment,
   spendStatPoints,
   trade,
+  consumeItem,
   type BookDef,
   type DiceOverride,
   type GameState,
@@ -627,6 +628,9 @@ export function Reader({
         onSpendPoints={() => setDeferredLevelUp(null)}
         onEquipmentChange={(itemId) =>
           attempt(() => setEquipment(book, state, itemId), { keepScroll: true })
+        }
+        onUseItem={(itemId) =>
+          attempt(() => consumeItem(book, state, itemId), { keepScroll: true })
         }
       />
 

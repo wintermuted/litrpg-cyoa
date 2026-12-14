@@ -1,4 +1,5 @@
 import { effectiveStat, knownNpcs, type BookDef, type GameState } from '@litrpg-cyoa/engine';
+import { Inventory } from './Inventory';
 
 interface Props {
   book: BookDef;
@@ -7,6 +8,7 @@ interface Props {
   onToggleFlags: (show: boolean) => void;
   onSpendPoints: () => void;
   onEquipmentChange: (itemId?: string) => void;
+  onUseItem: (itemId: string) => void;
 }
 
 export function CharacterSheet({
@@ -16,9 +18,9 @@ export function CharacterSheet({
   onToggleFlags,
   onSpendPoints,
   onEquipmentChange,
+  onUseItem,
 }: Props) {
   const stats = book.stats.filter((s) => !s.hidden);
-  const items = book.items.filter((i) => (state.inventory[i.id] ?? 0) > 0);
   const threshold = book.leveling?.thresholds[state.level - 1] ?? 0;
   const nextThreshold = book.leveling?.thresholds[state.level];
   const origin = book.origins?.find((entry) => entry.id === state.player.origin);
@@ -84,7 +86,11 @@ export function CharacterSheet({
               </div>
               {ranged && (
                 <div className="bar" aria-hidden="true">
-                  <div style={{ transform: `scaleX(${Math.max(0, Math.min(100, pct)) / 100})` }} />
+                  <div
+                    style={{
+                      transform: `scaleX(${Math.max(0, Math.min(100, pct)) / 100})`,
+                    }}
+                  />
                 </div>
               )}
             </div>
@@ -92,49 +98,12 @@ export function CharacterSheet({
         })}
       </section>
 
-      <section>
-        <h3>Inventory</h3>
-        {state.combat && items.some((item) => item.equip) && (
-          <p className="muted">Change gear after combat.</p>
-        )}
-        {items.length === 0 ? (
-          <p className="muted">Empty-handed</p>
-        ) : (
-          <ul className="inventory">
-            {items.map((i) => (
-              <li key={i.id} title={i.description}>
-                <span>
-                  {i.name}
-                  {state.inventory[i.id] > 1 && (
-                    <span className="muted"> ×{state.inventory[i.id]}</span>
-                  )}
-                  {i.equip && (
-                    <small className="gear-modifiers muted">
-                      {state.equipment === i.id && 'Equipped · '}
-                      {Object.entries(i.equip)
-                        .map(
-                          ([id, mod]) =>
-                            `${mod > 0 ? '+' : ''}${mod} ${book.stats.find((stat) => stat.id === id)?.name ?? id}`,
-                        )
-                        .join(', ')}
-                    </small>
-                  )}
-                </span>
-                {i.equip && (
-                  <button
-                    className="ghost gear-action"
-                    disabled={!!state.combat}
-                    aria-label={`${state.equipment === i.id ? 'Remove' : 'Equip'} ${i.name}`}
-                    onClick={() => onEquipmentChange(state.equipment === i.id ? undefined : i.id)}
-                  >
-                    {state.equipment === i.id ? 'Remove' : 'Equip'}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <Inventory
+        book={book}
+        state={state}
+        onEquipmentChange={onEquipmentChange}
+        onUseItem={onUseItem}
+      />
 
       {npcs.length > 0 && (
         <section aria-label="NPC standing">

@@ -17,6 +17,7 @@ export {
   spendStatPoints,
   setEquipment,
   trade,
+  consumeItem,
   editPlaytestState,
   jumpToPassage,
   checkSave,
