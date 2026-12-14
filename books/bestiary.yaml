@@ -1,0 +1,18 @@
+enemies:
+  goblin:
+    name: Vault goblin
+    portrait: portraits/sunken-vault/buch-fool-goblin-shaman.webp
+    hp: 8
+    attack: 2
+    defense: 11
+    damage: 2
+    fleeDc: 10
+    growth: { hp: 3, attack: 1, defense: 1, damage: 1, fleeDc: 1 }
+  cave_rat:
+    name: Cave rat
+    hp: 5
+    attack: 1
+    defense: 10
+    damage: 1
+    fleeDc: 8
+    growth: { hp: 2, attack: 1, damage: 1 }

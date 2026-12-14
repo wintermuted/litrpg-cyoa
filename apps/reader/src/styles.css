@@ -567,6 +567,707 @@ button.ghost,
   gap: 0.75rem;
 }
 
+.topbar-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 1.25rem;
+}
+
+.topbar-links [aria-current='page'] {
+  color: var(--text);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+}
+
+.battler {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 2.5rem 1.5rem;
+}
+
+.battler-layout {
+  display: grid;
+  grid-template-columns: minmax(15rem, 1fr) minmax(0, 2fr);
+  gap: 2.5rem;
+}
+
+.battler-layout h2 {
+  margin: 0 0 0.5rem;
+  font-family: var(--serif);
+}
+
+.bestiary > p {
+  margin-top: 0;
+}
+
+.bestiary fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.bestiary-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.bestiary-list li + li {
+  margin-top: 0.75rem;
+}
+
+.bestiary-monster {
+  width: 100%;
+  padding: 1rem;
+  text-align: left;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.bestiary-monster[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+
+.bestiary-monster:not(:disabled):hover {
+  background: var(--surface);
+}
+
+.bestiary-monster img {
+  flex: none;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.bestiary-monster > span {
+  min-width: 0;
+  display: grid;
+  gap: 0.35rem;
+  overflow-wrap: anywhere;
+}
+
+.bestiary-monster span span {
+  font-size: 0.875rem;
+}
+
+.battler-origin {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 1.25rem;
+}
+
+.battler-origin select {
+  width: 100%;
+  min-height: 2.75rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.5rem;
+}
+
+.practice-character {
+  padding: 1.25rem 0;
+}
+
+.practice-character h3 {
+  margin: 0 0 0.75rem;
+}
+
+.practice-character p {
+  margin-bottom: 0;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.battle-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  margin: 0;
+}
+
+.battle-stats dt {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.battle-stats dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.battle-ready {
+  border-top: 1px solid var(--border);
+  padding-top: 1.25rem;
+}
+
+.battle-ready h3 {
+  margin: 0;
+}
+
+.battle-screen {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.battle-screen-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  border-bottom: 1px solid var(--border);
+  padding: 0.65rem clamp(0.85rem, 3vw, 2rem);
+}
+
+.battle-screen-header h1 {
+  font: 700 clamp(1.25rem, 3vw, 1.75rem) / 1.15 var(--serif);
+  margin: 0;
+}
+
+.battle-screen-header p {
+  margin: 0 0 0 auto;
+  overflow-wrap: anywhere;
+}
+
+.combat.combat-arena {
+  display: grid;
+  grid-template-rows: minmax(16rem, 1fr) auto;
+  padding: 0;
+  overflow: hidden;
+}
+
+.story .combat-arena {
+  grid-template-rows: minmax(clamp(16rem, 45dvh, 26rem), auto) auto;
+  margin-top: 1.5rem;
+}
+
+.battle-screen .combat-arena {
+  flex: 1;
+  border: 0;
+  border-radius: 0;
+}
+
+.combat-arena .combat-field {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 1rem;
+  background: #203839;
+  color: #fff8e6;
+  text-align: center;
+}
+
+.combat-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.combat-arena .combat-field header {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.combat-arena .combat-field :is(.portrait, .combat-silhouette) {
+  width: clamp(6rem, 27vmin, 16rem);
+  height: clamp(6rem, 27vmin, 16rem);
+  object-fit: cover;
+  border-radius: 12%;
+  border: 2px solid #eee0b7;
+  box-shadow: 0 0.55rem 1.5rem #081416b0;
+}
+
+.combat-arena .combat-field .combat-silhouette {
+  border: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 0.45rem 0.55rem #081416c2);
+}
+
+.combat-arena .combat-field header > div {
+  background: #122526;
+  padding: 0.4rem 0.85rem;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.combat-arena .combat-field h2 {
+  font-family: var(--serif);
+  margin: 0;
+}
+
+.combat-arena .combat-field p {
+  margin: 0;
+}
+
+.combat-arena .combat-field .health-bar {
+  width: min(100%, 16rem);
+}
+
+.combat-arena .combat-hud {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-areas: 'commands health' 'commands history';
+  align-items: start;
+  gap: 0.5rem clamp(1rem, 4vw, 3rem);
+  padding: 0.75rem clamp(0.85rem, 3vw, 2rem) 1rem;
+  border-top: 2px solid var(--accent);
+  background: var(--surface);
+}
+
+.combat-arena .combat-commands {
+  grid-area: commands;
+  min-width: 0;
+}
+
+.combat-arena .combat-health {
+  grid-area: health;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.combat-commands .toolbar-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.combat-commands .toolbar-actions svg {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+}
+
+.practice-character-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.combat-player-status {
+  flex: 1;
+  min-width: 0;
+}
+
+.combat-player-portrait {
+  width: 56px;
+  height: 56px;
+  border-color: var(--success);
+}
+
+.combat-player-initial {
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  color: var(--success);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+.combat-arena fieldset {
+  min-width: 0;
+  margin: 0.5rem 0 0;
+}
+
+.combat-log-toggle {
+  grid-area: history;
+  justify-self: start;
+}
+
+.combat-log-panel {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  width: min(22rem, 86vw);
+  padding: 1rem clamp(0.85rem, 3vw, 1.25rem);
+  border-right: 2px solid var(--accent);
+  background: var(--surface);
+  box-shadow: 0.5rem 0 2rem #0008;
+  animation: combat-log-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.combat-log-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.combat-log-panel h2 {
+  font: 700 1.25rem / 1.2 var(--serif);
+  margin: 0;
+}
+
+.combat-log-panel .combat-log {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.combat-log-panel .combat-log ol {
+  flex: 1;
+  max-height: none;
+  margin: 0;
+  padding-inline-start: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.combat-log-panel li + li {
+  margin-top: 0.35rem;
+}
+
+.combat-toasts {
+  position: fixed;
+  top: 0.75rem;
+  left: 50%;
+  z-index: 1000;
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+  width: min(32rem, calc(100vw - 1.5rem));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.combat-toast {
+  max-width: 100%;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: #122526f2;
+  color: #fff8e6;
+  box-shadow: 0 0.4rem 1.2rem #0007;
+  overflow-wrap: anywhere;
+  animation: combat-toast-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes combat-log-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+.combat-arena .combat-field header {
+  animation: combat-enemy-in 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes combat-enemy-in {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem) scale(0.8);
+  }
+}
+
+.combat-fx {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.combat-fx-item {
+  position: absolute;
+  translate: -50% -50%;
+  will-change: transform, opacity;
+}
+
+.combat-fx-float {
+  font: 800 clamp(1.6rem, 4vw, 2.4rem) / 1 var(--serif);
+  white-space: nowrap;
+  -webkit-text-stroke: 1px #0009;
+  text-shadow: 0 0.15rem 0.5rem #000c;
+}
+
+.combat-fx-damage {
+  color: #ffd166;
+}
+
+.combat-fx-miss {
+  color: #e8eef0;
+  font-size: clamp(1.2rem, 3vw, 1.6rem);
+}
+
+.combat-fx-heal {
+  color: #8fe39a;
+}
+
+.combat-fx-guard {
+  color: #9cc7ff;
+  font-size: clamp(1.2rem, 3vw, 1.6rem);
+}
+
+.combat-fx-xp {
+  color: #f3d27a;
+  font-size: clamp(1.2rem, 3vw, 1.6rem);
+}
+
+.combat-fx-slash {
+  width: clamp(7rem, 22vmin, 12rem);
+  height: clamp(7rem, 22vmin, 12rem);
+  background:
+    linear-gradient(135deg, transparent 44%, #fff8e6 48%, #ffd166 50%, transparent 56%),
+    linear-gradient(135deg, transparent 30%, #fff8e6aa 33%, transparent 37%),
+    linear-gradient(135deg, transparent 63%, #fff8e6aa 66%, transparent 70%),
+    radial-gradient(circle, #ffd16666, transparent 65%);
+  mix-blend-mode: screen;
+}
+
+.combat-fx-shield,
+.combat-fx-heal-ring,
+.combat-fx-ko-ring {
+  width: 9rem;
+  height: 9rem;
+  border-radius: 50%;
+}
+
+.combat-fx-ko-ring {
+  border: 3px solid #e8eef0;
+  box-shadow:
+    0 0 1.5rem #e8eef099,
+    inset 0 0 1.5rem #e8eef055;
+}
+
+.combat-fx-ko {
+  color: #e8eef0;
+  font-size: clamp(1.2rem, 3vw, 1.6rem);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.combat-fx-shield {
+  border: 3px solid #9cc7ff;
+  box-shadow:
+    0 0 1.5rem #9cc7ffaa,
+    inset 0 0 1.5rem #9cc7ff66;
+}
+
+.combat-fx-heal-ring {
+  border: 3px solid #8fe39a;
+  box-shadow:
+    0 0 1.5rem #8fe39aaa,
+    inset 0 0 1.5rem #8fe39a66;
+}
+
+.combat-fx-flash {
+  inset: 0;
+  translate: none;
+}
+
+.combat-fx-hurt {
+  background: radial-gradient(ellipse at center, transparent 45%, #c0392bcc 100%);
+}
+
+.combat-fx-banner {
+  font: 800 clamp(2.5rem, 9vw, 5rem) / 1 var(--serif);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-shadow:
+    0 0.2rem 0 #0008,
+    0 0 1.5rem currentColor;
+}
+
+.combat-fx-victory {
+  color: #f3d27a;
+}
+
+.combat-fx-defeat {
+  color: #e2604f;
+}
+
+.combat-fx-fled {
+  color: #e8eef0;
+}
+
+@keyframes combat-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.75rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .combat-log-panel,
+  .combat-toast,
+  .battle-result,
+  .combat-arena .combat-field header {
+    animation: none;
+  }
+}
+
+.battle-results {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: clamp(1rem, 4vw, 3rem);
+  background: #203839;
+}
+
+.battle-result {
+  width: min(100%, 30rem);
+  padding: clamp(1.25rem, 4vw, 2rem);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  box-shadow: 0 1rem 3rem #000a;
+  text-align: center;
+  animation: battle-result-in 360ms cubic-bezier(0.22, 1, 0.36, 1) 250ms both;
+}
+
+.battle-result h2 {
+  font: 700 clamp(1.35rem, 4vw, 1.75rem) / 1.2 var(--serif);
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.battle-result .toolbar-actions {
+  justify-content: center;
+  margin-block: 1rem 0.5rem;
+}
+
+.battle-result .combat-log {
+  margin-top: 1.25rem;
+  text-align: start;
+}
+
+.battle-result .combat-log h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+}
+
+.battle-result .combat-log ol {
+  max-height: min(12rem, 30dvh);
+  margin: 0;
+  padding-inline-start: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+@keyframes battle-result-in {
+  from {
+    opacity: 0;
+    transform: translateY(1rem) scale(0.96);
+  }
+}
+
+.health-bar {
+  position: relative;
+  width: 100%;
+  height: 0.7rem;
+  overflow: hidden;
+  border: 1px solid rgb(0 0 0 / 0.55);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.45);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.5);
+}
+
+.health-bar-trail,
+.health-bar-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+}
+
+.health-bar-fill {
+  background: var(--bar-fill);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25);
+}
+
+.health-bar-enemy {
+  --bar-fill: var(--failure);
+}
+
+.health-bar-player {
+  --bar-fill: var(--success);
+}
+
+/* Damage: the fill drops at once while a bright trail lingers, then drains to match. */
+.health-bar[data-change='damage'] .health-bar-trail {
+  background: #ffe08a;
+  transition: transform 650ms cubic-bezier(0.25, 1, 0.5, 1) 450ms;
+}
+
+/* Healing: the gain appears in a light tint first, then the fill rises into it. */
+.health-bar[data-change='heal'] .health-bar-trail {
+  background: #c8f7cf;
+}
+
+.health-bar[data-change='heal'] .health-bar-fill {
+  transition: transform 650ms cubic-bezier(0.25, 1, 0.5, 1) 450ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .health-bar .health-bar-trail,
+  .health-bar .health-bar-fill {
+    transition: none;
+  }
+}
+
+.combat-player-health {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.combat .health-bar {
+  margin-bottom: 1rem;
+}
+
+.combat-arena .health-bar {
+  margin: 0;
+}
+
+@media (max-width: 700px) {
+  .battler {
+    padding: 1.5rem 1rem;
+  }
+
+  .battler-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
+  }
+
+  .combat-arena .combat-hud {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'health' 'commands' 'history';
+  }
+
+  .bestiary-list {
+    max-height: 16rem;
+    overflow-y: auto;
+  }
+
+  .combat-portrait-heading .portrait {
+    width: 72px;
+    height: 72px;
+  }
+}
+
 .combat {
   padding: 1rem;
   border: 1px solid var(--accent);

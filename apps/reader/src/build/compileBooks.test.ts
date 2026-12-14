@@ -27,6 +27,21 @@ describe('bundled books', () => {
     expect(result.books.length).toBeGreaterThan(0);
   });
 
+  it('loads the shared bestiary and preserves the Vault goblin story encounter at level 1', () => {
+    expect(result.files.some((file) => file.endsWith('bestiary.yaml'))).toBe(true);
+    expect(result.stockEnemies.map((enemy) => enemy.id)).toContain('cave_rat');
+    expect(result.books.find((book) => book.slug === 'sunken-vault')?.enemies[0]).toMatchObject({
+      id: 'goblin',
+      level: 1,
+      hp: 8,
+      attack: 2,
+      defense: 11,
+      damage: 2,
+      fleeDc: 10,
+      xp: 50,
+    });
+  });
+
   it('covers bundled endings without witnessing soft-locks', () => {
     // Campaign-only books depend on carried-over values; they're covered from campaign starts below.
     for (const book of result.books.filter((entry) => !entry.campaignOnly)) {

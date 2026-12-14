@@ -1,6 +1,7 @@
 import { parse as parseYaml } from 'yaml';
 import { evaluate, FUNCTIONS, nameArg, parseExpr, splitRef, walkExpr } from './expr';
 import { parsePassages, walkNodes } from './passage';
+import { ENEMY_STATS, isEnemyLevel, MAX_ENEMY_LEVEL, scaleEnemy } from './enemies';
 import {
   ID_RE,
   TRACK_RE,
@@ -18,6 +19,7 @@ import {
   type OriginDef,
   type Passage,
   type StatDef,
+  type StockEnemy,
   type Trigger,
   type Value,
 } from './types';
@@ -36,6 +38,108 @@ export interface CompileOutput {
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+function portraitPath(
+  value: unknown,
+  where: string,
+  error: (message: string) => void,
+): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value === 'string' && /^(?:[\w-]+\/)*[\w-]+\.(avif|jpe?g|png|webp)$/i.test(value))
+    return value;
+  error(`'${where}.portrait' must be a relative AVIF, JPEG, PNG or WebP path`);
+  return undefined;
+}
+
+function readEnemyNumbers(
+  id: string,
+  def: Obj,
+  enemy: EnemyDef,
+  keys: readonly ((typeof ENEMY_STATS)[number] | 'xp')[],
+  error: (message: string) => void,
+): void {
+  for (const key of keys) {
+    if (def[key] === undefined && key !== 'hp') continue;
+    const value = def[key];
+    const positive = key === 'hp' || key === 'damage';
+    if (!isNum(value) || !Number.isSafeInteger(value) || value < (positive ? 1 : 0)) {
+      error(
+        `Enemy '${id}' ${key} must be a ${positive ? 'positive' : 'non-negative'} whole number`,
+      );
+    } else enemy[key] = value;
+  }
+}
+
+function fixedEnemy(id: string, def: Obj, error: (message: string) => void): EnemyDef {
+  const enemy: EnemyDef = {
+    id,
+    name: typeof def.name === 'string' ? def.name : id,
+    hp: 6,
+    attack: 0,
+    defense: 10,
+    damage: 2,
+    fleeDc: 10,
+  };
+  const portrait = portraitPath(def.portrait, `enemies.${id}`, error);
+  if (portrait) enemy.portrait = portrait;
+  readEnemyNumbers(id, def, enemy, ENEMY_STATS, error);
+  return enemy;
+}
+
+/** Compiles the shared, level-1 enemy templates without importing any story data. */
+export function compileBestiary(yamlText: string): {
+  stockEnemies: StockEnemy[];
+  errors: string[];
+} {
+  const errors: string[] = [];
+  const stockEnemies: StockEnemy[] = [];
+  let raw: unknown;
+  try {
+    raw = parseYaml(yamlText);
+  } catch (error) {
+    return { stockEnemies, errors: [`Invalid YAML: ${(error as Error).message}`] };
+  }
+  if (!isObj(raw) || !isObj(raw.enemies))
+    return { stockEnemies, errors: ["Expected an 'enemies' mapping"] };
+  for (const [id, def] of Object.entries(raw.enemies)) {
+    if (!ID_RE.test(id) || !isObj(def)) {
+      errors.push(`Enemy '${id}' must have a valid id and a stat mapping`);
+      continue;
+    }
+    const before = errors.length;
+    const error = (message: string) => errors.push(message);
+    for (const key of Object.keys(def)) {
+      if (!['name', 'portrait', 'growth', ...ENEMY_STATS].includes(key))
+        error(`Stock enemy '${id}' has unknown field '${key}'`);
+    }
+    if (typeof def.name !== 'string' || !def.name.trim()) error(`Stock enemy '${id}' needs a name`);
+    const stock: StockEnemy = { ...fixedEnemy(id, def, error), growth: {} };
+    if (def.growth !== undefined) {
+      if (!isObj(def.growth)) error(`Stock enemy '${id}' growth must be a stat mapping`);
+      else {
+        for (const key of Object.keys(def.growth)) {
+          if (!ENEMY_STATS.some((stat) => stat === key))
+            error(`Stock enemy '${id}' has unknown growth stat '${key}'`);
+        }
+        for (const stat of ENEMY_STATS) {
+          if (!Object.hasOwn(def.growth, stat)) continue;
+          const value = def.growth[stat];
+          if (!isNum(value) || !Number.isSafeInteger(value) || value < 0)
+            error(`Stock enemy '${id}' growth.${stat} must be a non-negative whole number`);
+          else stock.growth[stat] = value;
+        }
+      }
+    }
+    if (errors.length !== before) continue;
+    try {
+      scaleEnemy(stock, MAX_ENEMY_LEVEL);
+      stockEnemies.push(stock);
+    } catch (cause) {
+      error((cause as Error).message);
+    }
+  }
+  return { stockEnemies, errors };
+}
 
 const RESERVED = new Set<string>([
   'xp',
@@ -79,7 +183,12 @@ function hash(s: string): string {
  * BookDef. This is pure, with no file system access, so the reader, the build and a
  * future visual editor can all share it.
  */
-export function compileBook(slug: string, yamlText: string, files: SourceFile[]): CompileOutput {
+export function compileBook(
+  slug: string,
+  yamlText: string,
+  files: SourceFile[],
+  stockEnemies: readonly StockEnemy[] = [],
+): CompileOutput {
   const errors: string[] = [];
   const warnings: string[] = [];
   const err = (where: string, msg: string) =>
@@ -135,14 +244,8 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
     color: typeof coverRaw.color === 'string' ? coverRaw.color : '#3a3f58',
   };
   const playerRaw = mapping('player');
-  const portraitPath = (value: unknown, where: string): string | undefined => {
-    if (value === undefined) return undefined;
-    if (typeof value === 'string' && /^(?:[\w-]+\/)*[\w-]+\.(avif|jpe?g|png|webp)$/i.test(value))
-      return value;
-    err('book.yaml', `'${where}.portrait' must be a relative AVIF, JPEG, PNG or WebP path`);
-    return undefined;
-  };
-  const playerPortrait = portraitPath(playerRaw.portrait, 'player');
+  const bookError = (message: string) => err('book.yaml', message);
+  const playerPortrait = portraitPath(playerRaw.portrait, 'player', bookError);
   const player = {
     name: typeof playerRaw.name === 'string' ? playerRaw.name : 'Adventurer',
     ...(playerPortrait ? { portrait: playerPortrait } : {}),
@@ -341,31 +444,34 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
       err('book.yaml', `Enemy '${id}' must have a valid id and a stat mapping`);
       continue;
     }
-    const enemy: EnemyDef = {
-      id,
-      name: typeof def.name === 'string' ? def.name : id,
-      hp: 6,
-      attack: 0,
-      defense: 10,
-      damage: 2,
-      fleeDc: 10,
-    };
-    const enemyPortrait = portraitPath(def.portrait, `enemies.${id}`);
-    if (enemyPortrait) enemy.portrait = enemyPortrait;
-    for (const key of ['hp', 'attack', 'defense', 'damage', 'fleeDc', 'xp'] as const) {
-      if (def[key] === undefined && key !== 'hp') continue;
-      const value = def[key];
-      if (
-        !isNum(value) ||
-        !Number.isSafeInteger(value) ||
-        value < (key === 'hp' || key === 'damage' ? 1 : 0)
-      ) {
-        err(
-          'book.yaml',
-          `Enemy '${id}' ${key} must be a ${key === 'hp' || key === 'damage' ? 'positive' : 'non-negative'} whole number`,
-        );
-      } else enemy[key] = value;
+    let enemy: EnemyDef;
+    if (Object.hasOwn(def, 'stock')) {
+      const stock = stockEnemies.find((entry) => entry.id === def.stock);
+      if (!stock) {
+        bookError(`Enemy '${id}' references unknown stock enemy '${String(def.stock)}'`);
+        continue;
+      }
+      const level = def.level === undefined ? 1 : def.level;
+      if (!isEnemyLevel(level)) {
+        bookError(`Enemy '${id}' level must be a whole number from 1 to ${MAX_ENEMY_LEVEL}`);
+        continue;
+      }
+      for (const key of Object.keys(def)) {
+        if (!['stock', 'level', 'name', 'portrait', 'xp'].includes(key))
+          bookError(`Stock enemy reference '${id}' does not support '${key}'`);
+      }
+      enemy = { ...scaleEnemy(stock, level), id };
+      if (typeof def.name === 'string') enemy.name = def.name;
+      if (def.portrait !== undefined) {
+        const portrait = portraitPath(def.portrait, `enemies.${id}`, bookError);
+        if (portrait) enemy.portrait = portrait;
+      }
+    } else {
+      if (Object.hasOwn(def, 'level') || Object.hasOwn(def, 'growth'))
+        bookError(`Enemy '${id}' must reference a stock enemy to set level or growth`);
+      enemy = fixedEnemy(id, def, bookError);
     }
+    readEnemyNumbers(id, def, enemy, ['xp'], bookError);
     enemies.push(enemy);
     if (def.xp !== undefined && !leveling)
       err('book.yaml', `Enemy '${id}' XP requires leveling settings`);

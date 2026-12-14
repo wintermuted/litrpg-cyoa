@@ -286,6 +286,37 @@ Enemy `hp` is required; other defaults are `attack: 0`, `defense: 10`, `damage: 
 Values are whole numbers: health, damage and item healing must be positive; other enemy stats must be non-negative.
 Combat requires a player `hp` stat whose minimum permits zero. Player `str` and `dex` are optional (default modifiers are zero).
 
+For enemies shared across adventures, add templates to `books/bestiary.yaml`:
+
+```yaml
+enemies:
+  goblin:
+    name: Vault goblin
+    hp: 8
+    attack: 2
+    defense: 11
+    damage: 2
+    fleeDc: 10
+    growth: { hp: 3, attack: 1, defense: 1, damage: 1, fleeDc: 1 }
+```
+
+In the book's `book.yaml`, give the enemy a local ID and reference the stock template:
+
+```yaml
+enemies:
+  gate_guard: { stock: goblin, level: 3, name: Vault gate guard, xp: 50 }
+```
+
+Use the local ID (`gate_guard`) in combat directives. The level is fixed for the
+story, defaults to 1, and must be a whole number from 1 through 10. For each combat
+stat, the compiler uses `base + growth × (level − 1)`; omitted growth is zero.
+Growth values are non-negative whole numbers. A reference can override the
+name or portrait. XP is a fixed reward set in the book, not a scaled stat, and
+requires the book's leveling settings. Inline enemies still use their declared
+stats and have no level. Battler lets players try stock templates at any supported
+level with a default practice character, or fight a story enemy at its authored
+stats with that book's character.
+
 ```markdown
 ## guardian
 
@@ -308,7 +339,7 @@ Re-entering the encounter starts a fresh fight. Saves and undo retain enemy heal
 
 ## Music and sound
 
-Readers can turn on music and sound effects from the **Sound** settings (off by default).
+Music and sound effects are on by default; readers can turn them off or adjust volumes from the **Sound** settings.
 Sound effects play automatically for choices, dice, combat hits and misses, healing, victory,
 defeat, fleeing, level-ups, trades, gear changes and endings. Optionally choose the music in
 `book.yaml`:

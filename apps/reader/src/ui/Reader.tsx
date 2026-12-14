@@ -17,6 +17,7 @@ import {
   type GameState,
 } from '@litrpg-cyoa/engine';
 import { CharacterSheet } from './CharacterSheet';
+import { CombatEncounter, CombatLog, CombatFeedback, useCombatFinale } from './Combat';
 import { DiceRoll } from './DiceRoll';
 import { SaveMenu } from './SaveMenu';
 import { LevelUp } from './LevelUp';
@@ -173,17 +174,12 @@ export function Reader({
     return collectEnding(initial.state, stored.ids) ?? stored;
   });
   const originHeading = useRef<HTMLHeadingElement>(null);
-  const logRef = useRef<HTMLOListElement>(null);
   const [diceOverride, setDiceOverride] = useState<DiceOverride>();
   const override = debug ? diceOverride : undefined;
   const ending = state?.scene.ending
     ? book.endings?.find((entry) => entry.passage === state.scene.passageId)
     : undefined;
 
-  useEffect(() => {
-    const list = logRef.current;
-    if (list) list.scrollTop = list.scrollHeight;
-  }, [state]);
   const [deferredLevelUp, setDeferredLevelUp] = useState<string | null>(null);
   const [levelUpGeneration, setLevelUpGeneration] = useState(0);
   const [stateGeneration, setStateGeneration] = useState(0);
@@ -227,6 +223,7 @@ export function Reader({
   const [typedPassage, setTypedPassage] = useState<string>();
   const textRevealed = reducedMotion || typedPassage === passageKey;
   const finishTyping = useCallback(() => setTypedPassage(passageKey), [passageKey]);
+  const finale = useCombatFinale(book, state);
 
   const go = (
     next: GameState,
@@ -437,9 +434,6 @@ export function Reader({
   }
 
   const { scene } = state;
-  const enemy = book.enemies.find((e) => e.id === state.combat?.enemy);
-  const combatLog = [...(scene.combatLog ?? []), ...(state.combat?.log ?? [])];
-  const showCombatLog = !!state.combat || !!scene.combatLog;
   return (
     <div className="reader">
       <main className="story">
@@ -517,8 +511,18 @@ export function Reader({
           />
         )}
         {scene.lastRoll && <DiceRoll key={state.turn} roll={scene.lastRoll} />}
+        <CombatFeedback state={state} />
 
-        {showLevelUp && (
+        {finale && (
+          <CombatEncounter
+            book={book}
+            state={finale.state}
+            previous={finale.previous}
+            ended
+            onAction={() => {}}
+          />
+        )}
+        {showLevelUp && !finale && (
           <LevelUp
             key={`${stateGeneration}:${state.turn}:${state.level}:${state.statPoints}`}
             book={book}
@@ -533,18 +537,18 @@ export function Reader({
             }
           />
         )}
-        {reducedMotion ? (
+        {finale ? null : reducedMotion ? (
           <article className="passage" dangerouslySetInnerHTML={{ __html: html }} />
         ) : (
           <Typewriter html={html} skip={textRevealed} onDone={finishTyping} />
         )}
-        {!textRevealed && (
+        {!finale && !textRevealed && (
           <button className="ghost skip-typing" onClick={finishTyping}>
             Show full text
           </button>
         )}
 
-        {textRevealed && (
+        {!finale && textRevealed && (
           <div className="reveal" key={passageKey}>
             {!showLevelUp && !state.combat && scene.shop && (
               <Shop
@@ -560,100 +564,19 @@ export function Reader({
               />
             )}
 
-            {!showLevelUp && state.combat && enemy && (
-              <section className="combat" aria-label="Combat encounter">
-                <header
-                  className={
-                    enemy.portrait ? 'portrait-heading combat-portrait-heading' : undefined
-                  }
-                >
-                  {enemy.portrait && (
-                    <img
-                      className="portrait"
-                      src={`${import.meta.env.BASE_URL}${enemy.portrait}`}
-                      alt=""
-                      width={112}
-                      height={112}
-                    />
-                  )}
-                  <div>
-                    <h2>{enemy.name}</h2>
-                    <p>
-                      Enemy health: {state.combat.hp} / {enemy.hp} · Round {state.combat.round + 1}
-                    </p>
-                  </div>
-                </header>
-                <progress aria-label="Enemy health" value={state.combat.hp} max={enemy.hp} />
-                <div className="toolbar-actions">
-                  <button
-                    onClick={() =>
-                      attempt(
-                        () => combatAction(book, state, { kind: 'attack' }, override),
-                        undefined,
-                        { kind: 'combat', action: 'attack' },
-                      )
-                    }
-                  >
-                    Attack
-                  </button>
-                  <button
-                    onClick={() =>
-                      attempt(
-                        () => combatAction(book, state, { kind: 'defend' }, override),
-                        undefined,
-                        { kind: 'combat', action: 'defend' },
-                      )
-                    }
-                  >
-                    Defend
-                  </button>
-                  <button
-                    disabled={!state.combat.flee}
-                    onClick={() =>
-                      attempt(
-                        () => combatAction(book, state, { kind: 'flee' }, override),
-                        undefined,
-                        { kind: 'combat', action: 'flee' },
-                      )
-                    }
-                  >
-                    Flee
-                  </button>
-                </div>
-                <fieldset>
-                  <legend>Use item</legend>
-                  {book.items
-                    .filter((item) => item.heal)
-                    .map((item) => (
-                      <button
-                        key={item.id}
-                        disabled={!(state.inventory[item.id] > 0)}
-                        onClick={() =>
-                          attempt(
-                            () =>
-                              combatAction(book, state, { kind: 'item', item: item.id }, override),
-                            undefined,
-                            { kind: 'combat', action: 'item' },
-                          )
-                        }
-                      >
-                        {item.name} ({state.inventory[item.id] ?? 0})
-                      </button>
-                    ))}
-                  {!book.items.some((item) => item.heal) && <p>No healing items in this book.</p>}
-                </fieldset>
-              </section>
+            {!showLevelUp && (
+              <CombatEncounter
+                book={book}
+                state={state}
+                onAction={(action) =>
+                  attempt(() => combatAction(book, state, action, override), undefined, {
+                    kind: 'combat',
+                    action: action.kind,
+                  })
+                }
+              />
             )}
-            {showCombatLog && (
-              <section className="combat-log" aria-label="Combat log">
-                <h3>Combat log</h3>
-                <ol ref={logRef} aria-live="polite" aria-relevant="additions">
-                  {combatLog.map((line, index) => (
-                    <li key={index}>{line}</li>
-                  ))}
-                </ol>
-              </section>
-            )}
+            {!state.combat && <CombatLog state={state} />}
 
             {!showLevelUp &&
               !state.combat &&

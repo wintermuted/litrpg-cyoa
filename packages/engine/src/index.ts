@@ -29,7 +29,8 @@ export {
 export { journalView, type JournalView, type JournalLead } from './journal';
 export { npcStanding, knownNpcs } from './standing';
 export { storyMap, type StoryMap, type MapNode, type MapEdge, type MapEdgeKind } from './storyMap';
-export { compileBook, type CompileOutput, type SourceFile } from './compile';
+export { compileBook, compileBestiary, type CompileOutput, type SourceFile } from './compile';
+export { isEnemyLevel, MAX_ENEMY_LEVEL, scaleEnemy } from './enemies';
 export {
   CAMPAIGN_FUNCTIONS,
   abandonAdventure,

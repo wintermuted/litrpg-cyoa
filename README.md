@@ -34,9 +34,9 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   below the library and every book, to
   override them. Reduced motion disables animations, transitions and smooth passage scrolling.
   Preferences persist separately in browser storage; they never change game saves or book versions.
-- **Music and sound effects** (off by default): looping exploration and battle music, plus short
+- **Music and sound effects** (on by default; audio starts after your first click or key press): looping exploration and battle music, plus short
   cues for choices, dice, hits, misses, healing, victory, defeat, level-ups, trades and endings.
-  Turn sound on and adjust music and effects volume in the Sound settings. Undo and loading
+  Turn sound off and adjust music and effects volume in the Sound settings. Undo and loading
   change the music without replaying effects. Books can choose tracks per book, for combat
   and per passage ([details](docs/story-format.md#music-and-sound)). All audio is CC0 (see Credits).
 - **Install and read offline:** on HTTPS (or localhost), use your browser's Install app or
@@ -54,7 +54,21 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   older save, so export a backup before updating a long-running adventure.
 - **Flags** for story state, plus conditional text and choices that are hidden or locked until a condition is met.
 - **Dice and skill checks** such as `dex + 2d6 >= 9`, with an animated result.
-- **Round-based combat** against enemy stat blocks: Attack, Defend, Use item and Flee, with enemy health and a persistent combat log.
+- **Round-based combat** against enemy stat blocks in a JRPG-style battle screen: the enemy stands on a battlefield
+  (CC0 forest clearing, see Credits) and Attack, Defend, Use item, Flee and your portrait and health sit in a bottom
+  command panel, with action icons from the open-source [Lucide](https://lucide.dev) (ISC) set. Each combat message appears briefly as a toast at the top of the screen, and the full combat log opens
+  in a left sidebar. Hits, misses, damage and healing numbers, guarding, and victory, defeat and escape banners
+  animate on screen using the open-source [Motion](https://motion.dev) (MIT) and
+  [canvas-confetti](https://github.com/catdad/canvas-confetti) (ISC) libraries; reduced-motion settings turn them
+  off. The same screen is used in stories and Battler, and Battler results appear in a card on the battlefield.
+- **Battler practice page** at `#/battler`: pick a story opponent and its book's character
+  or origin, or choose a [stock enemy](docs/story-format.md#combat-encounters) at level 1–10
+  with a default practice character. Then enter a full-screen battlefield with
+  the enemy on the field and your commands and health in a bottom panel.
+  Return to Battler to change your setup. Each fight and rematch restores starting
+  stats and inventory; practice never reads or writes story saves, ending collections
+  or campaign progress. The arena uses the same combat engine, controls and log as
+  in-story encounters, without story passage effects, triggers or level-up prompts.
 - **XP and leveling** from passage rewards and combat victories, with configurable thresholds and a level-up screen to spend stat points.
 - **Triggers** such as "if health drops to 0, go to the death passage".
 - **Autosave, undo, three save slots and export/import** of saves, all stored in `localStorage`. There is no backend.
