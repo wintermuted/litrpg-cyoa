@@ -223,7 +223,7 @@ export function Reader({
   const [typedPassage, setTypedPassage] = useState<string>();
   const textRevealed = reducedMotion || typedPassage === passageKey;
   const finishTyping = useCallback(() => setTypedPassage(passageKey), [passageKey]);
-  const finale = useCombatFinale(book, state);
+  const finale = useCombatFinale(book, state ?? undefined);
 
   const go = (
     next: GameState,

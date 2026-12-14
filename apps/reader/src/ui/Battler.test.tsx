@@ -153,7 +153,7 @@ describe('battler and shared combat controls', () => {
     expect(html).not.toContain('Choose a monster');
   });
 
-  it.each([{ enemy: 'missing' }, { origin: 'missing' }])(
+  it.each<Record<string, string>>([{ enemy: 'missing' }, { origin: 'missing' }])(
     'recovers from an unavailable battle link (%j)',
     (invalid) => {
       const battleParams = new URLSearchParams({ book: 'practice', enemy: 'rat', ...invalid });

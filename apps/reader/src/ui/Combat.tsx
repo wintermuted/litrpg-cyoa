@@ -408,9 +408,8 @@ export function CombatFeedback({
   const fxLayer = useRef<HTMLDivElement>(null);
   const lastEnemy = useRef<{ x: number; y: number }>();
   const [toasts, setToasts] = useState<{ id: number; text: string; expires: number }[]>([]);
-  const [host, setHost] = useState<HTMLElement | null>(null);
+  const host = typeof document === 'undefined' ? null : document.body;
 
-  useEffect(() => setHost(document.body), []);
   useEffect(() => {
     const lines = newCombatLines(seen.current, log);
     seen.current = log;
