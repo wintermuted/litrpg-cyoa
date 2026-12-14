@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   combatAction,
   effectiveStat,
+  formatEnemyDamage,
   isEnemyLevel,
   MAX_ENEMY_LEVEL,
   newGame,
@@ -144,7 +145,7 @@ export function BattlerPage({
                         <span>
                           {stock
                             ? `Levels 1–${MAX_ENEMY_LEVEL}`
-                            : `${enemy.level ? `Level ${enemy.level} · ` : ''}${enemy.hp} HP · ${enemy.attack} attack · ${enemy.defense} defense`}
+                            : `${enemy.level ? `Level ${enemy.level} · ` : ''}${enemy.hp} HP · ${enemy.attack} attack · ${enemy.defense} defense · ${formatEnemyDamage(enemy.damage)} damage`}
                         </span>
                       </span>
                     </button>
@@ -247,8 +248,8 @@ function BattleSetup({
         <h3>Ready to face {enemy.name}?</h3>
         <p className="muted">
           {enemy.level !== undefined && `Level ${enemy.level} · `}
-          {enemy.hp} HP · Attack +{enemy.attack} · Defense {enemy.defense} · Damage {enemy.damage} ·
-          Escape difficulty {enemy.fleeDc}
+          {enemy.hp} HP · Attack +{enemy.attack} · Defense {enemy.defense} · Damage{' '}
+          {formatEnemyDamage(enemy.damage)} · Escape difficulty {enemy.fleeDc}
         </p>
         <a className="button" href={`#/battler/fight?${params}`}>
           Battle {enemy.name}

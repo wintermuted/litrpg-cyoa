@@ -1,13 +1,26 @@
-import type { EnemyDef, EnemyStat, StockEnemy } from './types';
+import type { EnemyDamage, EnemyDef, EnemyStat, StockEnemy } from './types';
 
 export const MAX_ENEMY_LEVEL = 10;
-export const ENEMY_STATS = [
+export const FIXED_ENEMY_STATS = [
   'hp',
   'attack',
   'defense',
-  'damage',
   'fleeDc',
-] as const satisfies readonly EnemyStat[];
+] as const satisfies readonly Exclude<EnemyStat, 'damage'>[];
+export const ENEMY_STATS = [...FIXED_ENEMY_STATS, 'damage'] as const;
+
+export function formatEnemyDamage(damage: EnemyDamage): string {
+  if (typeof damage === 'number') return String(damage);
+  const { count, sides, modifier } = damage;
+  return `${count}d${sides}${modifier > 0 ? '+' : ''}${modifier || ''}`;
+}
+
+export function rollEnemyDamage(damage: EnemyDamage, roll: (sides: number) => number): number {
+  if (typeof damage === 'number') return damage;
+  let total = damage.modifier;
+  for (let i = 0; i < damage.count; i++) total += roll(damage.sides);
+  return total;
+}
 
 export function isEnemyLevel(value: unknown): value is number {
   return (
@@ -21,13 +34,25 @@ export function scaleEnemy(stock: StockEnemy, level: number): EnemyDef {
     throw new Error(`Enemy level must be a whole number from 1 to ${MAX_ENEMY_LEVEL}`);
   const { growth, ...base } = stock;
   const enemy: EnemyDef = { ...base, level };
-  for (const stat of ENEMY_STATS) {
-    const value = base[stat] + (growth[stat] ?? 0) * (level - 1);
-    if (!Number.isSafeInteger(value))
+  const checkRange = (stat: EnemyStat, maximum: number) => {
+    if (!Number.isSafeInteger(maximum))
       throw new Error(
         `Enemy '${base.id}' ${stat} exceeds the safe integer range at level ${level}`,
       );
-    enemy[stat] = value;
+  };
+  for (const stat of FIXED_ENEMY_STATS) {
+    enemy[stat] = base[stat] + (growth[stat] ?? 0) * (level - 1);
+    checkRange(stat, enemy[stat]);
+  }
+  const damageGrowth = (growth.damage ?? 0) * (level - 1);
+  if (typeof base.damage === 'number') {
+    enemy.damage = base.damage + damageGrowth;
+    checkRange('damage', enemy.damage);
+  } else {
+    const { count, sides } = base.damage;
+    const modifier = base.damage.modifier + damageGrowth;
+    checkRange('damage', count * sides + modifier);
+    enemy.damage = { count, sides, modifier };
   }
   return enemy;
 }

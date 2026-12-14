@@ -13,6 +13,6 @@ enemies:
     hp: 5
     attack: 1
     defense: 10
-    damage: 1
+    damage: 1d2
     fleeDc: 8
     growth: { hp: 2, attack: 1, damage: 1 }

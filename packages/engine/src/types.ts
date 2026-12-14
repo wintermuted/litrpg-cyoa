@@ -59,6 +59,8 @@ export interface Combat {
   flee?: string;
 }
 
+export type EnemyDamage = number | { count: number; sides: number; modifier: number };
+
 export interface EnemyDef {
   id: string;
   name: string;
@@ -66,7 +68,7 @@ export interface EnemyDef {
   hp: number;
   attack: number;
   defense: number;
-  damage: number;
+  damage: EnemyDamage;
   fleeDc: number;
   xp?: number;
   level?: number;

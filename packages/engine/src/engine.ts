@@ -1,4 +1,5 @@
 import { effectiveStat, evaluate, splitRef, toNum, truthy, type EvalContext } from './expr';
+import { rollEnemyDamage } from './enemies';
 import { createRng, randomSeed, type DiceOverride } from './rng';
 import { walkNodes } from './passage';
 import {
@@ -653,8 +654,9 @@ export function combatAction(
   const defense = 10 + effectiveStat(book, next, 'dex') + (action.kind === 'defend' ? 5 : 0);
   const hit = roll(20) + enemy.attack;
   if (hit >= defense) {
-    next.stats.hp = clampStat(book, 'hp', Math.max(0, next.stats.hp - enemy.damage));
-    log(`${enemy.name} attack ${hit} vs ${defense}: dealt ${enemy.damage} damage.`);
+    const damage = rollEnemyDamage(enemy.damage, roll);
+    next.stats.hp = clampStat(book, 'hp', Math.max(0, next.stats.hp - damage));
+    log(`${enemy.name} attack ${hit} vs ${defense}: dealt ${damage} damage.`);
   } else log(`${enemy.name} attack ${hit} vs ${defense}: missed.`);
   if (next.stats.hp <= 0) {
     log('You were defeated.');
