@@ -224,7 +224,7 @@ export function setEquipment(book: BookDef, state: GameState, itemId?: string): 
 }
 
 /** Healing outside combat is an immutable move that never consumes RNG or replays effects. */
-export function useItem(book: BookDef, state: GameState, itemId: string): GameState {
+export function consumeItem(book: BookDef, state: GameState, itemId: string): GameState {
   if (state.combat) throw new Error('Use items from the combat panel during a fight');
   const item = book.items.find((entry) => entry.id === itemId);
   if (!item?.heal || !(state.inventory[itemId] > 0))

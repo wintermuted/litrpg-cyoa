@@ -10,7 +10,7 @@ import {
   setEquipment,
   spendStatPoints,
   trade,
-  useItem,
+  consumeItem,
   type BookDef,
   type DiceOverride,
   type GameState,
@@ -605,7 +605,9 @@ export function Reader({
         onEquipmentChange={(itemId) =>
           attempt(() => setEquipment(book, state, itemId), { keepScroll: true })
         }
-        onUseItem={(itemId) => attempt(() => useItem(book, state, itemId), { keepScroll: true })}
+        onUseItem={(itemId) =>
+          attempt(() => consumeItem(book, state, itemId), { keepScroll: true })
+        }
       />
 
       {saves}

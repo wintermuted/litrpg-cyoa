@@ -10,7 +10,7 @@ import {
   rollCheck,
   setEquipment,
   spendStatPoints,
-  useItem,
+  consumeItem,
   type PlaytestEdits,
 } from './engine';
 import { createRng } from './rng';
@@ -113,19 +113,19 @@ describe('engine', () => {
     hurt.stats.hp = 1;
     const id = choiceId(hurt, 'Open the door');
 
-    const once = useItem(book, hurt, 'potion');
+    const once = consumeItem(book, hurt, 'potion');
     expect(hurt.stats.hp).toBe(1);
     expect(once.stats.hp).toBe(3);
     expect(once.inventory.potion).toBe(2);
     expect(once.rng).toBe(hurt.rng);
     expect(once.scene.choices[id].locked).toBe(true);
-    const twice = useItem(book, once, 'potion');
+    const twice = consumeItem(book, once, 'potion');
     expect(twice.stats.hp).toBe(5);
     expect(twice.scene.choices[id].locked).toBe(false);
-    expect(() => useItem(book, twice, 'potion')).toThrow('full health');
-    expect(() => useItem(book, hurt, 'gold')).toThrow('not available');
+    expect(() => consumeItem(book, twice, 'potion')).toThrow('full health');
+    expect(() => consumeItem(book, hurt, 'gold')).toThrow('not available');
     const fight = combatBook();
-    expect(() => useItem(fight, newGame(fight, 1), 'potion')).toThrow('combat panel');
+    expect(() => consumeItem(fight, newGame(fight, 1), 'potion')).toThrow('combat panel');
   });
 
   describe('playtesting', () => {

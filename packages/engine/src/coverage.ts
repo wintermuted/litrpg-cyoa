@@ -6,7 +6,7 @@ import {
   setEquipment,
   spendStatPoints,
   trade,
-  useItem,
+  consumeItem,
 } from './engine';
 import { storyMap } from './storyMap';
 import type { BookDef, CombatAction, GameState } from './types';
@@ -175,7 +175,7 @@ export function* coverageSteps(
             if (maxHp === undefined || state.stats.hp < maxHp)
               for (const item of book.items)
                 if (item.heal && state.inventory[item.id] > 0)
-                  add(useItem(book, state, item.id), `${id}: use ${item.id}`);
+                  add(consumeItem(book, state, item.id), `${id}: use ${item.id}`);
             if (state.statPoints > 0)
               for (const stat of book.stats)
                 if (!stat.hidden && (stat.max === undefined || state.stats[stat.id] < stat.max))
