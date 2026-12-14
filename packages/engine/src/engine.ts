@@ -35,7 +35,16 @@ function withJournal(state: GameState, kind: JournalEntry['kind'], text: string)
 const hasPassage = (book: BookDef, id: unknown): id is string =>
   typeof id === 'string' && Object.hasOwn(book.passages, id);
 
-export function newGame(book: BookDef, seed: number = randomSeed(), originId?: string): GameState {
+/**
+ * `prepare` can adjust the fresh state before the start passage runs, so carried-over
+ * campaign values are visible to its text, effects and choices.
+ */
+export function newGame(
+  book: BookDef,
+  seed: number = randomSeed(),
+  originId?: string,
+  prepare?: (state: GameState) => void,
+): GameState {
   const origin = book.origins?.find((entry) => entry.id === originId);
   if (originId !== undefined && !origin) throw new Error(`Unknown origin '${originId}'`);
   const state: GameState = {
@@ -64,6 +73,7 @@ export function newGame(book: BookDef, seed: number = randomSeed(), originId?: s
     journal: [],
     scene: { passageId: book.start, markdown: '', choices: [], checks: [], ending: false },
   };
+  prepare?.(state);
   return enterPassage(book, state, book.start);
 }
 

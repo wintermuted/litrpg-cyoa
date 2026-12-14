@@ -7,7 +7,7 @@
       "{workspaceRoot}/package-lock.json",
       "{workspaceRoot}/tsconfig.base.json"
     ],
-    "books": ["{workspaceRoot}/books/**/*"]
+    "books": ["{workspaceRoot}/books/**/*", "{workspaceRoot}/campaigns/**/*"]
   },
   "targetDefaults": {
     "build": {

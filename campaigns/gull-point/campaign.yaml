@@ -1,0 +1,41 @@
+title: The Gull Point Affair
+author: wintermuted
+description: Two adventures, one investigator. Solve the wreck at Gull Point, then face the Admiralty inquest. What you prove, who trusts you and what you take all carry forward, and one bad bargain closes the inquest for good.
+cover:
+  emoji: '⚓'
+  color: '#33415c'
+start: light
+
+# Carried between adventures. Gull Point's hours until dawn are not.
+character:
+  stats: [wits, favors]
+  items: [warrant, loupe, watered_oil, ledger_page, dagny_statement, policy_copy]
+
+state:
+  vell_status: unknown # exposed | unproven | wrongly_named | bribed
+  wrongly_accused: ''
+  dagny_trust: 0
+
+adventures:
+  light:
+    book: gull-point-light
+    exports:
+      vell_status:
+        - { if: visited(bargain), value: bribed }
+        - { if: visited(justice), value: exposed }
+        - { if: visited(unproven), value: unproven }
+        - { value: wrongly_named }
+      wrongly_accused:
+        - { if: visited(wrong_name), expr: accused }
+        - { value: '' }
+      dagny_trust: npc.dagny
+  inquest:
+    book: gull-point-inquest
+    available: completed(light)
+    closed: vell_status == "bribed"
+    lockedText: Finish The Light at Gull Point first.
+    closedText: Vell's silver bought the tribunal's silence before it ever sat. The Marigold's claim was paid in full.
+    imports:
+      vell_status: vell_status
+      wrongly_accused: wrongly_accused
+      npc.dagny: dagny_trust

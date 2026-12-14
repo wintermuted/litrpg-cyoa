@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import books from 'virtual:books';
+import campaigns from 'virtual:campaigns';
+import { CampaignView } from './ui/Campaign';
 import { Library } from './ui/Library';
 import { Reader } from './ui/Reader';
 import { ReadingSettings, useSystemPreferences } from './ui/ReaderPreferences';
@@ -72,9 +74,13 @@ export function App() {
   const { hash, revision } = useHash();
   const match = /^#\/book\/([\w-]+)/.exec(hash);
   const book = match ? books.find((b) => b.slug === match[1]) : undefined;
+  const campaignMatch = /^#\/campaign\/([\w-]+)(\/play)?(?:[/?]|$)/.exec(hash);
+  const campaign = campaignMatch
+    ? campaigns.find((entry) => entry.slug === campaignMatch[1])
+    : undefined;
   const params = new URLSearchParams(hash.split('?')[1]);
 
-  const inLibrary = !match;
+  const inLibrary = !match && !campaignMatch;
 
   useEffect(() => scrollContentToTop('instant'), [revision]);
 
@@ -102,7 +108,26 @@ export function App() {
       </header>
       <div id={CONTENT_ID} className="app-content" tabIndex={-1}>
         <OfflineStatus />
-        {match ? (
+        {campaignMatch ? (
+          campaign ? (
+            <CampaignView
+              key={campaign.slug}
+              campaign={campaign}
+              books={books}
+              play={!!campaignMatch[2]}
+              reducedMotion={reducedMotion}
+              audio={audio}
+              footerSlot={runSlot}
+            />
+          ) : (
+            <main className="empty">
+              <h1>Campaign not found</h1>
+              <p>
+                <a href="#/">Back to the library</a>
+              </p>
+            </main>
+          )
+        ) : match ? (
           book ? (
             <Reader
               key={`${book.slug}:${revision}`}
@@ -122,7 +147,7 @@ export function App() {
             </main>
           )
         ) : (
-          <Library books={books} />
+          <Library books={books} campaigns={campaigns} />
         )}
       </div>
       <footer className="app-footer">

@@ -1,15 +1,23 @@
 import path from 'node:path';
 import type { Plugin } from 'vite';
-import { compileBooks } from './compileBooks';
+import { compileBooks, compileCampaigns } from './compileBooks';
 
-const VIRTUAL_ID = 'virtual:books';
-const RESOLVED_ID = '\0' + VIRTUAL_ID;
+const VIRTUAL_BOOKS = 'virtual:books';
+const VIRTUAL_CAMPAIGNS = 'virtual:campaigns';
+const RESOLVED = new Map([
+  [VIRTUAL_BOOKS, '\0' + VIRTUAL_BOOKS],
+  [VIRTUAL_CAMPAIGNS, '\0' + VIRTUAL_CAMPAIGNS],
+]);
 
 /**
- * Exposes every compiled book as `import books from 'virtual:books'`.
+ * Exposes every compiled book as `import books from 'virtual:books'` and every campaign as
+ * `import campaigns from 'virtual:campaigns'`.
  * Validation errors fail `vite build` and show in the dev server overlay.
  */
-export function booksPlugin(dir = 'books'): Plugin {
+export function booksPlugin(
+  dir = 'books',
+  campaignsDir = path.join(dir, '..', 'campaigns'),
+): Plugin {
   let root = process.cwd();
   return {
     name: 'litrpg-books',
@@ -17,24 +25,35 @@ export function booksPlugin(dir = 'books'): Plugin {
       root = config.root;
     },
     resolveId(id) {
-      return id === VIRTUAL_ID ? RESOLVED_ID : null;
+      return RESOLVED.get(id) ?? null;
     },
     load(id) {
-      if (id !== RESOLVED_ID) return null;
+      if (id !== RESOLVED.get(VIRTUAL_BOOKS) && id !== RESOLVED.get(VIRTUAL_CAMPAIGNS)) return null;
       const result = compileBooks(path.resolve(root, dir));
       result.files.forEach((f) => this.addWatchFile(f));
-      result.warnings.forEach((w) => this.warn(w));
-      if (result.errors.length)
-        this.error(`Book validation failed:\n  ${result.errors.join('\n  ')}`);
-      return `export default ${JSON.stringify(result.books)};`;
+      if (id === RESOLVED.get(VIRTUAL_BOOKS)) {
+        result.warnings.forEach((w) => this.warn(w));
+        if (result.errors.length)
+          this.error(`Book validation failed:\n  ${result.errors.join('\n  ')}`);
+        return `export default ${JSON.stringify(result.books)};`;
+      }
+      // Campaigns are checked against the books, so book errors surface from virtual:books.
+      const campaigns = compileCampaigns(path.resolve(root, campaignsDir), result.books);
+      campaigns.files.forEach((f) => this.addWatchFile(f));
+      campaigns.warnings.forEach((w) => this.warn(w));
+      if (campaigns.errors.length)
+        this.error(`Campaign validation failed:\n  ${campaigns.errors.join('\n  ')}`);
+      return `export default ${JSON.stringify(campaigns.campaigns)};`;
     },
     configureServer(server) {
-      const booksDir = path.resolve(root, dir);
-      server.watcher.add(booksDir);
+      const watched = [path.resolve(root, dir), path.resolve(root, campaignsDir)];
+      watched.forEach((folder) => server.watcher.add(folder));
       const reload = (file: string) => {
-        if (!path.resolve(file).startsWith(booksDir)) return;
-        const mod = server.moduleGraph.getModuleById(RESOLVED_ID);
-        if (mod) server.moduleGraph.invalidateModule(mod);
+        if (!watched.some((folder) => path.resolve(file).startsWith(folder))) return;
+        for (const resolved of RESOLVED.values()) {
+          const mod = server.moduleGraph.getModuleById(resolved);
+          if (mod) server.moduleGraph.invalidateModule(mod);
+        }
         server.ws.send({ type: 'full-reload' });
       };
       server.watcher.on('change', reload);

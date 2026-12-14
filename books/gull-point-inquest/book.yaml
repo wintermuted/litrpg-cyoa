@@ -1,0 +1,91 @@
+title: The Inquest at Gull Point
+author: wintermuted
+description: A month after the wreck, the Admiralty sits in judgment of the Marigold's insurance claim. Everything you found at Gull Point is evidence now, and so is everything you missed.
+campaignOnly: true
+cover:
+  emoji: "⚖️"
+  color: "#4a3b2a"
+start: chamber
+player:
+  name: Ilse Marrow
+
+origins:
+  constable:
+    name: Harbor constable
+    description: Your warrant still opens doors, and your seal still means something in court.
+    stats: { wits: 3, favors: 0 }
+    inventory: { warrant: 1 }
+  regular:
+    name: Tavern regular
+    description: The quay still owes you drinks, and the drinkers still owe you favors.
+    stats: { wits: 2, favors: 3 }
+  clerk:
+    name: Former insurance clerk
+    description: You can read an insurance claim the way a sailor reads a sky.
+    stats: { wits: 4, favors: 1 }
+    inventory: { loupe: 1 }
+
+endings:
+  upheld: The Verdict Holds
+  overturned: Vell Walks Free
+  reopened: The Case Reopened
+  dismissed: The Tide Goes Out
+
+stats:
+  recesses: { name: Recesses before the ruling, default: 3, min: 0, max: 3 }
+  weight: { name: Weight of evidence, default: 0, min: 0, max: 10 }
+  favors: { name: Favors owed to you, default: 1, min: 0, max: 5 }
+  wits: { name: Wits, default: 3, min: 0, max: 6 }
+
+items:
+  warrant: { name: Constable's warrant, description: Your seal keeps evidence in one piece and lets you subpoena records. }
+  loupe:
+    name: Jeweler's loupe
+    description: Faint stains and small print become plain. Equip it to read closely.
+    equip: { wits: 1 }
+  watered_oil:
+    name: Sample of lamp oil
+    description: Cloudy and separated. Someone cut it with seawater.
+  ledger_page:
+    name: Chandlery ledger page
+    description: Twelve gallons of lamp oil, delivered to Gull Point, charged to C. Vell.
+  dagny_statement:
+    name: Dagny's statement
+    description: She saw Vell's skiff row out to the lighthouse at dusk.
+  policy_copy:
+    name: Copy of the Marigold's policy
+    description: The cargo is insured for three times its worth. The beneficiary is C. Vell.
+
+# The campaign sets these from the outcome at Gull Point. The defaults only apply when the
+# book is opened on its own.
+flags:
+  vell_status: exposed
+  wrongly_accused: ""
+  dagny_called: false
+
+npcs:
+  dagny:
+    name: Dagny Rusk
+    thresholds: { hostile: -3, wary: -1, neutral: 0, friendly: 3, trusted: 5 }
+
+journal:
+  decisions:
+    carried_exposed:
+      text: At Gull Point you exposed Corwin Vell. Now his advocate wants the verdict overturned.
+      if: vell_status == "exposed"
+    carried_unproven:
+      text: At Gull Point your case against Vell fell apart. The inquest is your second chance.
+      if: vell_status == "unproven"
+    carried_wrong:
+      text: At Gull Point you let the wrong person take the blame. Vell never faced a court.
+      if: vell_status == "wrongly_named"
+  discoveries:
+    dagny_called: Dagny Rusk told the court what she saw at dusk.
+    weight_strong:
+      text: The weight of evidence is strong enough to carry the court.
+      if: (vell_status == "exposed" && weight >= 4) || weight >= 5
+  leads:
+    build_case:
+      text: Build the weight of evidence before the Admiral rules.
+      if: visited(floor)
+      until: visited(closing)

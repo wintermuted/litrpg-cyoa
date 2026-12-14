@@ -5,14 +5,19 @@ import {
   checkCoverage,
   choose,
   combatAction,
+  commitAdventure,
   journalView,
+  newCampaign,
   newGame,
   rollCheck,
   setEquipment,
+  startAdventure,
   trade,
+  updateAdventure,
+  type CampaignSave,
   type GameState,
 } from '@litrpg-cyoa/engine';
-import { compileBooks } from './compileBooks';
+import { compileBooks, compileCampaigns } from './compileBooks';
 
 describe('bundled books', () => {
   const result = compileBooks(fileURLToPath(new URL('../../../../books', import.meta.url)));
@@ -23,7 +28,8 @@ describe('bundled books', () => {
   });
 
   it('covers bundled endings without witnessing soft-locks', () => {
-    for (const book of result.books) {
+    // Campaign-only books depend on carried-over values; they're covered from campaign starts below.
+    for (const book of result.books.filter((entry) => !entry.campaignOnly)) {
       const report = checkCoverage(book);
       expect(report.softLocks, book.slug).toEqual([]);
       expect(report.uncoveredEndings, book.slug).toEqual([]);
@@ -230,4 +236,132 @@ describe('bundled books', () => {
       expect(title(path(constable, 'magistrate', 'accuse_vell', 'unproven'))).toBe('Case Unproven');
     });
   });
+});
+
+describe('The Gull Point Affair campaign', () => {
+  const result = compileBooks(fileURLToPath(new URL('../../../../books', import.meta.url)));
+  const compiled = compileCampaigns(
+    fileURLToPath(new URL('../../../../campaigns', import.meta.url)),
+    result.books,
+  );
+  const campaign = compiled.campaigns.find((entry) => entry.slug === 'gull-point')!;
+  const { books } = result;
+  const light = books.find((entry) => entry.slug === 'gull-point-light')!;
+  const inquest = books.find((entry) => entry.slug === 'gull-point-inquest')!;
+  const move = (state: GameState, target: string) => {
+    const book = state.bookSlug === light.slug ? light : inquest;
+    const choice = state.scene.choices.find((entry) => entry.target === target);
+    if (!choice || choice.locked)
+      throw new Error(`No open choice to '${target}' in '${state.scene.passageId}'`);
+    return choose(book, state, choice.id);
+  };
+  const path = (state: GameState, ...targets: string[]) => targets.reduce(move, state);
+  const playLight = (origin: string, play: (state: GameState) => GameState): CampaignSave => {
+    const started = startAdventure(
+      campaign,
+      books,
+      newCampaign(campaign, books, origin),
+      'light',
+      1,
+    );
+    return commitAdventure(campaign, books, updateAdventure(started, play(started.current!.game)));
+  };
+  const outcomes = {
+    justice: playLight('regular', (start) => {
+      const lamp = rollCheck(light, path(start, 'lighthouse', 'tamsin', 'lamp_room'), 0, 'max');
+      return path(
+        lamp,
+        'lighthouse_exit',
+        'quay',
+        'chandlery',
+        'ledger_favor',
+        'ledger_read',
+        'quay',
+        'docks',
+        'dagny_favor',
+        'dagny_talks',
+        'quay',
+        'magistrate',
+        'accuse_vell',
+        'justice',
+      );
+    }),
+    unproven: playLight('constable', (start) =>
+      path(start, 'magistrate', 'accuse_vell', 'unproven'),
+    ),
+    tamsin: playLight('regular', (start) =>
+      path(start, 'magistrate', 'accuse_tamsin', 'wrong_name'),
+    ),
+    dagny: playLight('clerk', (start) => path(start, 'magistrate', 'accuse_dagny', 'wrong_name')),
+    bargain: playLight('clerk', (start) =>
+      path(
+        start,
+        'chandlery',
+        'ledger_clerk',
+        'ledger_read',
+        'quay',
+        'counting_house',
+        'bribe_offer',
+        'bargain',
+      ),
+    ),
+  };
+  const enter = (save: CampaignSave, seed = 1) =>
+    startAdventure(campaign, books, save, 'inquest', seed).current!.game;
+
+  it('compiles without errors or warnings', () => {
+    expect(compiled.errors).toEqual([]);
+    expect(compiled.warnings).toEqual([]);
+    expect(inquest.campaignOnly).toBe(true);
+  });
+
+  it('exports each Gull Point outcome and closes the inquest after the bribe', () => {
+    expect(outcomes.justice.state).toEqual({
+      vell_status: 'exposed',
+      wrongly_accused: '',
+      dagny_trust: 3,
+    });
+    expect(outcomes.unproven.state.vell_status).toBe('unproven');
+    expect(outcomes.tamsin.state).toMatchObject({
+      vell_status: 'wrongly_named',
+      wrongly_accused: 'Tamsin Hale',
+    });
+    expect(outcomes.dagny.state.wrongly_accused).toBe('Dagny Rusk');
+    expect(outcomes.bargain.state.vell_status).toBe('bribed');
+    expect(outcomes.bargain.adventures.inquest.status).toBe('closed');
+    expect(outcomes.justice.adventures.inquest.status).toBe('available');
+    expect(() => enter(outcomes.bargain)).toThrow('not available');
+  });
+
+  it('carries evidence, favors and trust into the inquest', () => {
+    const exposed = enter(outcomes.justice);
+    expect(exposed.player).toEqual({ name: 'Ilse Marrow', origin: 'regular' });
+    expect(exposed.scene.markdown).toContain('in the dock in irons');
+    expect(exposed.inventory).toMatchObject({ watered_oil: 1, ledger_page: 1, dagny_statement: 1 });
+    expect(exposed.stats.favors).toBe(outcomes.justice.character.stats.favors);
+    const floor = move(exposed, 'floor');
+    expect(floor.scene.choices.find((choice) => choice.target === 'dagny_stand')?.locked).toBe(
+      false,
+    );
+
+    const accusedDagny = move(enter(outcomes.dagny), 'floor');
+    expect(accusedDagny.standing?.dagny).toBe(-3);
+    expect(accusedDagny.scene.choices.map((choice) => choice.target)).not.toContain('dagny_stand');
+    expect(accusedDagny.inventory.loupe).toBe(1);
+
+    const constable = move(enter(outcomes.unproven), 'floor');
+    expect(constable.scene.choices.find((choice) => choice.target === 'subpoena')?.locked).toBe(
+      false,
+    );
+  });
+
+  it('covers every inquest ending and choice from campaign starts', () => {
+    const starts = Object.entries(outcomes)
+      .filter(([name]) => name !== 'bargain')
+      .flatMap(([, save]) => [enter(save, 1), enter(save, 42)]);
+    const report = checkCoverage(inquest, { starts });
+    expect(report.softLocks).toEqual([]);
+    expect(report.uncoveredEndings).toEqual([]);
+    expect(report.uncoveredChoices).toEqual([]);
+  }, 30000);
 });
