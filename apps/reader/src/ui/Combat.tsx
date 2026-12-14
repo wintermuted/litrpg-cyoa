@@ -392,8 +392,9 @@ export function CombatEncounter({
                   disabled={ended || !!reason}
                   onClick={() => onAction({ kind: 'item', item: item.id })}
                 >
-                  {item.name} ({state.inventory[item.id] ?? 0})
-                  <br />
+                  <span>
+                    {item.name} ({state.inventory[item.id] ?? 0})
+                  </span>
                   <small>
                     {describeCombatItem(item)}
                     {reason && reason !== 'None owned' && ` · ${reason}`}
