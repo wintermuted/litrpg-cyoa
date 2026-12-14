@@ -518,6 +518,46 @@ button.ghost,
   color: var(--muted);
 }
 
+.skip-typing {
+  margin-top: 1rem;
+  font-size: 0.85rem;
+}
+
+.reveal > * {
+  animation: reveal-in 360ms ease-out both;
+}
+
+.reveal .choices > li {
+  animation: reveal-in 320ms ease-out both;
+}
+
+.reveal .choices > li:nth-child(2) {
+  animation-delay: 80ms;
+}
+
+.reveal .choices > li:nth-child(3) {
+  animation-delay: 160ms;
+}
+
+.reveal .choices > li:nth-child(4) {
+  animation-delay: 240ms;
+}
+
+.reveal .choices > li:nth-child(n + 5) {
+  animation-delay: 320ms;
+}
+
+@keyframes reveal-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .choices {
   list-style: none;
   padding: 0;
