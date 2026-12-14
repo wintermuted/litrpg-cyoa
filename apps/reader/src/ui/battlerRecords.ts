@@ -135,12 +135,13 @@ export function parseBattlerRecords(raw: string | null): BattlerRecords {
   if (!isObject(value) || !isObject(value.practice) || !isObject(value.gauntlet)) {
     return emptyBattlerRecords();
   }
-  const { runs, completed, best } = value.gauntlet;
+  const { runs, completed, best: rawBest } = value.gauntlet;
+  const best = isRunRecord(rawBest) ? rawBest : null;
   if (
     !isCount(runs) ||
     !isCount(completed) ||
     completed > runs ||
-    (best !== null && !isRunRecord(best)) ||
+    (rawBest !== null && best === null) ||
     (best === null) !== (runs === 0) ||
     (best?.wins === GAUNTLET_FIGHTS) !== completed > 0
   ) {
