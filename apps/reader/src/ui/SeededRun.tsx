@@ -23,34 +23,39 @@ export function RunIdentity({
     }
   };
   return (
-    <section className="seeded-run" aria-label="Run seed and sharing">
-      <p>
-        <strong>Seed:</strong> {state.runSeed ?? 'Unavailable for this older save'}
-        {' · '}
-        <strong>Origin:</strong>{' '}
-        {book.origins?.find((origin) => origin.id === state.player.origin)?.name ??
-          'Default (no origin)'}
-      </p>
-      <div className="toolbar-actions">
-        <button className="ghost" disabled={!link} onClick={copy}>
-          Copy run link
-        </button>
-        <button className="ghost" onClick={onEnterSeed}>
-          Start from seed
-        </button>
-      </div>
-      {message && (
-        <div role="status">
-          <p>{message}</p>
-          {link && (
-            <label>
-              Run link
-              <input readOnly value={link} onFocus={(event) => event.target.select()} />
-            </label>
-          )}
+    <details className="reading-settings run-identity" aria-label="Run seed and sharing">
+      <summary>
+        Run{' '}
+        <span className="muted">
+          <strong>Seed:</strong> {state.runSeed ?? 'Unavailable for this older save'}
+          {' · '}
+          <strong>Origin:</strong>{' '}
+          {book.origins?.find((origin) => origin.id === state.player.origin)?.name ??
+            'Default (no origin)'}
+        </span>
+      </summary>
+      <div className="settings-controls">
+        <div className="toolbar-actions">
+          <button className="ghost" disabled={!link} onClick={copy}>
+            Copy run link
+          </button>
+          <button className="ghost" onClick={onEnterSeed}>
+            Start from seed
+          </button>
         </div>
-      )}
-    </section>
+        {message && (
+          <div role="status">
+            <p>{message}</p>
+            {link && (
+              <label>
+                Run link
+                <input readOnly value={link} onFocus={(event) => event.target.select()} />
+              </label>
+            )}
+          </div>
+        )}
+      </div>
+    </details>
   );
 }
 

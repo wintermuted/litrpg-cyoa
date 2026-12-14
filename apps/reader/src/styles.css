@@ -204,6 +204,25 @@ button.ghost,
   font-weight: 600;
 }
 
+/* Hosts the reader's run panel; contributes no box of its own. */
+.footer-slot {
+  display: contents;
+}
+
+.run-identity summary .muted {
+  margin-left: 0.25rem;
+  font-weight: 400;
+}
+
+.run-identity .toolbar-actions,
+.run-identity [role='status'] {
+  flex-basis: 100%;
+}
+
+.run-identity [role='status'] p {
+  margin: 0 0 0.5rem;
+}
+
 .settings-controls {
   display: flex;
   flex-wrap: wrap;
@@ -229,7 +248,8 @@ button.ghost,
   min-width: 0;
 }
 
-.settings-controls select {
+.settings-controls select,
+.run-identity input {
   font: inherit;
   width: 100%;
   padding: 0.5rem;

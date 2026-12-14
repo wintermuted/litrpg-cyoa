@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { marked } from 'marked';
 import {
   checkSave,
@@ -92,12 +93,15 @@ export function Reader({
   startNew,
   reducedMotion,
   audio,
+  footerSlot,
 }: {
   book: BookDef;
   resumeSlot?: string;
   startNew?: boolean;
   reducedMotion: boolean;
   audio?: AudioPlayer;
+  /** Footer element that hosts the run seed panel; renders inline when absent. */
+  footerSlot?: HTMLElement | null;
 }) {
   const debug = new URLSearchParams(window.location.search).has('debug');
   const [linkedRun] = useState(() => readSeededRun(book, new URL(window.location.href)));
@@ -433,12 +437,17 @@ export function Reader({
           </p>
         )}
         {endingCollection}
-        <RunIdentity
-          key={`${state.runSeed}:${state.player.origin ?? ''}`}
-          book={book}
-          state={state}
-          onEnterSeed={() => setShowSeededRun(true)}
-        />
+        {(() => {
+          const identity = (
+            <RunIdentity
+              key={`${state.runSeed}:${state.player.origin ?? ''}`}
+              book={book}
+              state={state}
+              onEnterSeed={() => setShowSeededRun(true)}
+            />
+          );
+          return footerSlot ? createPortal(identity, footerSlot) : identity;
+        })()}
         <Journal book={book} state={state} defaultOpen={resumed} />
         {debug && (
           <PlaytestPanel

@@ -53,6 +53,7 @@ export function App() {
     setPreferences({ settings, error: writeReadingSettings(settings) });
   };
   const [sound, setSound] = useState(readAudioSettings);
+  const [runSlot, setRunSlot] = useState<HTMLDivElement | null>(null);
   const [audio] = useState(() => new AudioPlayer(import.meta.env.BASE_URL));
   useEffect(() => audio.setSettings(sound.settings), [audio, sound.settings]);
   useEffect(() => {
@@ -110,6 +111,7 @@ export function App() {
               startNew={params.has('new')}
               reducedMotion={reducedMotion}
               audio={audio}
+              footerSlot={runSlot}
             />
           ) : (
             <main className="empty">
@@ -124,6 +126,7 @@ export function App() {
         )}
       </div>
       <footer className="app-footer">
+        <div ref={setRunSlot} className="footer-slot" />
         <ReadingSettings
           settings={preferences.settings}
           error={preferences.error}
