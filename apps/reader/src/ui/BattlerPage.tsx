@@ -16,6 +16,7 @@ import {
 } from '@litrpg-cyoa/engine';
 import type { AudioPlayer } from '../audio/player';
 import { deriveCues, musicFor } from '../audio/cues';
+import { stockFightHref, storyFightHref } from './fightLinks';
 import {
   CombatBackdrop,
   CombatEncounter,
@@ -76,11 +77,15 @@ export function BattlerPage({
   stockEnemies = NO_STOCK_ENEMIES,
   audio,
   battleParams,
+  battleRevision = 0,
+  showBalanceLab = false,
 }: {
   books: BookDef[];
   stockEnemies?: readonly StockEnemy[];
   audio?: AudioPlayer;
   battleParams?: URLSearchParams;
+  battleRevision?: number;
+  showBalanceLab?: boolean;
 }) {
   const entries = useMemo<{ book: BookDef; enemy: EnemyDef; stock?: StockEnemy }[]>(
     () => [
@@ -127,6 +132,16 @@ export function BattlerPage({
   const rawGauntletSeed = battleParams?.get('gauntlet');
   const gauntletSeed =
     rawGauntletSeed && /^\d+$/.test(rawGauntletSeed) ? Number(rawGauntletSeed) : NaN;
+  const rawPracticeSeed = battleParams?.get('seed');
+  const practiceSeed =
+    rawPracticeSeed == null
+      ? undefined
+      : /^\d+$/.test(rawPracticeSeed)
+        ? Number(rawPracticeSeed)
+        : NaN;
+  const validPracticeSeed =
+    practiceSeed === undefined ||
+    (practiceSeed === practiceSeed >>> 0 && battleParams?.getAll('seed').length === 1);
   const inGauntlet = rawGauntletSeed != null;
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -163,14 +178,15 @@ export function BattlerPage({
   }
 
   if (inBattle) {
-    return !inGauntlet && battleEntry && validOrigin && validLevel ? (
+    return !inGauntlet && battleEntry && validOrigin && validLevel && validPracticeSeed ? (
       <BattleScreen
-        key={`${battleEntry.stock ? 'stock' : 'book'}:${battleEntry.book.slug}:${battleEntry.enemy.id}:${battleOrigin ?? ''}:${battleLevel}`}
+        key={`${battleRevision}:${battleParams}`}
         source={battleEntry.book}
         enemy={battleEntry.stock ? scaleEnemy(battleEntry.stock, battleLevel) : battleEntry.enemy}
         origin={battleOrigin}
         audio={audio}
         recordsError={recordsError}
+        practice={{ seed: practiceSeed, query: battleParams.toString() }}
         onPracticeFinish={(outcome, rounds, health) => {
           const key = practiceRecordKey(
             battleEntry.book.slug,
@@ -202,6 +218,7 @@ export function BattlerPage({
           Meet the bestiary. Pick a monster, choose your origin, and practice a fight. Each practice
           fight starts fresh. Your adventures and saves stay untouched.
         </p>
+        {showBalanceLab && <a href="#/battler/lab">Balance lab</a>}
       </header>
       {recordsError && (
         <p className="notice" role="status">
@@ -427,12 +444,9 @@ export function BattleSetup({
   const book = useMemo(() => practiceBook(source, enemy.id, enemy), [source, enemy]);
   const preview = useMemo(() => newGame(book, 1, origin || undefined), [book, origin]);
   const odds = useMemo(() => estimatePracticeOdds(book, origin || undefined), [book, origin]);
-  const params = new URLSearchParams(
-    stock
-      ? { stock: enemy.id, level: String(enemy.level) }
-      : { book: source.slug, enemy: enemy.id },
-  );
-  if (origin) params.set('origin', origin);
+  const fightHref = stock
+    ? stockFightHref(enemy.id, enemy.level ?? 1)
+    : storyFightHref(source, enemy, origin);
 
   return (
     <>
@@ -471,7 +485,7 @@ export function BattleSetup({
           {!!enemy.abilities?.length &&
             ` · Abilities: ${enemy.abilities.map(describeEnemyAbility).join(', ')}`}
         </p>
-        <a className="button" href={`#/battler/fight?${params}`}>
+        <a className="button" href={fightHref}>
           Battle {enemy.name}
         </a>
         <h4>Practice record</h4>
@@ -600,12 +614,45 @@ function GauntletResult({
   );
 }
 
+function PracticeSeed({ seed, query }: { seed: number; query: string }) {
+  const [message, setMessage] = useState('');
+  const params = new URLSearchParams(query);
+  params.set('seed', String(seed));
+  const hash = `#/battler/fight?${params}`;
+
+  useEffect(() => {
+    if (window.location.hash !== hash) {
+      window.history.replaceState(window.history.state, '', hash);
+    }
+  }, [hash]);
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(new URL(hash, window.location.href).href);
+      setMessage('Fight link copied.');
+    } catch {
+      setMessage('Could not copy the fight link. Copy it from the address bar.');
+    }
+  }
+
+  return (
+    <div className="toolbar-actions">
+      <span className="muted">Seed {seed}</span>
+      <button type="button" className="ghost" onClick={copyLink}>
+        Copy link
+      </button>
+      {message && <span role="status">{message}</span>}
+    </div>
+  );
+}
+
 function BattleScreen({
   source,
   enemy,
   origin,
   audio,
   gauntlet,
+  practice,
   recordsError,
   onPracticeFinish,
 }: {
@@ -614,6 +661,7 @@ function BattleScreen({
   origin?: string;
   audio?: AudioPlayer;
   gauntlet?: GauntletStage;
+  practice?: { seed?: number; query: string };
   recordsError: boolean;
   onPracticeFinish?: (outcome: PracticeOutcome, rounds: number, health: number) => void;
 }) {
@@ -622,10 +670,11 @@ function BattleScreen({
     () => (isGauntlet ? gauntletBook(enemy) : practiceBook(source, enemy.id, enemy)),
     [source, enemy, isGauntlet],
   );
+  const [seed, setSeed] = useState(() => (practice ? (practice.seed ?? randomSeed()) : undefined));
   const [initial] = useState(() =>
     gauntlet
       ? startGauntletFight(book, gauntlet.seed, gauntlet.carry)
-      : newGame(book, undefined, origin),
+      : newGame(book, seed, origin),
   );
   const [fight, setFight] = useState(initial);
   const finished = useRef(false);
@@ -664,6 +713,13 @@ function BattleScreen({
   useEffect(() => {
     heading.current?.focus();
   }, [title]);
+
+  function rematch(nextSeed: number) {
+    setSeed(nextSeed);
+    setFight(newGame(book, nextSeed, origin));
+    finished.current = false;
+    setError(undefined);
+  }
 
   function act(action: CombatAction) {
     if (finished.current || !fight.combat) return;
@@ -704,6 +760,9 @@ function BattleScreen({
           {fight.player.name}
           {originName && ` · ${originName}`} vs. {enemy.name}
         </p>
+        {practice && seed !== undefined && (
+          <PracticeSeed key={seed} seed={seed} query={practice.query} />
+        )}
         {gauntlet && fight.combat && odds && (
           <details>
             <summary>Estimated battle odds at fight start</summary>
@@ -747,15 +806,19 @@ function BattleScreen({
                 </h2>
                 <p>Your remaining health: {fight.stats.hp}.</p>
                 <div className="toolbar-actions">
-                  <button
-                    onClick={() => {
-                      setFight(newGame(book, undefined, origin));
-                      finished.current = false;
-                      setError(undefined);
-                    }}
-                  >
-                    Rematch
-                  </button>
+                  {seed !== undefined && (
+                    <>
+                      <button onClick={() => rematch(seed)}>Rematch (same dice)</button>
+                      <button
+                        onClick={() => {
+                          const nextSeed = randomSeed();
+                          rematch(nextSeed === seed ? (seed + 1) >>> 0 : nextSeed);
+                        }}
+                      >
+                        New dice
+                      </button>
+                    </>
+                  )}
                   <a href="#/battler" className="button ghost">
                     Change setup
                   </a>

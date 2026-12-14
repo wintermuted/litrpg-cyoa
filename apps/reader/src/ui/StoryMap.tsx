@@ -1,11 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { storyMap, type BookDef, type GameState, type MapEdgeKind } from '@litrpg-cyoa/engine';
+import {
+  storyMap,
+  type BookDef,
+  type EnemyDef,
+  type GameState,
+  type MapEdgeKind,
+} from '@litrpg-cyoa/engine';
+import { TestFightLink } from './TestFightLink';
 
 const NODE_W = 164;
 const NODE_H = 46;
 const COL_W = 214;
 const ROW_H = 64;
 const PAD = 18;
+const LINK_H = 28;
+
+type NodePosition = { x: number; y: number; height: number; enemy?: EnemyDef };
 
 const TONE: Record<MapEdgeKind, 'neutral' | 'good' | 'bad' | 'flee'> = {
   choice: 'neutral',
@@ -34,11 +44,20 @@ export function StoryMap({
   const layout = useMemo(() => {
     const map = storyMap(book);
     const rows = new Map<number, number>();
-    const position = new Map<string, { x: number; y: number }>();
+    const position = new Map<string, NodePosition>();
+    const enemies = new Map(book.enemies.map((enemy) => [enemy.id, enemy]));
+    const rowHeight =
+      ROW_H + (map.nodes.some((node) => node.enemyId && enemies.has(node.enemyId)) ? LINK_H : 0);
     for (const node of map.nodes) {
       const row = rows.get(node.depth) ?? 0;
       rows.set(node.depth, row + 1);
-      position.set(node.id, { x: PAD + node.depth * COL_W, y: PAD + row * ROW_H });
+      const enemy = node.enemyId ? enemies.get(node.enemyId) : undefined;
+      position.set(node.id, {
+        x: PAD + node.depth * COL_W,
+        y: PAD + row * rowHeight,
+        height: NODE_H + (enemy ? LINK_H : 0),
+        enemy,
+      });
     }
     const merged = new Map<
       string,
@@ -69,7 +88,7 @@ export function StoryMap({
       position,
       edges: [...merged.values()],
       width: PAD * 2 + (columns - 1) * COL_W + NODE_W,
-      height: PAD * 2 + (maxRows - 1) * ROW_H + NODE_H + 40,
+      height: PAD * 2 + maxRows * rowHeight + 22,
     };
   }, [book]);
 
@@ -82,14 +101,14 @@ export function StoryMap({
       point.x < box.scrollLeft ||
       point.x + NODE_W > box.scrollLeft + box.clientWidth ||
       point.y < box.scrollTop ||
-      point.y + NODE_H > box.scrollTop + box.clientHeight;
+      point.y + point.height > box.scrollTop + box.clientHeight;
     if (outside) {
       box.scrollLeft = point.x - (box.clientWidth - NODE_W) / 2;
-      box.scrollTop = point.y - (box.clientHeight - NODE_H) / 2;
+      box.scrollTop = point.y - (box.clientHeight - point.height) / 2;
     }
   }, [current, layout, open]);
 
-  const edgePath = (from: { x: number; y: number }, to: { x: number; y: number }) => {
+  const edgePath = (from: NodePosition, to: NodePosition) => {
     if (to.x > from.x) {
       const sx = from.x + NODE_W;
       const sy = from.y + NODE_H / 2;
@@ -100,8 +119,8 @@ export function StoryMap({
     // Backward or same-column links arc underneath both passages.
     const sx = from.x + NODE_W / 2 + 12;
     const tx = to.x + NODE_W / 2 - 12;
-    const sy = from.y + NODE_H;
-    const ty = to.y + NODE_H;
+    const sy = from.y + from.height;
+    const ty = to.y + to.height;
     const low = Math.max(sy, ty) + 22;
     return `M${sx},${sy} C${sx},${low} ${tx},${low} ${tx},${ty}`;
   };
@@ -181,36 +200,46 @@ export function StoryMap({
               node.endingTitle ??
               (node.start ? '▶ start' : node.terminal ? 'ending' : `${node.file}:${node.line}`);
             return (
-              <g
-                key={node.id}
-                className={classes}
-                transform={`translate(${point.x},${point.y})`}
-                role="button"
-                tabIndex={0}
-                aria-label={`Jump to ${node.id} (${details.join(', ')})`}
-                aria-current={node.id === current ? 'location' : undefined}
-                onClick={() => onJump(node.id)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    onJump(node.id);
-                  }
-                }}
-              >
-                <title>
-                  {[`${node.id} (${node.file}:${node.line})`, details.join(' · '), ...outcomes]
-                    .filter(Boolean)
-                    .join('\n')}
-                </title>
-                <rect width={NODE_W} height={NODE_H} rx={node.terminal ? 16 : 6} />
-                <text x={10} y={19} className="node-id">
-                  {clip(node.id, 21)}
-                  {node.triggerTarget ? ' ⚡' : ''}
-                </text>
-                <text x={10} y={36} className="node-sub">
-                  {clip(subtitle, 24)}
-                  {visits > 0 ? ` · ${visits}×` : ''}
-                </text>
+              <g key={node.id} transform={`translate(${point.x},${point.y})`}>
+                <g
+                  className={classes}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Jump to ${node.id} (${details.join(', ')})`}
+                  aria-current={node.id === current ? 'location' : undefined}
+                  onClick={() => onJump(node.id)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      onJump(node.id);
+                    }
+                  }}
+                >
+                  <title>
+                    {[`${node.id} (${node.file}:${node.line})`, details.join(' · '), ...outcomes]
+                      .filter(Boolean)
+                      .join('\n')}
+                  </title>
+                  <rect width={NODE_W} height={NODE_H} rx={node.terminal ? 16 : 6} />
+                  <text x={10} y={19} className="node-id">
+                    {clip(node.id, 21)}
+                    {node.triggerTarget ? ' ⚡' : ''}
+                  </text>
+                  <text x={10} y={36} className="node-sub">
+                    {clip(subtitle, 24)}
+                    {visits > 0 ? ` · ${visits}×` : ''}
+                  </text>
+                </g>
+                {point.enemy && (
+                  <foreignObject
+                    className="story-map-fight"
+                    y={NODE_H}
+                    width={NODE_W}
+                    height={LINK_H}
+                  >
+                    <TestFightLink book={book} enemy={point.enemy} origin={state.player.origin} />
+                  </foreignObject>
+                )}
               </g>
             );
           })}

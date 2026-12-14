@@ -70,7 +70,10 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   with a default practice character. Preview estimated win/loss odds and average rounds
   from seeded, attack-only practice fights. Then enter a full-screen battlefield with
   the enemy on the field and your commands and health in a bottom panel.
-  Return to Battler to change your setup. Each fight and rematch restores starting
+  Copy a single fight's link to share its setup and seed. The same actions with the
+  same seed produce the same rolls; choose **Rematch (same dice)** to replay or
+  **New dice** for a fresh seed. Return to Battler to change your setup.
+  Each fight and rematch restores starting
   stats and inventory; practice never reads or writes story saves, ending collections
   or campaign progress. The arena uses the same combat engine, controls and log as
   in-story encounters, without story passage effects, triggers or level-up prompts.
@@ -114,7 +117,12 @@ Add `?debug` **before the hash** in the reader URL, for example
 `http://localhost:5173/?debug#/book/sunken-vault`. The author panel can jump to any
 passage, edit stats/inventory/flags as JSON, edit XP and level, and force dice to
 their minimum, maximum or an exact value. A story map shows every passage and outcome;
-select a passage to jump there. Normal readers never see the panel or the map.
+select a passage to jump there, or use **Test this fight** on a combat passage to
+open a fresh Battler fight in a new tab with your current origin, if known.
+With `?debug` on, open **Balance lab** from Battler (`/?debug#/battler/lab`)
+to compare seeded win rates and average rounds by stock enemy level and by story
+origin. Each cell links to its practice fight; the lab flags very easy and
+near-impossible matchups. Normal readers never see the panel, map, or lab.
 Debug sessions support in-memory undo but never overwrite autosave or its undo history.
 Remove `?debug` to return to normal rolls; forced dice settings are never saved.
 See [playtest details](docs/story-format.md#author-playtesting) for entry and dice rules.
