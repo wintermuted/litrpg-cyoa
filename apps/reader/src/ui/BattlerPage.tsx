@@ -6,10 +6,12 @@ import {
   isEnemyLevel,
   MAX_ENEMY_LEVEL,
   newGame,
+  randomSeed,
   scaleEnemy,
   type BookDef,
   type CombatAction,
   type EnemyDef,
+  type GameState,
   type StockEnemy,
 } from '@litrpg-cyoa/engine';
 import type { AudioPlayer } from '../audio/player';
@@ -29,6 +31,18 @@ import {
   PRACTICE_ODDS_RUNS,
   STOCK_CHARACTER,
 } from './practiceBattle';
+import {
+  applyGauntletReward,
+  gauntletBook,
+  gauntletOpponents,
+  GAUNTLET_FIGHTS,
+  GAUNTLET_REWARDS,
+  startGauntletFight,
+  summarizeGauntletFight,
+  type GauntletCarry,
+  type GauntletReward,
+  type GauntletTotals,
+} from './gauntlet';
 
 const NO_STOCK_ENEMIES: readonly StockEnemy[] = [];
 
@@ -83,15 +97,30 @@ export function BattlerPage({
     [entry, level],
   );
   const inBattle = battleParams !== undefined;
+  const rawGauntletSeed = battleParams?.get('gauntlet');
+  const gauntletSeed =
+    rawGauntletSeed && /^\d+$/.test(rawGauntletSeed) ? Number(rawGauntletSeed) : NaN;
+  const inGauntlet = rawGauntletSeed != null;
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    document.title = `${inBattle ? 'Practice battle' : 'Battler'} · Lit RPG Adventures`;
+    document.title = `${inGauntlet ? 'Gauntlet' : inBattle ? 'Practice battle' : 'Battler'} · Lit RPG Adventures`;
     heading.current?.focus({ preventScroll: true });
-  }, [inBattle]);
+  }, [inBattle, inGauntlet]);
+
+  if (inGauntlet && stockEnemies.length && gauntletSeed === gauntletSeed >>> 0) {
+    return (
+      <GauntletRun
+        key={gauntletSeed}
+        seed={gauntletSeed}
+        stockEnemies={stockEnemies}
+        audio={audio}
+      />
+    );
+  }
 
   if (inBattle) {
-    return battleEntry && validOrigin && validLevel ? (
+    return !inGauntlet && battleEntry && validOrigin && validLevel ? (
       <BattleScreen
         key={`${battleEntry.stock ? 'stock' : 'book'}:${battleEntry.book.slug}:${battleEntry.enemy.id}:${battleOrigin ?? ''}:${battleLevel}`}
         source={battleEntry.book}
@@ -117,10 +146,11 @@ export function BattlerPage({
           Battler
         </h1>
         <p>
-          Meet the bestiary. Pick a monster, choose your origin, and practice a fight. Every battle
-          starts fresh. Your adventures and saves stay untouched.
+          Meet the bestiary. Pick a monster, choose your origin, and practice a fight. Each practice
+          fight starts fresh. Your adventures and saves stay untouched.
         </p>
       </header>
+      {stockEnemies.length > 0 && <GauntletEntry />}
       {!entry || !setupEnemy ? (
         <section className="empty">
           <h2>The bestiary is empty</h2>
@@ -213,6 +243,52 @@ export function BattlerPage({
   );
 }
 
+function GauntletEntry() {
+  const [seed] = useState(randomSeed);
+  return (
+    <section className="gauntlet-entry battle-ready" aria-labelledby="gauntlet-entry-title">
+      <h2 id="gauntlet-entry-title">Gauntlet</h2>
+      <p>
+        Face {GAUNTLET_FIGHTS} increasingly difficult opponents. Carry your health and items forward
+        and pick a reward after each win except the last. You can’t flee.
+      </p>
+      <a className="button" href={`#/battler/fight?gauntlet=${seed}`}>
+        Start Gauntlet
+      </a>
+    </section>
+  );
+}
+
+type GauntletProgress = { totals: GauntletTotals; carry?: GauntletCarry };
+type GauntletStage = GauntletProgress & {
+  seed: number;
+  onReward: (totals: GauntletTotals, carry: GauntletCarry) => void;
+};
+
+function GauntletRun({
+  seed,
+  stockEnemies,
+  audio,
+}: {
+  seed: number;
+  stockEnemies: readonly StockEnemy[];
+  audio?: AudioPlayer;
+}) {
+  const opponents = useMemo(() => gauntletOpponents(stockEnemies, seed), [stockEnemies, seed]);
+  const [progress, setProgress] = useState<GauntletProgress>({
+    totals: { wins: 0, rounds: 0, damageDealt: 0, damageTaken: 0 },
+  });
+  return (
+    <BattleScreen
+      key={progress.totals.wins}
+      source={STOCK_CHARACTER}
+      enemy={opponents[progress.totals.wins]}
+      audio={audio}
+      gauntlet={{ ...progress, seed, onReward: (totals, carry) => setProgress({ totals, carry }) }}
+    />
+  );
+}
+
 export function BattleSetup({
   source,
   enemy,
@@ -272,34 +348,107 @@ export function BattleSetup({
         <a className="button" href={`#/battler/fight?${params}`}>
           Battle {enemy.name}
         </a>
-        <div className="battle-odds" aria-live="polite" aria-atomic="true">
-          <h4>Estimated battle odds</h4>
-          <dl className="battle-stats">
-            <div>
-              <dt>Win</dt>
-              <dd>{odds.winPercent}%</dd>
-            </div>
-            <div>
-              <dt>Loss</dt>
-              <dd>{odds.lossPercent}%</dd>
-            </div>
-            {odds.unfinishedPercent > 0 && (
-              <div>
-                <dt>Unfinished</dt>
-                <dd>{odds.unfinishedPercent}%</dd>
-              </div>
-            )}
-            <div>
-              <dt>Average rounds</dt>
-              <dd>{odds.averageRounds.toFixed(1)}</dd>
-            </div>
-          </dl>
-        </div>
-        <p className="battle-odds-note muted">
-          Based on {PRACTICE_ODDS_RUNS} simulated fights, attacking every round without items or
-          fleeing. Fights still going at round {PRACTICE_ODDS_ROUND_LIMIT} count as unfinished.
-        </p>
+        <BattleOdds odds={odds} />
       </section>
+    </>
+  );
+}
+
+function BattleOdds({
+  odds,
+  heading = true,
+}: {
+  odds: ReturnType<typeof estimatePracticeOdds>;
+  heading?: boolean;
+}) {
+  return (
+    <>
+      <div className="battle-odds" aria-live="polite" aria-atomic="true">
+        {heading && <h4>Estimated battle odds</h4>}
+        <dl className="battle-stats">
+          <div>
+            <dt>Win</dt>
+            <dd>{odds.winPercent}%</dd>
+          </div>
+          <div>
+            <dt>Loss</dt>
+            <dd>{odds.lossPercent}%</dd>
+          </div>
+          {odds.unfinishedPercent > 0 && (
+            <div>
+              <dt>Unfinished</dt>
+              <dd>{odds.unfinishedPercent}%</dd>
+            </div>
+          )}
+          <div>
+            <dt>Average rounds</dt>
+            <dd>{odds.averageRounds.toFixed(1)}</dd>
+          </div>
+        </dl>
+      </div>
+      <p className="battle-odds-note muted">
+        Based on {PRACTICE_ODDS_RUNS} simulated fights, attacking every round without items or
+        fleeing. Fights still going at round {PRACTICE_ODDS_ROUND_LIMIT} count as unfinished.
+      </p>
+    </>
+  );
+}
+
+function GauntletResult({
+  stage,
+  fight,
+  enemy,
+}: {
+  stage: GauntletStage;
+  fight: GameState;
+  enemy: EnemyDef;
+}) {
+  const won = fight.scene.passageId === 'victory';
+  const totals = summarizeGauntletFight(stage.totals, fight);
+  const canContinue = won && totals.wins < GAUNTLET_FIGHTS;
+  return (
+    <>
+      <h2 id="battle-result-title">
+        {won ? `You defeated ${enemy.name}` : `${enemy.name} defeated you`}
+      </h2>
+      <p>Your remaining health: {fight.stats.hp}.</p>
+      {canContinue ? (
+        <div>
+          <h3>Choose one reward</h3>
+          <div className="toolbar-actions">
+            {GAUNTLET_REWARDS.map(({ id, label }) => (
+              <button
+                key={id}
+                onClick={() => stage.onReward(totals, applyGauntletReward(fight, id))}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <dl className="battle-stats">
+          <div>
+            <dt>Fights won</dt>
+            <dd>
+              {totals.wins} / {GAUNTLET_FIGHTS}
+            </dd>
+          </div>
+          <div>
+            <dt>Rounds</dt>
+            <dd>{totals.rounds}</dd>
+          </div>
+          <div>
+            <dt>Damage dealt</dt>
+            <dd>{totals.damageDealt}</dd>
+          </div>
+          <div>
+            <dt>Damage taken</dt>
+            <dd>{totals.damageTaken}</dd>
+          </div>
+        </dl>
+      )}
+      <CombatLog state={fight} />
     </>
   );
 }
@@ -309,14 +458,29 @@ function BattleScreen({
   enemy,
   origin,
   audio,
+  gauntlet,
 }: {
   source: BookDef;
   enemy: EnemyDef;
   origin?: string;
   audio?: AudioPlayer;
+  gauntlet?: GauntletStage;
 }) {
-  const book = useMemo(() => practiceBook(source, enemy.id, enemy), [source, enemy]);
-  const [fight, setFight] = useState(() => newGame(book, undefined, origin));
+  const isGauntlet = !!gauntlet;
+  const book = useMemo(
+    () => (isGauntlet ? gauntletBook(enemy) : practiceBook(source, enemy.id, enemy)),
+    [source, enemy, isGauntlet],
+  );
+  const [initial] = useState(() =>
+    gauntlet
+      ? startGauntletFight(book, gauntlet.seed, gauntlet.carry)
+      : newGame(book, undefined, origin),
+  );
+  const [fight, setFight] = useState(initial);
+  const odds = useMemo(
+    () => (isGauntlet ? estimatePracticeOdds(book, undefined, initial) : undefined),
+    [isGauntlet, book, initial],
+  );
   const [error, setError] = useState<string>();
   const heading = useRef<HTMLHeadingElement>(null);
   const originName = source.origins?.find((option) => option.id === origin)?.name;
@@ -324,12 +488,20 @@ function BattleScreen({
   const outcome = fight.combat || finale ? undefined : fight.scene.passageId;
   const title =
     outcome === 'victory'
-      ? 'Victory'
+      ? gauntlet
+        ? gauntlet.totals.wins + 1 === GAUNTLET_FIGHTS
+          ? 'Gauntlet victory'
+          : 'Fight won'
+        : 'Victory'
       : outcome === 'fled'
         ? 'Escaped'
         : outcome === 'defeat'
-          ? 'Defeat'
-          : 'Practice battle';
+          ? gauntlet
+            ? 'Gauntlet defeat'
+            : 'Defeat'
+          : gauntlet
+            ? `Gauntlet: Fight ${gauntlet.totals.wins + 1} of ${GAUNTLET_FIGHTS}`
+            : 'Practice battle';
   const track = fight.combat ? musicFor(book, fight) : null;
 
   useEffect(() => {
@@ -366,6 +538,12 @@ function BattleScreen({
           {fight.player.name}
           {originName && ` · ${originName}`} vs. {enemy.name}
         </p>
+        {gauntlet && fight.combat && odds && (
+          <details>
+            <summary>Estimated battle odds at fight start</summary>
+            <BattleOdds odds={odds} heading={false} />
+          </details>
+        )}
       </header>
       {error && (
         <p className="notice" role="alert">
@@ -385,29 +563,35 @@ function BattleScreen({
         <div className="battle-results">
           <CombatBackdrop />
           <section className="battle-result" aria-labelledby="battle-result-title">
-            <h2 id="battle-result-title">
-              {outcome === 'victory'
-                ? `You defeated ${enemy.name}`
-                : outcome === 'fled'
-                  ? `You escaped from ${enemy.name}`
-                  : `${enemy.name} defeated you`}
-            </h2>
-            <p>Your remaining health: {fight.stats.hp}.</p>
-            <div className="toolbar-actions">
-              <button
-                onClick={() => {
-                  setFight(newGame(book, undefined, origin));
-                  setError(undefined);
-                }}
-              >
-                Rematch
-              </button>
-              <a href="#/battler" className="button ghost">
-                Change setup
-              </a>
-            </div>
-            <p className="muted">Rematches restore your starting health and inventory.</p>
-            <CombatLog state={fight} />
+            {gauntlet ? (
+              <GauntletResult stage={gauntlet} fight={fight} enemy={enemy} />
+            ) : (
+              <>
+                <h2 id="battle-result-title">
+                  {outcome === 'victory'
+                    ? `You defeated ${enemy.name}`
+                    : outcome === 'fled'
+                      ? `You escaped from ${enemy.name}`
+                      : `${enemy.name} defeated you`}
+                </h2>
+                <p>Your remaining health: {fight.stats.hp}.</p>
+                <div className="toolbar-actions">
+                  <button
+                    onClick={() => {
+                      setFight(newGame(book, undefined, origin));
+                      setError(undefined);
+                    }}
+                  >
+                    Rematch
+                  </button>
+                  <a href="#/battler" className="button ghost">
+                    Change setup
+                  </a>
+                </div>
+                <p className="muted">Rematches restore your starting health and inventory.</p>
+                <CombatLog state={fight} />
+              </>
+            )}
           </section>
         </div>
       )}

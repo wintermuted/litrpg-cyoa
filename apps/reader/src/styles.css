@@ -592,6 +592,15 @@ button.ghost,
   gap: 2.5rem;
 }
 
+.gauntlet-entry {
+  margin-bottom: 2rem;
+}
+
+.gauntlet-entry h2 {
+  margin: 0;
+  font-family: var(--serif);
+}
+
 .battler-layout h2 {
   margin: 0 0 0.5rem;
   font-family: var(--serif);

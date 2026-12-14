@@ -12,6 +12,7 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
-    "@types/canvas-confetti": "^1.9.0"
+    "@types/canvas-confetti": "^1.9.0",
+    "jsdom": "^26.1.0"
   }
 }
