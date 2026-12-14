@@ -286,7 +286,7 @@ describe('battler and shared combat controls', () => {
     );
   });
 
-  it('records each finished fight once, counts rematches, and resets only Battler records', () => {
+  it('shares and replays practice dice, records each attempt once, and resets only Battler records', () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     const container = document.createElement('div');
@@ -325,36 +325,56 @@ describe('battler and shared combat controls', () => {
         });
       }
       expect(container.querySelector('h1')?.textContent).toBe('Victory');
+      return [...container.querySelectorAll('.battle-result .combat-log li')].map(
+        (entry) => entry.textContent,
+      );
     };
     const confirm = vi
       .spyOn(window, 'confirm')
       .mockReturnValueOnce(false)
       .mockReturnValueOnce(true);
     const random = vi.spyOn(Math, 'random').mockReturnValue(41 / 2 ** 32);
+    const originalUrl = window.location.href;
     try {
       localStorage.setItem(storyKey, 'story save');
       render();
       expect(container.querySelector('.bestiary')?.textContent).toContain('Not yet fought');
+      window.history.replaceState(null, '', `#/battler/fight?${battleParams}`);
+      const historyLength = window.history.length;
       render(battleParams);
-      win();
+      expect(window.location.hash).toBe(`#/battler/fight?${battleParams}&seed=41`);
+      expect(window.history.length).toBe(historyLength);
+      const sharedParams = new URLSearchParams(window.location.hash.split('?')[1]);
+      const rolls = win();
+      expect(rolls.length).toBeGreaterThan(1);
       expect(Object.values(loadBattlerRecords().practice)).toEqual([
         expect.objectContaining({ fights: 1, wins: 1 }),
       ]);
-      act(() => button('Rematch').click());
-      win();
+      act(() => button('Rematch (same dice)').click());
+      expect(win()).toEqual(rolls);
+      expect(window.location.hash).toBe(`#/battler/fight?${sharedParams}`);
+      act(() => button('New dice').click());
+      expect(window.location.hash).toBe(`#/battler/fight?${battleParams}&seed=42`);
+      expect(window.history.length).toBe(historyLength);
+      expect(win()).not.toEqual(rolls);
+      random.mockReturnValue(100 / 2 ** 32);
       render();
-      expect(container.querySelector('.bestiary')?.textContent).toContain('2 wins');
+      render(sharedParams);
+      expect(win()).toEqual(rolls);
+      render();
+      expect(container.querySelector('.bestiary')?.textContent).toContain('4 wins');
       expect(container.querySelector('.battle-ready:not(.gauntlet-entry)')?.textContent).toContain(
-        '2 wins',
+        '4 wins',
       );
       act(() => button('Reset Battler records').click());
-      expect(container.querySelector('.bestiary')?.textContent).toContain('2 wins');
+      expect(container.querySelector('.bestiary')?.textContent).toContain('4 wins');
       act(() => button('Reset Battler records').click());
       expect(container.querySelector('.bestiary')?.textContent).toContain('Not yet fought');
       expect(loadBattlerRecords().practice).toEqual({});
       expect(localStorage.getItem(storyKey)).toBe('story save');
     } finally {
       act(() => root.unmount());
+      window.history.replaceState(null, '', originalUrl);
       container.remove();
       localStorage.removeItem(BATTLER_RECORDS_KEY);
       localStorage.removeItem(storyKey);
@@ -380,18 +400,20 @@ describe('battler and shared combat controls', () => {
     expect(html).not.toContain('Choose a monster');
   });
 
-  it.each<Record<string, string>>([{ enemy: 'missing' }, { origin: 'missing' }])(
-    'recovers from an unavailable battle link (%j)',
-    (invalid) => {
-      const battleParams = new URLSearchParams({ book: 'practice', enemy: 'rat', ...invalid });
-      const html = renderToStaticMarkup(
-        <BattlerPage books={[source]} battleParams={battleParams} />,
-      );
-      expect(html).toContain('Battle not available');
-      expect(html).toContain('href="#/battler"');
-      expect(html).not.toContain('aria-label="Combat encounter"');
-    },
-  );
+  it.each<Record<string, string>>([
+    { enemy: 'missing' },
+    { origin: 'missing' },
+    { seed: '' },
+    { seed: '-1' },
+    { seed: '1.5' },
+    { seed: '4294967296' },
+  ])('recovers from an unavailable battle link (%j)', (invalid) => {
+    const battleParams = new URLSearchParams({ book: 'practice', enemy: 'rat', ...invalid });
+    const html = renderToStaticMarkup(<BattlerPage books={[source]} battleParams={battleParams} />);
+    expect(html).toContain('Battle not available');
+    expect(html).toContain('href="#/battler"');
+    expect(html).not.toContain('aria-label="Combat encounter"');
+  });
 
   it('shows both health bars, unavailable items, and story-specific flee restrictions', () => {
     const book = practiceBook(source, 'rat');
