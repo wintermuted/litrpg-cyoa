@@ -246,6 +246,41 @@ describe('battler and shared combat controls', () => {
     expect(healthSteps(poisoned.stats.hp, events, 10)).toEqual([tick.stats.hp]);
   });
 
+  it('explains unavailable cures and describes enemy-targeted items', () => {
+    const enemy = scaleEnemy(stockEnemies[0], 1);
+    const book = practiceBook(
+      {
+        ...STOCK_CHARACTER,
+        items: [
+          { id: 'antidote', name: 'Antidote', cures: ['poison'] },
+          { id: 'bomb', name: 'Stun bomb', inflicts: { kind: 'stun', rounds: 1 } },
+        ],
+        inventory: { antidote: 1, bomb: 1 },
+      },
+      enemy.id,
+      enemy,
+    );
+    const state = newGame(book, 1);
+    const itemButton = (name: string) => {
+      const wrapper = document.createElement('div');
+      wrapper.innerHTML = renderBattleMarkup(
+        <CombatEncounter book={book} state={state} onAction={() => undefined} />,
+      );
+      const button = [...wrapper.querySelectorAll('fieldset button')].find((entry) =>
+        entry.textContent?.startsWith(name),
+      );
+      if (!button) throw new Error(`Missing item button: ${name}`);
+      return button;
+    };
+    expect(itemButton('Antidote').hasAttribute('disabled')).toBe(true);
+    expect(itemButton('Antidote').textContent).toContain('No matching status to cure');
+    expect(itemButton('Stun bomb').textContent).toContain('Inflicts Stun on enemy (1 round)');
+    if (!state.combat) throw new Error('Expected combat');
+    applyStatus(state.combat, 'player', { kind: 'poison', rounds: 1, amount: 1 });
+    expect(itemButton('Antidote').hasAttribute('disabled')).toBe(false);
+    expect(itemButton('Antidote').textContent).toContain('Cures Poison');
+  });
+
   it('counts enemy retreat as a win in the attack-only simulator', () => {
     const enemy = {
       ...source.enemies[0],

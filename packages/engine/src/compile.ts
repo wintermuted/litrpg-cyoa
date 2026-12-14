@@ -443,6 +443,44 @@ export function compileBook(
           err('book.yaml', `Item '${id}' heal must be a positive whole number`);
         else item.heal = def.heal;
       }
+      if (def.cures !== undefined) {
+        const cures = def.cures;
+        if (cures === 'all') item.cures = cures;
+        else if (
+          Array.isArray(cures) &&
+          cures.length > 0 &&
+          cures.every(isStatusKind) &&
+          new Set(cures).size === cures.length
+        )
+          item.cures = cures;
+        else
+          err(
+            'book.yaml',
+            `Item '${id}' cures must be 'all' or a nonempty list of distinct statuses (poison, bleed, stun, weakened)`,
+          );
+      }
+      if (def.inflicts !== undefined) {
+        const where = `Item '${id}' inflicts`;
+        const inflicts = def.inflicts;
+        if (!isObj(inflicts)) err('book.yaml', `${where} must be a mapping`);
+        else {
+          const { status, rounds, amount } = inflicts;
+          const positiveWhole = (value: unknown): value is number =>
+            isNum(value) && Number.isSafeInteger(value) && value > 0;
+          for (const key of Object.keys(inflicts)) {
+            if (key !== 'status' && key !== 'rounds' && (key !== 'amount' || status === 'stun'))
+              err('book.yaml', `${where} has unknown field '${key}'`);
+          }
+          if (!isStatusKind(status))
+            err('book.yaml', `${where}.status must be 'poison', 'bleed', 'stun' or 'weakened'`);
+          else if (!positiveWhole(rounds))
+            err('book.yaml', `${where}.rounds must be a positive whole number`);
+          else if (status === 'stun') item.inflicts = { kind: status, rounds };
+          else if (!positiveWhole(amount))
+            err('book.yaml', `${where}.amount must be a positive whole number`);
+          else item.inflicts = { kind: status, rounds, amount };
+        }
+      }
       if (def.equip !== undefined) {
         const modifiers = Object.entries(mapping('equip', def, `items.${id}.equip`));
         if (modifiers.length === 0)

@@ -6,6 +6,7 @@ import {
   combatAction,
   compileBestiary,
   compileBook,
+  consumeItem,
   createRng,
   formatEnemyDamage,
   newGame,
@@ -25,10 +26,10 @@ enemies:
 `;
 const { stockEnemies, errors } = compileBestiary(yaml);
 
-function story(enemy: string, templates = stockEnemies, leveling = '') {
+function story(enemy: string, templates = stockEnemies, extra = '') {
   return compileBook(
     'test',
-    `title: Test\nstart: arena\n${leveling}stats: { hp: { default: 20, min: 0, max: 20 } }\nenemies:\n  guard: ${enemy}`,
+    `title: Test\nstart: arena\n${extra}stats: { hp: { default: 20, min: 0, max: 20 } }\nenemies:\n  guard: ${enemy}`,
     [
       {
         file: 'story.md',
@@ -38,6 +39,95 @@ function story(enemy: string, templates = stockEnemies, leveling = '') {
     templates,
   );
 }
+
+describe('combat status items', () => {
+  const itemStory = (items: string, inventory = '') =>
+    story('{ name: Guard, hp: 10 }', stockEnemies, `items:\n${items}\n${inventory}`);
+
+  it.each([
+    ['cures: []', 'cures must be'],
+    ['cures: [poison, poison]', 'cures must be'],
+    ['cures: [frozen]', 'cures must be'],
+    ['inflicts: { status: frozen, rounds: 1 }', 'inflicts.status'],
+    ['inflicts: { status: stun, rounds: 0 }', 'inflicts.rounds'],
+    ['inflicts: { status: poison, rounds: 2 }', 'inflicts.amount'],
+    ['inflicts: { status: stun, rounds: 1, amount: 1 }', "unknown field 'amount'"],
+    ['inflicts: { status: stun, rounds: 1, chance: 1 }', "unknown field 'chance'"],
+  ])('rejects invalid item effects: %s', (effect, message) => {
+    const { book, errors } = itemStory(`  item: { ${effect} }`);
+    expect(book).toBeUndefined();
+    expect(errors.join('\n')).toContain(message);
+  });
+
+  it('cures before the damage tick and spends only one copy for combined effects', () => {
+    const { book, errors } = itemStory(
+      '  antidote: { cures: [poison] }\n  tonic: { heal: 4, cures: all }',
+      'inventory: { antidote: 1, tonic: 1 }\n',
+    );
+    if (!book) throw new Error(errors.join('\n'));
+    const start = newGame(book, 1);
+    if (!start.combat) throw new Error('Expected combat');
+    const antidote = { kind: 'item', item: 'antidote' } as const;
+    expect(() => combatAction(book, start, antidote)).toThrow('No matching status to cure');
+    start.stats.hp = 5;
+    applyStatus(start.combat, 'player', { kind: 'poison', rounds: 1, amount: 9 });
+    applyStatus(start.combat, 'player', { kind: 'bleed', rounds: 3, amount: 2 });
+    const next = combatAction(book, start, antidote, 'min');
+    expect(next.stats.hp).toBe(3);
+    expect(next.inventory.antidote).toBe(0);
+    expect(next.combat?.statuses?.player).toEqual([{ kind: 'bleed', rounds: 2, amount: 2 }]);
+    expect(start.inventory.antidote).toBe(1);
+    expect(start.combat.statuses?.player).toHaveLength(2);
+
+    if (!next.combat) throw new Error('Expected combat');
+    applyStatus(next.combat, 'player', { kind: 'stun', rounds: 2 });
+    const restored = combatAction(book, next, { kind: 'item', item: 'tonic' }, 'min');
+    expect(restored.stats.hp).toBe(7);
+    expect(restored.inventory.tonic).toBe(0);
+    expect(restored.combat?.statuses?.player).toEqual([]);
+  });
+
+  it('guarantees infliction without an extra roll and starts it the next round', () => {
+    const { book, errors } = itemStory(
+      '  venom: { inflicts: { status: poison, rounds: 2, amount: 3 } }',
+      'inventory: { venom: 1 }\n',
+    );
+    if (!book) throw new Error(errors.join('\n'));
+    const start = newGame(book, 19);
+    const venom = { kind: 'item', item: 'venom' } as const;
+    const applied = combatAction(book, start, venom);
+    expect(applied).toEqual(combatAction(book, start, venom));
+    expect(applied.rng).toBe(combatAction(book, start, { kind: 'defend' }).rng);
+    const round = combatAction(book, start, venom, 'min');
+    expect(round.inventory.venom).toBe(0);
+    expect(round.combat).toMatchObject({
+      hp: 10,
+      statuses: { enemy: [{ kind: 'poison', rounds: 2, amount: 3 }] },
+    });
+    expect(combatAction(book, round, { kind: 'defend' }, 'min').combat?.hp).toBe(7);
+    if (!start.combat) throw new Error('Expected combat');
+    applyStatus(start.combat, 'player', { kind: 'stun', rounds: 1 });
+    const stunned = combatAction(book, start, venom, 'min');
+    expect(stunned.inventory.venom).toBe(1);
+    expect(stunned.combat?.statuses?.enemy).toEqual([]);
+  });
+
+  it('only uses the healing part of combined items outside combat', () => {
+    const { book, errors } = itemStory(
+      '  antidote: { cures: all }\n  tonic: { heal: 4, cures: all }',
+      'inventory: { antidote: 1, tonic: 1 }\n',
+    );
+    if (!book) throw new Error(errors.join('\n'));
+    const state = newGame(book, 1);
+    delete state.combat;
+    state.stats.hp = 5;
+    expect(() => consumeItem(book, state, 'antidote')).toThrow('not available');
+    expect(consumeItem(book, state, 'tonic')).toMatchObject({
+      stats: { hp: 9 },
+      inventory: { tonic: 0, antidote: 1 },
+    });
+  });
+});
 
 describe('stock enemies', () => {
   it('resolves reusable level-1 stats and grows each configured stat without changing the template', () => {

@@ -9,6 +9,7 @@ import {
   consumeItem,
 } from './engine';
 import { storyMap } from './storyMap';
+import { combatItemUnavailableReason } from './statuses';
 import type { BookDef, CombatAction, GameState } from './types';
 
 export interface CoverageOptions {
@@ -152,7 +153,7 @@ export function* coverageSteps(
           { kind: 'defend' },
           ...(state.combat.flee ? [{ kind: 'flee' } as const] : []),
           ...book.items
-            .filter((item) => item.heal && state.inventory[item.id] > 0)
+            .filter((item) => !combatItemUnavailableReason(item, state))
             .map((item): CombatAction => ({ kind: 'item', item: item.id })),
         ];
         for (const action of actions)
