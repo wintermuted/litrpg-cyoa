@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   abandonAdventure,
   campaignFinished,
@@ -291,14 +291,14 @@ export function CampaignView({
   const [load] = useState(() => readCampaign(campaign, books));
   const [save, setSave] = useState(load.save);
   const [notice, setNotice] = useState(load.notice);
-  const history = useRef<GameState[]>(load.undo);
+  const [history, setHistory] = useState<GameState[]>(load.undo);
 
   useEffect(() => {
     document.title = `${campaign.title} · Lit RPG Adventures`;
   }, [campaign.title]);
 
   const persist = (next: CampaignSave | null, undo: GameState[] = []) => {
-    history.current = undo;
+    setHistory(undo);
     setSave(next);
     if (next) setNotice(writeCampaign(campaign.slug, next, undo));
     else {
@@ -330,11 +330,11 @@ export function CampaignView({
           title: campaign.title,
           hubHref,
           initial: current.game,
-          history: history.current,
+          history,
           notice,
           onChange: (state, undo) => {
             const next = updateAdventure(save, state);
-            history.current = undo;
+            setHistory(undo);
             setSave(next);
             return writeCampaign(campaign.slug, next, undo);
           },

@@ -193,7 +193,9 @@ export function Reader({
     !!state && !!book.leveling && state.statPoints > 0 && deferredLevelUp !== levelUpKey;
 
   const campaignRef = useRef(campaign);
-  campaignRef.current = campaign;
+  useEffect(() => {
+    campaignRef.current = campaign;
+  });
   useEffect(() => {
     if (!state || !shouldWriteSave || debug) return;
     const play = campaignRef.current;
