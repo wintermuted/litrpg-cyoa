@@ -117,7 +117,10 @@ passage, edit stats/inventory/flags as JSON, edit XP and level, and force dice t
 their minimum, maximum or an exact value. A story map shows every passage and outcome;
 select a passage to jump there, or use **Test this fight** on a combat passage to
 open a fresh Battler fight in a new tab with your current origin, if known.
-Normal readers never see the panel or the map.
+With `?debug` on, open **Balance lab** from Battler (`/?debug#/battler/lab`)
+to compare seeded win rates and average rounds by stock enemy level and by story
+origin. Each cell links to its practice fight; the lab flags very easy and
+near-impossible matchups. Normal readers never see the panel, map, or lab.
 Debug sessions support in-memory undo but never overwrite autosave or its undo history.
 Remove `?debug` to return to normal rolls; forced dice settings are never saved.
 See [playtest details](docs/story-format.md#author-playtesting) for entry and dice rules.

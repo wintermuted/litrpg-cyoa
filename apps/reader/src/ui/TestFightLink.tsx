@@ -1,4 +1,5 @@
 import type { BookDef, EnemyDef } from '@litrpg-cyoa/engine';
+import { storyFightHref } from './fightLinks';
 
 export function TestFightLink({
   book,
@@ -9,13 +10,9 @@ export function TestFightLink({
   enemy: EnemyDef;
   origin?: string;
 }) {
-  const params = new URLSearchParams({ book: book.slug, enemy: enemy.id });
-  if (origin && book.origins?.some((option) => option.id === origin)) {
-    params.set('origin', origin);
-  }
   return (
     <a
-      href={`#/battler/fight?${params}`}
+      href={storyFightHref(book, enemy, origin)}
       target="_blank"
       rel="noopener"
       aria-label={`Test this fight: ${enemy.name} (opens in a new tab)`}

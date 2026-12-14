@@ -586,6 +586,54 @@ button.ghost,
   padding: 2.5rem 1.5rem;
 }
 
+.balance-grid {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.balance-grid table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+}
+
+.balance-grid :is(th, td) {
+  border: 1px solid var(--border);
+  text-align: center;
+}
+
+.balance-grid th {
+  padding: 0.4rem;
+  background: var(--surface-2);
+}
+
+.balance-grid th[scope='row'] {
+  position: sticky;
+  left: 0;
+  text-align: left;
+}
+
+.balance-grid td a {
+  display: block;
+  min-width: 5.8rem;
+  padding: 0.45rem 0.2rem;
+  font-size: 0.875rem;
+}
+
+.balance-grid td span {
+  display: block;
+  color: var(--text);
+}
+
+.balance-grid td[data-balance='Too easy'] {
+  background: color-mix(in srgb, var(--success) 17%, var(--surface));
+}
+
+.balance-grid td[data-balance='Near-impossible'] {
+  background: color-mix(in srgb, var(--failure) 17%, var(--surface));
+}
+
 .battler-layout {
   display: grid;
   grid-template-columns: minmax(15rem, 1fr) minmax(0, 2fr);

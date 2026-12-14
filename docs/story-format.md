@@ -486,6 +486,17 @@ seeded generator. This is an author convenience, not an access-control boundary.
   also offers the link during active combat. Battler uses fresh starting stats
   and inventory for your current origin, if known, and opens in a new tab so your
   playtest stays in place. The map is only shown with `?debug`.
+- **Balance lab:** open **Balance lab** from Battler with `?debug`, or visit
+  `/?debug#/battler/lab`. The stock grid compares every enemy level against the
+  stock practice character. Each book gets a table of its enemies versus every
+  authored origin (or the default character for books without origins).
+  Each cell uses the same deterministic, attack-only policy as Battler's win-odds
+  preview, with 100 seeds and a 40-round cap. The win rate is out of all 100
+  fights; average rounds includes unfinished fights at the cap. A win rate of
+  98% or higher is flagged **Too easy**, and 5% or lower **Near-impossible**.
+  These estimates don't account for items, fleeing, or story progression. Results
+  fill in one matchup at a time; each cell opens the corresponding fresh practice
+  battle without modifying story progress.
 - **Coverage checker:** expand **Soft-lock and coverage checker** and select **Check book
   coverage**. It starts isolated runs for every origin (or the default start in books
   without origins), without touching saves, undo or ending discoveries. Reports include
