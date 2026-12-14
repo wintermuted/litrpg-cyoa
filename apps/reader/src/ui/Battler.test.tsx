@@ -1,10 +1,16 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { combatAction, compileBestiary, compileBook, newGame } from '@litrpg-cyoa/engine';
-import { BattlerPage } from './BattlerPage';
+import {
+  combatAction,
+  compileBestiary,
+  compileBook,
+  newGame,
+  scaleEnemy,
+} from '@litrpg-cyoa/engine';
+import { BattlerPage, BattleSetup } from './BattlerPage';
 import { CombatEncounter, CombatLog, healthSteps, newCombatLines } from './Combat';
 import { combatEvents } from './combatEffects';
-import { practiceBook } from './practiceBattle';
+import { estimatePracticeOdds, practiceBook, STOCK_CHARACTER } from './practiceBattle';
 
 const compiled = compileBook(
   'practice',
@@ -92,6 +98,37 @@ describe('practice battles', () => {
   it('rejects unknown monsters rather than starting an unrelated story', () => {
     expect(() => practiceBook(source, 'missing')).toThrow("Unknown practice enemy 'missing'");
   });
+
+  it('repeats seeded estimates and uses the selected origin', () => {
+    const book = practiceBook(source, 'rat');
+    const odds = estimatePracticeOdds(book, 'fighter');
+    expect(estimatePracticeOdds(book, 'fighter')).toEqual(odds);
+    expect(odds.winPercent).toBeGreaterThan(estimatePracticeOdds(book).winPercent);
+  });
+
+  it('distinguishes easy wins, lethal losses, and fights that reach the round cap', () => {
+    const rat = source.enemies[0];
+    const harmless = { ...rat, hp: 1, damage: 0 };
+    const lethal = { ...rat, hp: 1_000_000, attack: 100 };
+    const stalemate = { ...lethal, damage: 0 };
+
+    expect(estimatePracticeOdds(practiceBook(source, rat.id, harmless))).toMatchObject({
+      winPercent: 100,
+      lossPercent: 0,
+      unfinishedPercent: 0,
+    });
+    expect(estimatePracticeOdds(practiceBook(source, rat.id, lethal))).toMatchObject({
+      winPercent: 0,
+      lossPercent: 100,
+      unfinishedPercent: 0,
+    });
+    expect(estimatePracticeOdds(practiceBook(source, rat.id, stalemate))).toEqual({
+      winPercent: 0,
+      lossPercent: 0,
+      unfinishedPercent: 100,
+      averageRounds: 40,
+    });
+  });
 });
 
 describe('battler and shared combat controls', () => {
@@ -102,6 +139,7 @@ describe('battler and shared combat controls', () => {
   it('offers stock battles even with no books and applies the chosen level in the arena', () => {
     const home = renderToStaticMarkup(<BattlerPage books={[]} stockEnemies={stockEnemies} />);
     expect(home).toContain('Opponent level');
+    expect(home).toContain('Estimated battle odds');
     expect(home).toContain('Damage 1d8+1');
     expect(home).toContain('href="#/battler/fight?stock=wolf&amp;level=1"');
     const battleParams = new URLSearchParams({ stock: 'wolf', level: '4' });
@@ -113,6 +151,24 @@ describe('battler and shared combat controls', () => {
     expect(html).toContain('Damage 1d8+4');
     expect(html).toContain('Healing potion (1)');
     expect(html).toContain('class="combat-silhouette"');
+  });
+
+  it('renders different win odds for different stock opponent levels', () => {
+    const renderSetup = (level: number) =>
+      renderToStaticMarkup(
+        <BattleSetup
+          source={STOCK_CHARACTER}
+          enemy={scaleEnemy(stockEnemies[0], level)}
+          origin=""
+          stock
+        />,
+      );
+    const winPercent = (html: string) => Number(html.match(/<dt>Win<\/dt><dd>([\d.]+)%/)?.[1]);
+    const lowLevel = renderSetup(1);
+    const highLevel = renderSetup(4);
+    expect(lowLevel).toContain('Average rounds');
+    expect(lowLevel).toContain('without items or fleeing');
+    expect(winPercent(lowLevel)).toBeGreaterThan(winPercent(highLevel));
   });
 
   it('rejects an unsupported stock battle level instead of starting another fight', () => {

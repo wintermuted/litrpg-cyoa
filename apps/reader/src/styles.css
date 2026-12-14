@@ -710,6 +710,18 @@ button.ghost,
   margin: 0;
 }
 
+.battle-odds {
+  margin-top: 1.25rem;
+}
+
+.battle-odds h4 {
+  margin: 0 0 0.5rem;
+}
+
+.battle-odds-note {
+  font-size: 0.875rem;
+}
+
 .battle-screen {
   display: flex;
   flex-direction: column;
