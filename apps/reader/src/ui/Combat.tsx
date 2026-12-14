@@ -3,8 +3,10 @@ import { Footprints, Shield, Sword } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import {
   formatEnemyDamage,
+  statusNames,
   type BookDef,
   type CombatAction,
+  type CombatStatus,
   type GameState,
 } from '@litrpg-cyoa/engine';
 import {
@@ -34,7 +36,11 @@ export function healthSteps(start: number, events: readonly CombatEvent[], max: 
   let hp = start;
   for (const event of events) {
     if (event.kind === 'heal') hp = Math.min(max, hp + event.amount);
-    else if (event.kind === 'player-hit') hp = Math.max(0, hp - event.amount);
+    else if (
+      event.kind === 'player-hit' ||
+      (event.kind === 'status-damage' && event.side === 'player')
+    )
+      hp = Math.max(0, hp - event.amount);
     else continue;
     steps.push(hp);
   }
@@ -63,7 +69,11 @@ export function useCombatFinale(book: BookDef, state: GameState | undefined) {
       const events = combatEvents(lines);
       const won = events.find((event) => event.kind === 'victory');
       const dealt = events.reduce(
-        (sum, event) => sum + (event.kind === 'enemy-hit' ? event.amount : 0),
+        (sum, event) =>
+          sum +
+          (event.kind === 'enemy-hit' || (event.kind === 'status-damage' && event.side === 'enemy')
+            ? event.amount
+            : 0),
         0,
       );
       const enemyHp = Math.max(0, last.combat.hp - dealt);
@@ -79,6 +89,7 @@ export function useCombatFinale(book: BookDef, state: GameState | undefined) {
             ...last.combat,
             hp: won?.kind === 'victory' && !won.retreat ? 0 : enemyHp,
             log,
+            statuses: { player: [], enemy: [] },
           },
         },
       });
@@ -298,6 +309,7 @@ export function CombatEncounter({
                 <strong>Heavy attack incoming.</strong> Defend now to raise your defense.
               </p>
             )}
+            <StatusBadges label="Enemy status effects" statuses={combat.statuses?.enemy} />
           </div>
         </header>
         <HealthBar
@@ -326,6 +338,7 @@ export function CombatEncounter({
               from={previous?.stats.hp}
               steps={playerSteps}
             />
+            <StatusBadges label="Your status effects" statuses={combat.statuses?.player} />
           </div>
         </div>
         <div className="combat-commands" role="group" aria-label="Battle commands">
@@ -407,12 +420,25 @@ export function newCombatLines(
   return next.slice(continues ? previous.length : 0);
 }
 
+function StatusBadges({ label, statuses }: { label: string; statuses?: CombatStatus[] }) {
+  if (!statuses?.length) return null;
+  return (
+    <ul className="combat-statuses" aria-label={label}>
+      {statuses.map(({ kind, rounds }) => (
+        <li key={kind}>
+          {statusNames[kind]} · {rounds} {rounds === 1 ? 'round' : 'rounds'}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const toastTone = (text: string) =>
   text.includes(': critical hit, ')
     ? ' combat-toast-critical'
     : text.includes(': fumble, ')
       ? ' combat-toast-fumble'
-      : enemyAbilityMessage(text.replace(/^Round \d+: /, ''))
+      : /^Round \d+: Status: /.test(text) || enemyAbilityMessage(text.replace(/^Round \d+: /, ''))
         ? ' combat-toast-ability'
         : '';
 

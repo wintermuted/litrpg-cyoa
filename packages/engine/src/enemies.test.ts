@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyStatus,
   checkSave,
+  clearStatus,
   combatAction,
   compileBestiary,
   compileBook,
@@ -23,10 +25,10 @@ enemies:
 `;
 const { stockEnemies, errors } = compileBestiary(yaml);
 
-function story(enemy: string, templates = stockEnemies) {
+function story(enemy: string, templates = stockEnemies, leveling = '') {
   return compileBook(
     'test',
-    `title: Test\nstart: arena\nstats: { hp: { default: 20, min: 0, max: 20 } }\nenemies:\n  guard: ${enemy}`,
+    `title: Test\nstart: arena\n${leveling}stats: { hp: { default: 20, min: 0, max: 20 } }\nenemies:\n  guard: ${enemy}`,
     [
       {
         file: 'story.md',
@@ -133,6 +135,14 @@ describe('enemy abilities', () => {
     ['[{ kind: flee, below: 0.4, typo: 1 }]', /unknown field 'typo'/],
     ['[{ kind: flee, below: 0.4 }, { kind: flee, below: 0.3 }]', /duplicates ability 'flee'/],
     ['[{ kind: heavy, every: 2, damageBonus: 9007199254740991 }]', /safe integer range/],
+    ['[{ kind: inflict, status: sleep, chance: 1, rounds: 1 }]', /\.status must/],
+    [
+      '[{ kind: inflict, status: stun, chance: 1, rounds: 1, amount: 1 }]',
+      /unknown field 'amount'/,
+    ],
+    ['[{ kind: inflict, status: stun, chance: 1.2, rounds: 1 }]', /\.chance must/],
+    ['[{ kind: inflict, status: poison, chance: 1, rounds: 0 }]', /\.rounds must/],
+    ['[{ kind: inflict, status: bleed, chance: 1, rounds: 2 }]', /\.amount must/],
   ])('rejects invalid abilities in both sources: %s', (abilities, message) => {
     const inline = story(`{ hp: 8, abilities: ${abilities} }`);
     const stock = compileBestiary(
@@ -142,6 +152,79 @@ describe('enemy abilities', () => {
     expect(inline.errors.join('\n')).toMatch(message);
     expect(stock.stockEnemies).toEqual([]);
     expect(stock.errors.join('\n')).toMatch(message);
+  });
+
+  it('applies a seeded on-hit status for the next round and restores it without rolling again', () => {
+    const { book } = story(
+      '{ hp: 20, attack: 20, damage: 1, abilities: [{ kind: inflict, status: poison, chance: 0.5, rounds: 2, amount: 3 }] }',
+    );
+    if (!book) throw new Error('Expected compiled book');
+    const start = newGame(book, 1);
+    const defend = { kind: 'defend' } as const;
+    const hit = combatAction(book, start, defend, 'max');
+    expect(hit.stats.hp).toBe(18);
+    expect(hit.combat?.statuses?.player).toEqual([{ kind: 'poison', rounds: 2, amount: 3 }]);
+    expect(combatAction(book, start, defend, 'min').combat?.statuses?.player).toEqual([]);
+    const restored = checkSave(book, JSON.parse(JSON.stringify(hit)));
+    if (!restored.ok) throw new Error(restored.reason);
+    expect(combatAction(book, restored.state, defend)).toEqual(combatAction(book, hit, defend));
+    const tick = combatAction(book, hit, defend, 'min');
+    expect(tick.stats.hp).toBe(15);
+    expect(tick.combat?.statuses?.player[0].rounds).toBe(1);
+    expect(combatAction(book, tick, defend, 'min').combat?.statuses?.player).toEqual([]);
+    expect(
+      checkSave(book, {
+        ...hit,
+        combat: {
+          ...hit.combat,
+          statuses: { player: [], enemy: [{ kind: 'bleed', rounds: 0, amount: 1 }] },
+        },
+      }),
+    ).toMatchObject({ ok: false, reason: expect.stringContaining('combat status') });
+  });
+
+  it('routes lethal round-opening damage before either action and gives simultaneous lethals to defeat', () => {
+    const { book } = story(
+      '{ hp: 5, xp: 3, abilities: [{ kind: heal, below: 0.5, amount: 5 }] }',
+      stockEnemies,
+      'leveling: { thresholds: [0, 10], pointsPerLevel: 1 }\n',
+    );
+    if (!book) throw new Error('Expected compiled book');
+    const state = newGame(book, 3);
+    if (!state.combat) throw new Error('Expected combat');
+    applyStatus(state.combat, 'enemy', { kind: 'bleed', rounds: 1, amount: 5 });
+    const won = combatAction(book, state, { kind: 'defend' });
+    expect(won).toMatchObject({ scene: { passageId: 'end' }, xp: 3, rng: state.rng });
+    expect(won.combat).toBeUndefined();
+    expect(won.scene.combatLog).not.toContain(expect.stringContaining('Self-heal'));
+    applyStatus(state.combat, 'player', { kind: 'poison', rounds: 1, amount: 20 });
+    const lost = combatAction(book, state, { kind: 'attack' });
+    expect(lost).toMatchObject({ scene: { passageId: 'lost' }, xp: 0, rng: state.rng });
+    expect(lost.combat).toBeUndefined();
+  });
+
+  it('refreshes without stacking, skips both stunned actions, and penalizes the last weakened attack', () => {
+    const { book } = story('{ hp: 30, attack: 20, damage: 4 }');
+    if (!book) throw new Error('Expected compiled book');
+    const state = newGame(book, 2);
+    if (!state.combat) throw new Error('Expected combat');
+    applyStatus(state.combat, 'player', { kind: 'stun', rounds: 1 });
+    applyStatus(state.combat, 'enemy', { kind: 'stun', rounds: 1 });
+    applyStatus(state.combat, 'enemy', { kind: 'weakened', rounds: 2, amount: 3 });
+    applyStatus(state.combat, 'enemy', { kind: 'weakened', rounds: 1, amount: 7 });
+    expect(clearStatus(state.combat, 'enemy', 'poison')).toBe(false);
+    expect(state.combat.statuses?.enemy[1]).toEqual({ kind: 'weakened', rounds: 2, amount: 7 });
+    const skipped = combatAction(book, state, { kind: 'defend' }, 'max');
+    expect(skipped.rng).toBe(state.rng);
+    expect(skipped.combat?.log.slice(1)).toEqual([
+      'Round 1: Status: You are stunned and skip your action.',
+      'Round 1: Status: guard is stunned and skips its action.',
+    ]);
+    const weakened = combatAction(book, skipped, { kind: 'defend' }, 'max');
+    expect(weakened.stats.hp).toBe(19);
+    expect(weakened.combat?.log.at(-1)).toContain('attack 33 vs 15');
+    expect(weakened.combat?.statuses?.enemy).toEqual([]);
+    expect(clearStatus(state.combat, 'enemy', 'weakened')).toBe(true);
   });
 
   it('inherits unscaled ability values and uses scaled HP for thresholds', () => {
@@ -167,8 +250,9 @@ describe('enemy abilities', () => {
     if (!book) throw new Error('Expected compiled book');
     const defend = { kind: 'defend' } as const;
     const start = newGame(book, 23);
-    const legacy = checkSave(book, JSON.parse(JSON.stringify(start)));
+    const legacy = checkSave(book, { ...start, combat: { ...start.combat, statuses: undefined } });
     if (!legacy.ok) throw new Error(legacy.reason);
+    expect(legacy.state.combat?.statuses).toEqual({ player: [], enemy: [] });
     const first = combatAction(book, legacy.state, defend, 'min');
     const pending = combatAction(book, first, defend, 12);
     expect(pending.rng).toBe(first.rng);

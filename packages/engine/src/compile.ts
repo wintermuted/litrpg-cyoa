@@ -1,6 +1,7 @@
 import { parse as parseYaml } from 'yaml';
 import { evaluate, FUNCTIONS, nameArg, parseExpr, splitRef, walkExpr } from './expr';
 import { parsePassages, walkNodes } from './passage';
+import { isStatusKind } from './statuses';
 import {
   ENEMY_STATS,
   FIXED_ENEMY_STATS,
@@ -130,8 +131,11 @@ function readEnemyAbilities(
   const kinds = new Set<string>();
   for (const [index, entry] of raw.entries()) {
     const where = `Enemy '${id}' abilities[${index}]`;
-    if (!isObj(entry) || !['heavy', 'enrage', 'heal', 'flee'].some((kind) => kind === entry.kind)) {
-      error(`${where} must have kind 'heavy', 'enrage', 'heal' or 'flee'`);
+    if (
+      !isObj(entry) ||
+      !['heavy', 'enrage', 'heal', 'flee', 'inflict'].some((kind) => kind === entry.kind)
+    ) {
+      error(`${where} must have kind 'heavy', 'enrage', 'heal', 'flee' or 'inflict'`);
       continue;
     }
     const { kind } = entry;
@@ -148,7 +152,9 @@ function readEnemyAbilities(
           ? ['below', 'attackBonus', 'damageBonus']
           : kind === 'heal'
             ? ['below', 'amount']
-            : ['below'];
+            : kind === 'inflict'
+              ? ['status', 'chance', 'rounds', ...(entry.status === 'stun' ? [] : ['amount'])]
+              : ['below'];
     for (const key of Object.keys(entry)) {
       if (key !== 'kind' && !fields.includes(key)) error(`${where} has unknown field '${key}'`);
     }
@@ -160,6 +166,24 @@ function readEnemyAbilities(
     };
     if (kind === 'heavy') {
       abilities.push({ kind, every: whole('every', 2), damageBonus: whole('damageBonus', 1) });
+      continue;
+    }
+    if (kind === 'inflict') {
+      const { status, chance } = entry;
+      if (!isStatusKind(status)) {
+        error(`${where}.status must be 'poison', 'bleed', 'stun' or 'weakened'`);
+        continue;
+      }
+      if (!isNum(chance) || chance <= 0 || chance > 1) {
+        error(`${where}.chance must be a fraction greater than 0 and at most 1`);
+        continue;
+      }
+      const rounds = whole('rounds', 1);
+      abilities.push(
+        status === 'stun'
+          ? { kind, status, chance, rounds }
+          : { kind, status, chance, rounds, amount: whole('amount', 1) },
+      );
       continue;
     }
     const { below } = entry;

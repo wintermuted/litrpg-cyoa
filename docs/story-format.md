@@ -328,6 +328,7 @@ abilities:
   - { kind: enrage, below: 0.5, attackBonus: 2, damageBonus: 1 }
   - { kind: heal, below: 0.4, amount: 3 }
   - { kind: flee, below: 0.2 }
+  - { kind: inflict, status: poison, chance: 0.5, rounds: 2, amount: 1 }
 ```
 
 Each kind may appear once. `below` is a fraction strictly between 0 and 1 and
@@ -355,6 +356,34 @@ order regardless of YAML order, the enemy:
 Winding up, healing and retreating consume no enemy dice. Enrage and heavy
 damage bonuses are flat and added once even on a critical hit.
 
+### Timed combat statuses
+
+An **inflict** ability can apply a status to the player after any surviving hit,
+including heavy and critical hits. `chance` is a fraction greater than 0 and at
+most 1; `rounds` is a positive whole number. `poison` and `bleed` deal `amount`
+damage each round; `weakened` subtracts `amount` from both attack and damage
+roll totals (a hit still deals at least 1 damage). For these three, `amount` is a
+positive whole number. `stun` skips one action per affected round and takes no
+`amount`; use `rounds: 1` to skip only the next action. Rolls use the seed; a
+guaranteed infliction uses no extra roll.
+
+At the start of each round, poison and bleed tick on the player first, then the
+enemy. If a tick defeats either side, combat ends immediately via its normal
+defeat or victory target (including XP on victory), before actions or enemy
+abilities. If both would die, the player is defeated first. Statuses present at
+round start count down once and apply through that round, including the last
+one; newly applied statuses start next round. A stunned player uses no item,
+gains no Defend bonus and cannot escape that round. A stunned enemy skips all
+abilities for the round, keeping any pending heavy attack for its next action.
+
+Each side can have one of each kind. Reapplying it keeps the longer remaining
+duration and stronger amount without adding them together. Statuses on both
+sides expire when combat ends. In engine code, `applyStatus(combat, side, status)`
+and `clearStatus(combat, side, kind)` mutate an active combat draft; `side` is
+`player` or `enemy`. Use `{ kind, rounds, amount }`, omitting `amount` for stun.
+
+### Combat passages
+
 ```markdown
 ## guardian
 
@@ -374,8 +403,8 @@ On a hit, it deals fixed damage or rolls its damage dice using the seeded RNG. T
 Attack rolls for both sides use the natural (unmodified) d20: a natural 20 is a **critical hit** that always hits regardless of defense and rolls the damage dice twice, adding modifiers once (player max(1, 2d6 + str); enemy dice damage 2×count dice plus the modifier; fixed enemy damage doubles). A natural 1 is a **fumble** that always misses. The log marks them as critical hit, dealt N damage and umble, missed. Flee rolls have no criticals or fumbles.
 Ties hit or escape. Zero enemy health routes to victory immediately; zero player health routes to defeat before global passage triggers run.
 
-The reader displays enemy health and a round-by-round dice log, including the final outcome after leaving combat.
-Re-entering the encounter starts a fresh fight. Saves and undo retain enemy health, round, log, ability state and RNG without replaying passage effects; loading or undoing and repeating an action produces the same dice. Older saves without ability state load as if no abilities have activated yet.
+The reader displays both sides' active statuses and a round-by-round dice log, including the final outcome after leaving combat.
+Re-entering the encounter starts a fresh fight. Saves and undo retain enemy health, round, log, ability state, statuses and RNG without replaying passage effects; loading or undoing and repeating an action produces the same dice. Older saves without statuses load with neither side affected.
 
 ## Music and sound
 

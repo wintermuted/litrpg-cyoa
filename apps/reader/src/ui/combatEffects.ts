@@ -1,13 +1,25 @@
 import { animate } from 'motion';
 import confetti from 'canvas-confetti';
-import type { EnemyAbility } from '@litrpg-cyoa/engine';
+import { statusNames, type CombatSide, type EnemyAbility } from '@litrpg-cyoa/engine';
 
-export const enemyAbilityName: Record<EnemyAbility['kind'], string> = {
+const enemyAbilityName: Record<Exclude<EnemyAbility['kind'], 'inflict'>, string> = {
   heavy: 'Heavy attack',
   enrage: 'Enrage',
   heal: 'Self-heal',
   flee: 'Enemy retreat',
 };
+
+export function describeEnemyAbility(ability: EnemyAbility): string {
+  if (ability.kind !== 'inflict') return enemyAbilityName[ability.kind];
+  const { status, chance, rounds, amount } = ability;
+  const effect =
+    status === 'stun'
+      ? ''
+      : status === 'weakened'
+        ? `, −${amount} attack/damage`
+        : `, ${amount} damage/round`;
+  return `${statusNames[status]} (${Intl.NumberFormat('en', { style: 'percent', maximumSignificantDigits: 3 }).format(chance)} on hit, ${rounds} ${rounds === 1 ? 'round' : 'rounds'}${effect})`;
+}
 
 export function enemyAbilityMessage(text: string): string | undefined {
   return Object.values(enemyAbilityName).find((label) => text.startsWith(`${label}: `));
@@ -20,6 +32,7 @@ export type CombatEvent =
   | { kind: 'dodge'; fumble?: true }
   | { kind: 'defend' }
   | { kind: 'heal'; amount: number }
+  | { kind: 'status-damage'; side: CombatSide; amount: number; label: string }
   | { kind: 'enemy-ability'; label: string }
   | { kind: 'flee-failed' }
   | { kind: 'victory'; xp?: number; retreat?: true }
@@ -41,13 +54,20 @@ export function combatEvents(lines: readonly string[]): CombatEvent[] {
     if (ability) {
       events.push({ kind: 'enemy-ability', label: ability });
       if (ability === enemyAbilityName.flee) events.push({ kind: 'victory', retreat: true });
-    } else if ((match = /^Attack \d+ vs \d+: (critical hit, )?dealt (\d+) damage\.$/.exec(text)))
+    } else if ((match = /^Status: (You take|.+ takes) (\d+) (poison|bleed) damage\.$/.exec(text)))
+      events.push({
+        kind: 'status-damage',
+        side: match[1] === 'You take' ? 'player' : 'enemy',
+        amount: Number(match[2]),
+        label: match[3] === 'poison' ? statusNames.poison : statusNames.bleed,
+      });
+    else if ((match = /^Attack -?\d+ vs -?\d+: (critical hit, )?dealt (\d+) damage\.$/.exec(text)))
       events.push({ kind: 'enemy-hit', amount: Number(match[2]), ...critical(match[1]) });
-    else if ((match = /^Attack \d+ vs \d+: (fumble, )?missed\.$/.exec(text)))
+    else if ((match = /^Attack -?\d+ vs -?\d+: (fumble, )?missed\.$/.exec(text)))
       events.push({ kind: 'player-miss', ...fumble(match[1]) });
-    else if ((match = / attack \d+ vs \d+: (critical hit, )?dealt (\d+) damage\.$/.exec(text)))
+    else if ((match = / attack -?\d+ vs -?\d+: (critical hit, )?dealt (\d+) damage\.$/.exec(text)))
       events.push({ kind: 'player-hit', amount: Number(match[2]), ...critical(match[1]) });
-    else if ((match = / attack \d+ vs \d+: (fumble, )?missed\.$/.exec(text)))
+    else if ((match = / attack -?\d+ vs -?\d+: (fumble, )?missed\.$/.exec(text)))
       events.push({ kind: 'dodge', ...fumble(match[1]) });
     else if (text.startsWith('Defended:')) events.push({ kind: 'defend' });
     else if ((match = /: restored (\d+) health\.$/.exec(text)))
@@ -218,6 +238,11 @@ export function playCombatEffects(
       case 'enemy-ability':
         if (enemySpot) float(layer, 'combat-fx-guard', enemySpot, event.label, delay);
         break;
+      case 'status-damage': {
+        const spot = event.side === 'player' ? playerSpot : enemySpot;
+        if (spot) float(layer, 'combat-fx-damage', spot, `${event.label} −${event.amount}`, delay);
+        break;
+      }
       case 'flee-failed':
         float(layer, 'combat-fx-miss', playerSpot, "Can't escape", delay);
         break;

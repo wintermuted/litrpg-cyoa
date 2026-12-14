@@ -862,6 +862,22 @@ button.ghost,
   gap: 0.75rem;
 }
 
+.combat-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  list-style: none;
+  margin: 0.35rem 0;
+  padding: 0;
+}
+
+.combat-statuses li {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid currentColor;
+  border-radius: 1rem;
+  font-size: 0.8rem;
+}
+
 .combat-commands .toolbar-actions button {
   display: inline-flex;
   align-items: center;
