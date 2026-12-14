@@ -22,6 +22,7 @@ import {
   startGauntletFight,
 } from './gauntlet';
 import { estimatePracticeOdds, practiceBook, STOCK_CHARACTER } from './practiceBattle';
+import { StoryMap } from './StoryMap';
 
 const compiled = compileBook(
   'practice',
@@ -52,12 +53,47 @@ triggers:
   [
     {
       file: 'story.md',
-      text: '## start\n{stat: hp -9}\n[[Fight -> fight]]\n## fight\n{combat: rat -> won | death}\n## won\nDone.\n## death\nDead.',
+      text: '## start\n{stat: hp -9}\n[[Fight -> fight]]\n[[Conditional fight -> conditional]]\n## fight\n{combat: rat -> won | death}\n## conditional\n{if: str >= 4}\n{combat: rat -> won | death}\n{/if}\n## won\nDone.\n## death\nDead.',
     },
   ],
 );
 if (!compiled.book) throw new Error(compiled.errors.join('\n'));
 const source = compiled.book;
+
+describe('story map practice links', () => {
+  function renderMap(book = source, origin?: string) {
+    const root = document.createElement('div');
+    root.innerHTML = renderToStaticMarkup(
+      <StoryMap book={book} state={newGame(book, 1, origin)} onJump={() => {}} />,
+    );
+    return root;
+  }
+
+  it('links combat nodes, including conditional fights, using the current origin', () => {
+    const map = renderMap(source, 'fighter');
+    for (const id of ['fight', 'conditional']) {
+      const link = map
+        .querySelector(`[aria-label^="Jump to ${id} ("]`)
+        ?.parentElement?.querySelector('a');
+      expect(link?.getAttribute('href')).toBe(
+        '#/battler/fight?book=practice&enemy=rat&origin=fighter',
+      );
+      expect(link?.getAttribute('aria-label')).toContain('Giant rat');
+      expect(link?.getAttribute('target')).toBe('_blank');
+    }
+    expect(
+      map.querySelector('[aria-label^="Jump to start ("]')?.parentElement?.querySelector('a'),
+    ).toBeNull();
+    expect(map.querySelectorAll('a')).toHaveLength(2);
+  });
+
+  it('omits an unknown origin and does not link to an undefined enemy', () => {
+    expect(renderMap().querySelector('a')?.getAttribute('href')).toBe(
+      '#/battler/fight?book=practice&enemy=rat',
+    );
+    expect(renderMap({ ...source, enemies: [] }).querySelector('a')).toBeNull();
+  });
+});
 
 function renderBattleMarkup(element: ReactElement) {
   // Keep the static assertions on the server path, without client-only combat portals.

@@ -446,7 +446,11 @@ seeded generator. This is an author convenience, not an access-control boundary.
   victory/defeat/flee; dashed arrows are conditional. The current passage is
   highlighted, visited passages are shaded and rounded boxes are endings (⚡ marks
   trigger targets). Hover for the source file and outcomes. Selecting a passage uses
-  the same rules as **Jump**. The map is only shown with `?debug`.
+  the same rules as **Jump**. **Test this fight** opens a practice battle for the
+  passage's enemy, even if the combat directive is conditional. The author panel
+  also offers the link during active combat. Battler uses fresh starting stats
+  and inventory for your current origin, if known, and opens in a new tab so your
+  playtest stays in place. The map is only shown with `?debug`.
 - **Coverage checker:** expand **Soft-lock and coverage checker** and select **Check book
   coverage**. It starts isolated runs for every origin (or the default start in books
   without origins), without touching saves, undo or ending discoveries. Reports include
