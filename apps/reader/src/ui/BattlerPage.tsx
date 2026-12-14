@@ -40,7 +40,6 @@ import {
   startGauntletFight,
   summarizeGauntletFight,
   type GauntletCarry,
-  type GauntletReward,
   type GauntletTotals,
 } from './gauntlet';
 
