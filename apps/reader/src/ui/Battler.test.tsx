@@ -258,4 +258,28 @@ describe('battler and shared combat controls', () => {
     expect(combatEvents(['Round 1: Flee 19 vs 12: escaped.'])).toEqual([{ kind: 'fled' }]);
     expect(combatEvents(['Round 2: You were defeated.'])).toEqual([{ kind: 'defeat' }]);
   });
+
+  it('marks critical hits and fumbles from real combat rounds', () => {
+    const book = practiceBook(source, 'rat');
+    const start = newGame(book, 1);
+    const crit = combatAction(book, start, { kind: 'defend' }, 'max');
+    const fumble = combatAction(book, start, { kind: 'attack' }, 'min');
+    expect(
+      combatEvents(
+        newCombatLines(start.combat!.log, crit.combat?.log ?? crit.scene.combatLog),
+      ).slice(0, 2),
+    ).toEqual([
+      { kind: 'defend' },
+      { kind: 'player-hit', amount: expect.any(Number), critical: true },
+    ]);
+    expect(combatEvents(newCombatLines(start.combat!.log, fumble.combat!.log))).toEqual([
+      { kind: 'player-miss', fumble: true },
+      { kind: 'dodge', fumble: true },
+    ]);
+    expect(combatEvents(['Round 1: Attack 22 vs 13: critical hit, dealt 9 damage.'])[0]).toEqual({
+      kind: 'enemy-hit',
+      amount: 9,
+      critical: true,
+    });
+  });
 });

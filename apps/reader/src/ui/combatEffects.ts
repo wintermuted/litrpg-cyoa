@@ -2,16 +2,19 @@ import { animate } from 'motion';
 import confetti from 'canvas-confetti';
 
 export type CombatEvent =
-  | { kind: 'enemy-hit'; amount: number }
-  | { kind: 'player-miss' }
-  | { kind: 'player-hit'; amount: number }
-  | { kind: 'dodge' }
+  | { kind: 'enemy-hit'; amount: number; critical?: true }
+  | { kind: 'player-miss'; fumble?: true }
+  | { kind: 'player-hit'; amount: number; critical?: true }
+  | { kind: 'dodge'; fumble?: true }
   | { kind: 'defend' }
   | { kind: 'heal'; amount: number }
   | { kind: 'flee-failed' }
   | { kind: 'victory'; xp?: number }
   | { kind: 'defeat' }
   | { kind: 'fled' };
+
+const critical = (marker?: string) => (marker ? { critical: true as const } : {});
+const fumble = (marker?: string) => (marker ? { fumble: true as const } : {});
 
 /** Battle events described by new combat log lines, in the order they happened. */
 export function combatEvents(lines: readonly string[]): CombatEvent[] {
@@ -21,12 +24,14 @@ export function combatEvents(lines: readonly string[]): CombatEvent[] {
     if (!round) continue;
     const text = round[1];
     let match: RegExpExecArray | null;
-    if ((match = /^Attack \d+ vs \d+: dealt (\d+) damage\.$/.exec(text)))
-      events.push({ kind: 'enemy-hit', amount: Number(match[1]) });
-    else if (/^Attack \d+ vs \d+: missed\.$/.test(text)) events.push({ kind: 'player-miss' });
-    else if ((match = / attack \d+ vs \d+: dealt (\d+) damage\.$/.exec(text)))
-      events.push({ kind: 'player-hit', amount: Number(match[1]) });
-    else if (/ attack \d+ vs \d+: missed\.$/.test(text)) events.push({ kind: 'dodge' });
+    if ((match = /^Attack \d+ vs \d+: (critical hit, )?dealt (\d+) damage\.$/.exec(text)))
+      events.push({ kind: 'enemy-hit', amount: Number(match[2]), ...critical(match[1]) });
+    else if ((match = /^Attack \d+ vs \d+: (fumble, )?missed\.$/.exec(text)))
+      events.push({ kind: 'player-miss', ...fumble(match[1]) });
+    else if ((match = / attack \d+ vs \d+: (critical hit, )?dealt (\d+) damage\.$/.exec(text)))
+      events.push({ kind: 'player-hit', amount: Number(match[2]), ...critical(match[1]) });
+    else if ((match = / attack \d+ vs \d+: (fumble, )?missed\.$/.exec(text)))
+      events.push({ kind: 'dodge', ...fumble(match[1]) });
     else if (text.startsWith('Defended:')) events.push({ kind: 'defend' });
     else if ((match = /: restored (\d+) health\.$/.exec(text)))
       events.push({ kind: 'heal', amount: Number(match[1]) });
@@ -146,8 +151,12 @@ export function playCombatEffects(
         if (!enemySpot) break;
         burst(layer, 'combat-fx-slash', enemySpot, delay);
         float(layer, 'combat-fx-damage', enemySpot, `−${event.amount}`, delay + 80);
+        if (event.critical) {
+          flash(layer, 'combat-fx-critical-flash', delay);
+          float(layer, 'combat-fx-critical', enemySpot, 'Critical!', delay + 200);
+        }
         if (enemy) {
-          shake(enemy, delay + 60);
+          shake(enemy, delay + 60, event.critical ? 18 : 10);
           animate(
             enemy,
             { filter: ['brightness(1)', 'brightness(2.4)', 'brightness(1)'] },
@@ -157,7 +166,7 @@ export function playCombatEffects(
         break;
       case 'player-miss':
         if (!enemySpot) break;
-        float(layer, 'combat-fx-miss', enemySpot, 'Miss', delay);
+        float(layer, 'combat-fx-miss', enemySpot, event.fumble ? 'Fumble' : 'Miss', delay);
         if (enemy)
           animate(
             enemy,
@@ -167,11 +176,19 @@ export function playCombatEffects(
         break;
       case 'player-hit':
         flash(layer, 'combat-fx-hurt', delay);
-        shake(document.querySelector('.combat-arena'), delay, 8);
+        shake(document.querySelector('.combat-arena'), delay, event.critical ? 16 : 8);
         float(layer, 'combat-fx-damage', playerSpot, `−${event.amount}`, delay + 60);
+        if (event.critical)
+          float(layer, 'combat-fx-critical', playerSpot, 'Critical!', delay + 200);
         break;
       case 'dodge':
-        float(layer, 'combat-fx-miss', playerSpot, 'Dodged', delay);
+        float(
+          layer,
+          'combat-fx-miss',
+          playerSpot,
+          event.fumble ? 'Enemy fumbled' : 'Dodged',
+          delay,
+        );
         break;
       case 'defend':
         burst(layer, 'combat-fx-shield', playerSpot, delay);

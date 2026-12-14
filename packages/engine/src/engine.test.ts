@@ -161,18 +161,21 @@ describe('engine', () => {
       const book = combatBook();
       const state = newGame(book, 42);
       const high = combatAction(book, state, { kind: 'attack' }, 'max');
-      expect(high.combat!.hp).toBe(12);
-      expect(high.stats.hp).toBe(8);
-      expect(high.combat!.log.join('\n')).toContain('Attack 22');
-      expect(high.combat!.log.join('\n')).toContain('attack 20');
+      // A forced max d20 is a natural 20: both sides crit and roll damage dice twice.
+      expect(high.combat!.hp).toBe(6);
+      expect(high.stats.hp).toBe(6);
+      expect(high.combat!.log.join('\n')).toContain('Attack 22 vs 10: critical hit, dealt 14');
+      expect(high.combat!.log.join('\n')).toContain('attack 20 vs 13: critical hit, dealt 4');
       const rng = createRng(state.rng);
       rng.int(1, 20);
+      rng.int(1, 6);
       rng.int(1, 6);
       rng.int(1, 20);
       expect(high.rng).toBe(rng.seed);
       const low = combatAction(book, state, { kind: 'attack' }, 'min');
       expect(low.combat!.hp).toBe(20);
       expect(low.stats.hp).toBe(10);
+      expect(low.combat!.log.join('\n')).toContain('fumble, missed');
       expect(combatAction(book, state, { kind: 'flee' }, 'max').scene.passageId).toBe('escape');
       expect(combatAction(book, state, { kind: 'flee' }, 'min').scene.passageId).toBe('fight');
       expect(() => combatAction(book, state, { kind: 'attack' }, 20)).toThrow(/between 1 and 6/);
@@ -537,7 +540,8 @@ describe('engine', () => {
           .replace('damage: 2', 'damage: 20')
           .replace('fleeDc: 10', 'fleeDc: 100'),
       );
-      const defeated = combatAction(deadly, newGame(deadly, 1), { kind: 'flee' });
+      // A natural 1 would fumble even at attack 100, so the enemy roll is forced high.
+      const defeated = combatAction(deadly, newGame(deadly, 1), { kind: 'flee' }, 'max');
       expect(defeated.scene.passageId).toBe('lose');
       expect(defeated.stats.hp).toBe(0);
       expect(defeated.scene.combatLog!.join('\n')).toContain('failed');
@@ -547,6 +551,58 @@ describe('engine', () => {
       expect(() => combatAction(trapped, newGame(trapped, 1), { kind: 'flee' })).toThrow(
         /cannot flee/,
       );
+    });
+
+    it('natural 20s always hit for doubled damage dice and natural 1s always miss', () => {
+      const walls = combatBook(
+        COMBAT_YAML.replace('defense: 10', 'defense: 100').replace('dex: 3', 'dex: 50'),
+      );
+      const crit = combatAction(walls, newGame(walls, 1), { kind: 'attack' }, 'max');
+      expect(crit.combat!.hp).toBe(20 - (6 + 6 + 2));
+      expect(crit.stats.hp).toBe(10 - 2 * 2);
+      expect(crit.combat!.log.slice(1)).toEqual([
+        'Round 1: Attack 22 vs 100: critical hit, dealt 14 damage.',
+        'Round 1: Goblin attack 20 vs 60: critical hit, dealt 4 damage.',
+      ]);
+
+      const open = combatBook(
+        COMBAT_YAML.replace('defense: 10', 'defense: 0').replace('attack: 0', 'attack: 100'),
+      );
+      const fumble = combatAction(open, newGame(open, 1), { kind: 'attack' }, 'min');
+      expect(fumble.combat!.hp).toBe(20);
+      expect(fumble.stats.hp).toBe(10);
+      expect(fumble.combat!.log.slice(1)).toEqual([
+        'Round 1: Attack 3 vs 0: fumble, missed.',
+        'Round 1: Goblin attack 101 vs 13: fumble, missed.',
+      ]);
+    });
+
+    it('replays seeded natural 20s and 1s identically from saves', () => {
+      const firstD20 = (seed: number) => createRng(newGame(book, seed).rng).int(1, 20);
+      const seeds = [20, 1].map((natural) => {
+        let seed = 0;
+        while (firstD20(seed) !== natural) seed++;
+        return seed;
+      });
+      const [critState, fumbleState] = seeds.map((seed) => newGame(book, seed));
+      const crit = combatAction(book, critState, { kind: 'attack' });
+      const rng = createRng(critState.rng);
+      rng.int(1, 20);
+      const damage = rng.int(1, 6) + rng.int(1, 6) + 2;
+      expect(crit.combat!.hp).toBe(20 - damage);
+      expect(crit.combat!.log[1]).toBe(
+        `Round 1: Attack 22 vs 10: critical hit, dealt ${damage} damage.`,
+      );
+      expect(combatAction(book, fumbleState, { kind: 'attack' }).combat!.log[1]).toBe(
+        'Round 1: Attack 3 vs 10: fumble, missed.',
+      );
+      for (const state of [critState, fumbleState]) {
+        const loaded = checkSave(book, JSON.parse(JSON.stringify(state)));
+        if (!loaded.ok) throw new Error(loaded.reason);
+        expect(combatAction(book, loaded.state, { kind: 'attack' })).toEqual(
+          combatAction(book, state, { kind: 'attack' }),
+        );
+      }
     });
 
     it('defending raises defense for only that round', () => {

@@ -18,11 +18,15 @@ describe('sound cues', () => {
   it('follows combat outcomes, level-ups and endings from real moves', () => {
     const fight = at('vault');
     const missed = combatAction(book, fight, { kind: 'attack' }, 'min');
-    expect(deriveCues(fight, missed, { kind: 'combat', action: 'attack' })).toEqual(['miss']);
+    expect(deriveCues(fight, missed, { kind: 'combat', action: 'attack' })).toEqual([
+      'miss',
+      'check-fail',
+    ]);
 
     const won = combatAction(book, fight, { kind: 'attack' }, 'max');
     expect(deriveCues(fight, won, { kind: 'combat', action: 'attack' })).toEqual([
       'hit',
+      'check-success',
       'victory',
       'level-up',
     ]);
