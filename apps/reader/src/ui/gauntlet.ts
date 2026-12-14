@@ -7,6 +7,7 @@ import {
   type StockEnemy,
 } from '@litrpg-cyoa/engine';
 import { combatEvents } from './combatEffects';
+import { summarizeFight } from './fightStats';
 import { practiceBook, STOCK_CHARACTER } from './practiceBattle';
 
 export const GAUNTLET_FIGHTS = 5;
@@ -82,6 +83,12 @@ export function summarizeGauntletFight(totals: GauntletTotals, fight: GameState)
     wins: totals.wins + Number(fight.scene.passageId === 'victory'),
     rounds: totals.rounds + finishedFightRounds(fight),
   };
+  if (fight.scene.combatReport) {
+    const stats = summarizeFight(fight.scene.combatReport);
+    next.damageDealt += stats.damageDealt;
+    next.damageTaken += stats.damageTaken;
+    return next;
+  }
   for (const event of combatEvents(log)) {
     if (event.kind === 'enemy-hit') next.damageDealt += event.amount;
     if (event.kind === 'player-hit') next.damageTaken += event.amount;
@@ -90,6 +97,7 @@ export function summarizeGauntletFight(totals: GauntletTotals, fight: GameState)
 }
 
 export function finishedFightRounds(fight: GameState) {
+  if (fight.scene.combatReport) return fight.scene.combatReport.rounds;
   // The final line of a finished arena encounter is tagged with its last round.
   return Number(/^Round (\d+):/.exec(fight.scene.combatLog?.at(-1) ?? '')?.[1] ?? 0);
 }

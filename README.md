@@ -69,7 +69,9 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   the enemy on the field and your commands and health in a bottom panel.
   Copy a single fight's link to share its setup and seed. The same actions with the
   same seed produce the same rolls; choose **Rematch (same dice)** to replay or
-  **New dice** for a fresh seed. Return to Battler to change your setup.
+  **New dice** for a fresh seed. After a single fight, see rounds, damage dealt and
+  taken, hit rate, both sides' critical hits and fumbles, potions used, and your
+  best and worst natural attack rolls. Return to Battler to change your setup.
   Each fight and rematch restores starting
   stats and inventory; practice never reads or writes story saves, ending collections
   or campaign progress. The arena uses the same combat engine, controls and log as

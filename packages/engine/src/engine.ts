@@ -7,6 +7,7 @@ import {
   type BookDef,
   type Combat,
   type CombatAction,
+  type CombatEvent,
   type CombatState,
   type DiceRoll,
   type Effect,
@@ -319,6 +320,7 @@ function refreshChoices(book: BookDef, next: GameState, resnapshotGates = false)
       hp: enemy.hp,
       round: 0,
       log: [`${enemy.name} blocks your path.`],
+      events: [],
     };
   }
   next.scene.ending =
@@ -515,6 +517,7 @@ export function enterPassage(
       hp: enemy.hp,
       round: 0,
       log: [`${enemy.name} blocks your path.`],
+      events: [],
     };
     if (state.stats.hp <= 0) {
       if (depth >= MAX_TRIGGER_DEPTH) throw new Error('Combat defeat passages form a loop');
@@ -613,10 +616,27 @@ export function combatAction(
   next.turn++;
   delete next.scene.lastRoll;
   const log = (text: string) => combat.log.push(`Round ${combat.round}: ${text}`);
+  const attackRoll = (
+    attacker: 'player' | 'enemy',
+    roll: number,
+    text: string,
+    damage?: number,
+  ) => {
+    log(text);
+    combat.events?.push({
+      kind: 'attack',
+      attacker,
+      roll,
+      ...(damage === undefined ? {} : { damage }),
+    });
+  };
   const finish = (target: string, outcome: string) => {
     next.rng = rng.seed;
     const result = enterPassage(book, withJournal(next, 'combat', outcome), target);
     result.scene.combatLog = [...combat.log];
+    if (combat.events) {
+      result.scene.combatReport = { rounds: combat.round, events: combat.events };
+    }
     return result;
   };
   switch (action.kind) {
@@ -629,10 +649,18 @@ export function combatAction(
         const dice = critical ? roll(6) + roll(6) : roll(6);
         const damage = Math.max(1, dice + strength);
         combat.hp = Math.max(0, combat.hp - damage);
-        log(
+        attackRoll(
+          'player',
+          natural,
           `Attack ${hit} vs ${enemy.defense}: ${critical ? CRITICAL_PREFIX : ''}dealt ${damage} damage.`,
+          damage,
         );
-      } else log(`Attack ${hit} vs ${enemy.defense}: ${natural === 1 ? FUMBLE_PREFIX : ''}missed.`);
+      } else
+        attackRoll(
+          'player',
+          natural,
+          `Attack ${hit} vs ${enemy.defense}: ${natural === 1 ? FUMBLE_PREFIX : ''}missed.`,
+        );
       if (combat.hp === 0) {
         log(`Defeated ${enemy.name}.`);
         if (enemy.xp) {
@@ -652,6 +680,7 @@ export function combatAction(
       const before = next.stats.hp;
       next.stats.hp = clampStat(book, 'hp', before + item!.heal!);
       log(`Used ${item!.name}: restored ${next.stats.hp - before} health.`);
+      combat.events?.push({ kind: 'healing-item' });
       break;
     }
     case 'flee': {
@@ -670,11 +699,18 @@ export function combatAction(
   if (critical || (natural !== 1 && hit >= defense)) {
     const damage = rollEnemyDamage(enemy.damage, roll, critical);
     next.stats.hp = clampStat(book, 'hp', Math.max(0, next.stats.hp - damage));
-    log(
+    attackRoll(
+      'enemy',
+      natural,
       `${enemy.name} attack ${hit} vs ${defense}: ${critical ? CRITICAL_PREFIX : ''}dealt ${damage} damage.`,
+      damage,
     );
   } else
-    log(`${enemy.name} attack ${hit} vs ${defense}: ${natural === 1 ? FUMBLE_PREFIX : ''}missed.`);
+    attackRoll(
+      'enemy',
+      natural,
+      `${enemy.name} attack ${hit} vs ${defense}: ${natural === 1 ? FUMBLE_PREFIX : ''}missed.`,
+    );
   if (next.stats.hp <= 0) {
     log('You were defeated.');
     return finish(combat.defeat, `Defeated by ${enemy.name}`);
@@ -686,6 +722,22 @@ export function combatAction(
 export type SaveCheck =
   | { ok: true; state: GameState; warning?: string }
   | { ok: false; reason: string };
+
+function validCombatEvents(events: unknown): events is CombatEvent[] {
+  return (
+    Array.isArray(events) &&
+    events.every(
+      (event: CombatEvent | null) =>
+        event?.kind === 'healing-item' ||
+        (event?.kind === 'attack' &&
+          (event.attacker === 'player' || event.attacker === 'enemy') &&
+          Number.isInteger(event.roll) &&
+          event.roll >= 1 &&
+          event.roll <= 20 &&
+          (event.damage === undefined || (Number.isFinite(event.damage) && event.damage >= 0))),
+    )
+  );
+}
 
 function validStanding(value: unknown): value is Record<string, number> {
   return (
@@ -895,6 +947,7 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
       c.round < 0 ||
       !Array.isArray(c.log) ||
       !c.log.every((line) => typeof line === 'string') ||
+      (c.events !== undefined && !validCombatEvents(c.events)) ||
       typeof s.stats?.hp !== 'number' ||
       !Number.isFinite(s.stats.hp) ||
       s.stats.hp <= 0
@@ -911,6 +964,16 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     (!Array.isArray(scene.combatLog) || !scene.combatLog.every((line) => typeof line === 'string'))
   ) {
     return { ok: false, reason: 'This save has a damaged combat log.' };
+  }
+  const report = scene.combatReport;
+  if (
+    report !== undefined &&
+    (!report ||
+      !Number.isSafeInteger(report.rounds) ||
+      report.rounds < 1 ||
+      !validCombatEvents(report.events))
+  ) {
+    return { ok: false, reason: 'This save has a damaged combat report.' };
   }
   const legacy = s.xp === undefined && s.level === undefined && s.statPoints === undefined;
   const journal = s.journal ?? [];

@@ -12,6 +12,7 @@ import {
   scaleEnemy,
 } from '@litrpg-cyoa/engine';
 import { BattlerPage, BattleSetup } from './BattlerPage';
+import { summarizeFight } from './fightStats';
 import { BATTLER_RECORDS_KEY, loadBattlerRecords } from './battlerRecords';
 import { CombatEncounter, CombatLog, healthSteps, newCombatLines } from './Combat';
 import { combatEvents } from './combatEffects';
@@ -104,6 +105,44 @@ enemies:
 });
 
 describe('practice battles', () => {
+  it('summarizes forced rolls, healing and damage from the finished fight report', () => {
+    const rat = { ...source.enemies[0], hp: 20, damage: 2 };
+    const book = practiceBook(source, rat.id, rat);
+    const missed = combatAction(book, newGame(book, 41), { kind: 'attack' }, 'min');
+    const critical = combatAction(book, missed, { kind: 'attack' }, 'max');
+    const healed = combatAction(book, critical, { kind: 'item', item: 'potion' }, 'min');
+    const won = combatAction(book, healed, { kind: 'attack' }, 6);
+
+    expect(won.scene.passageId).toBe('victory');
+    expect(summarizeFight(won.scene.combatReport!)).toEqual({
+      rounds: 4,
+      damageDealt: 22,
+      damageTaken: 4,
+      attacks: 3,
+      hits: 2,
+      playerCrits: 1,
+      playerFumbles: 1,
+      enemyCrits: 1,
+      enemyFumbles: 2,
+      potionsUsed: 1,
+      bestRoll: 20,
+      worstRoll: 1,
+    });
+  });
+
+  it('counts an immediate escape as one round without attack rolls', () => {
+    const book = practiceBook(source, 'rat');
+    const escaped = combatAction(book, newGame(book, 41), { kind: 'flee' }, 'max');
+    expect(escaped.scene.passageId).toBe('fled');
+    expect(summarizeFight(escaped.scene.combatReport!)).toMatchObject({
+      rounds: 1,
+      attacks: 0,
+      hits: 0,
+      bestRoll: null,
+      worstRoll: null,
+    });
+  });
+
   it('uses starting stats, origin and inventory without running story effects or mutating the source', () => {
     const original = JSON.stringify(source);
     const book = practiceBook(source, 'rat');
@@ -309,8 +348,22 @@ describe('battler and shared combat controls', () => {
       expect(window.location.hash).toBe(`#/battler/fight?${battleParams}&seed=41`);
       expect(window.history.length).toBe(historyLength);
       const sharedParams = new URLSearchParams(window.location.hash.split('?')[1]);
+      expect(container.querySelector('.fight-stats')).toBeNull();
       const rolls = win();
       expect(rolls.length).toBeGreaterThan(1);
+      expect(container.querySelector('.fight-stats h3')?.textContent).toBe('Fight stats');
+      const stats = Object.fromEntries(
+        [...container.querySelectorAll('.fight-stats dl > div')].map((row) => [
+          row.querySelector('dt')?.textContent,
+          row.querySelector('dd')?.textContent,
+        ]),
+      );
+      expect(stats).toMatchObject({
+        Rounds: '1',
+        'Your hit rate': '100% (1/1)',
+        'Damage taken': '0',
+        'Potions used': '0',
+      });
       expect(Object.values(loadBattlerRecords().practice)).toEqual([
         expect.objectContaining({ fights: 1, wins: 1 }),
       ]);
