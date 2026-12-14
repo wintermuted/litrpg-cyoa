@@ -22,6 +22,8 @@ export interface MapNode {
   /** Has no choices, checks, combat or shop in any branch. */
   terminal: boolean;
   endingTitle?: string;
+  /** Enemy named by the passage's combat directive, including inside an `{if}` branch. */
+  enemyId?: string;
   /** Global triggers can send the player here from anywhere. */
   triggerTarget: boolean;
 }
@@ -130,8 +132,10 @@ export function storyMap(book: BookDef): StoryMap {
     const passage = book.passages[id];
     const ending = book.endings?.find((entry) => entry.passage === id);
     let hasShop = false;
+    let enemyId: string | undefined;
     walkNodes(passage.body, (node) => {
       if (node.kind === 'shop') hasShop = true;
+      if (node.kind === 'combat') enemyId = node.combat.enemy;
     });
     return {
       id,
@@ -141,6 +145,7 @@ export function storyMap(book: BookDef): StoryMap {
       start: id === book.start,
       terminal: !hasShop && !edges.some((edge) => edge.from === id),
       ...(ending ? { endingTitle: ending.title } : {}),
+      ...(enemyId ? { enemyId } : {}),
       triggerTarget: triggerTargets.has(id),
     };
   });

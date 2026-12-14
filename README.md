@@ -111,7 +111,9 @@ Add `?debug` **before the hash** in the reader URL, for example
 `http://localhost:5173/?debug#/book/sunken-vault`. The author panel can jump to any
 passage, edit stats/inventory/flags as JSON, edit XP and level, and force dice to
 their minimum, maximum or an exact value. A story map shows every passage and outcome;
-select a passage to jump there. Normal readers never see the panel or the map.
+select a passage to jump there, or use **Test this fight** on a combat passage to
+open a fresh Battler fight in a new tab with your current origin, if known.
+Normal readers never see the panel or the map.
 Debug sessions support in-memory undo but never overwrite autosave or its undo history.
 Remove `?debug` to return to normal rolls; forced dice settings are never saved.
 See [playtest details](docs/story-format.md#author-playtesting) for entry and dice rules.

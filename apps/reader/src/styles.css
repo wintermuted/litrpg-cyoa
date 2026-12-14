@@ -1624,6 +1624,19 @@ button.ghost,
   font-family: var(--sans);
 }
 
+.story-map-fight a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  margin: 2px 6px;
+  padding-inline: 4px;
+  font-size: 12px;
+}
+
+.story-map-fight a:focus-visible {
+  outline-offset: -1px;
+}
+
 .story-map .edge {
   fill: none;
   stroke: var(--border);
