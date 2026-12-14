@@ -9,6 +9,17 @@ function book(yaml: string, md: string) {
 }
 
 describe('coverage checker', () => {
+  it('explores heavy wind-ups even when health and other combat state have not changed', () => {
+    const report = checkCoverage(
+      book(
+        `title: Heavy\nstart: arena\nstats: { hp: 20 }\nenemies:\n  guard: { hp: 100, attack: 0, damage: 1, abilities: [{ kind: heavy, every: 2, damageBonus: 20 }] }\nendings: { lost: Defeat }`,
+        `## arena\n{combat: guard -> won | lost}\n## won\nWon.\n## lost\nLost.`,
+      ),
+      { seeds: [1], maxDepth: 3 },
+    );
+    expect(report.reachedEndings).toEqual(['lost']);
+  });
+
   it('finds an exit that requires selling, buying and equipping shop-only gear', () => {
     const report = checkCoverage(
       book(

@@ -27,7 +27,12 @@ function story(enemy: string, templates = stockEnemies) {
   return compileBook(
     'test',
     `title: Test\nstart: arena\nstats: { hp: { default: 20, min: 0, max: 20 } }\nenemies:\n  guard: ${enemy}`,
-    [{ file: 'story.md', text: '## arena\n{combat: guard -> end | end}\n## end\nDone.' }],
+    [
+      {
+        file: 'story.md',
+        text: '## arena\n{combat: guard -> end | lost}\n## end\nDone.\n## lost\nLost.',
+      },
+    ],
     templates,
   );
 }
@@ -114,6 +119,111 @@ describe('stock enemies', () => {
     );
     expect(result.errors.join('\n')).toMatch(message);
     expect(result.stockEnemies).toEqual([]);
+  });
+});
+
+describe('enemy abilities', () => {
+  it.each([
+    ['heavy', /abilities must be a list/],
+    ['[{ kind: unknown }]', /must have kind/],
+    ['[{ kind: heavy, every: 1, damageBonus: 0 }]', /\.every must/],
+    ['[{ kind: enrage, below: 1, attackBonus: 2, damageBonus: 1 }]', /\.below must/],
+    ['[{ kind: enrage, below: 0.5, attackBonus: 0, damageBonus: 0 }]', /must increase/],
+    ['[{ kind: heal, below: 0.5, amount: 1.2 }]', /\.amount must/],
+    ['[{ kind: flee, below: 0.4, typo: 1 }]', /unknown field 'typo'/],
+    ['[{ kind: flee, below: 0.4 }, { kind: flee, below: 0.3 }]', /duplicates ability 'flee'/],
+    ['[{ kind: heavy, every: 2, damageBonus: 9007199254740991 }]', /safe integer range/],
+  ])('rejects invalid abilities in both sources: %s', (abilities, message) => {
+    const inline = story(`{ hp: 8, abilities: ${abilities} }`);
+    const stock = compileBestiary(
+      `enemies:\n  goblin: { name: Goblin, hp: 8, abilities: ${abilities} }`,
+    );
+    expect(inline.book).toBeUndefined();
+    expect(inline.errors.join('\n')).toMatch(message);
+    expect(stock.stockEnemies).toEqual([]);
+    expect(stock.errors.join('\n')).toMatch(message);
+  });
+
+  it('inherits unscaled ability values and uses scaled HP for thresholds', () => {
+    const result = compileBestiary(
+      yaml.replace(
+        '    growth:',
+        '    abilities: [{ kind: heal, below: 0.5, amount: 2 }]\n    growth:',
+      ),
+    );
+    expect(result.errors).toEqual([]);
+    const { book } = story('{ stock: goblin, level: 3 }', result.stockEnemies);
+    if (!book) throw new Error('Expected compiled book');
+    const state = newGame(book, 1);
+    const next = combatAction(book, state, { kind: 'attack' }, 'max');
+    expect(next.combat).toMatchObject({ hp: 4, enemyAbilityState: { healed: true } });
+    expect(next.stats.hp).toBe(20);
+  });
+
+  it('telegraphs without rolling, preserves the pending attack in saves, and lets Defend block it', () => {
+    const { book } = story(
+      '{ hp: 40, attack: 2, defense: 40, damage: 2, abilities: [{ kind: heavy, every: 2, damageBonus: 4 }] }',
+    );
+    if (!book) throw new Error('Expected compiled book');
+    const defend = { kind: 'defend' } as const;
+    const start = newGame(book, 23);
+    const legacy = checkSave(book, JSON.parse(JSON.stringify(start)));
+    if (!legacy.ok) throw new Error(legacy.reason);
+    const first = combatAction(book, legacy.state, defend, 'min');
+    const pending = combatAction(book, first, defend, 12);
+    expect(pending.rng).toBe(first.rng);
+    expect(pending.combat).toMatchObject({ round: 2, enemyAbilityState: { windingUp: true } });
+    expect(pending.combat?.log.at(-1)).toContain('Defend next round');
+    const restored = checkSave(book, JSON.parse(JSON.stringify(pending)));
+    if (!restored.ok) throw new Error(restored.reason);
+    expect(combatAction(book, restored.state, defend)).toEqual(combatAction(book, pending, defend));
+    const blocked = combatAction(book, restored.state, defend, 12);
+    expect(blocked.stats.hp).toBe(20);
+    expect(blocked.combat?.log.at(-1)).toContain('attack 14 vs 15: missed');
+    expect(blocked.combat?.enemyAbilityState?.windingUp).toBeUndefined();
+    expect(combatAction(book, pending, { kind: 'attack' }, 12).stats.hp).toBe(14);
+    expect(combatAction(book, pending, defend, 'max').stats.hp).toBe(12);
+    expect(
+      checkSave(book, {
+        ...pending,
+        combat: { ...pending.combat, enemyAbilityState: { windingUp: 'yes' } },
+      }),
+    ).toMatchObject({ ok: false });
+  });
+
+  it('does not trigger at the exact threshold, clamps one heal, and keeps enrage after healing', () => {
+    const { book } = story(
+      '{ hp: 12, defense: 1, damage: 2, abilities: [{ kind: heal, below: 0.5, amount: 20 }, { kind: enrage, below: 0.5, attackBonus: 1, damageBonus: 2 }] }',
+    );
+    if (!book) throw new Error('Expected compiled book');
+    const attack = { kind: 'attack' } as const;
+    const half = combatAction(book, newGame(book, 1), attack, 6);
+    expect(half.combat?.hp).toBe(6);
+    expect(half.combat?.enemyAbilityState).toBeUndefined();
+    const healed = combatAction(book, half, attack, 2);
+    expect(healed.combat).toMatchObject({
+      hp: 12,
+      enemyAbilityState: { healed: true, enraged: true },
+    });
+    expect(healed.combat?.log.at(-1)).toContain('regained 8 health');
+    const enraged = combatAction(book, healed, { kind: 'defend' }, 14);
+    expect(enraged.stats.hp).toBe(16);
+    const lowAgain = combatAction(book, combatAction(book, enraged, attack, 6), attack, 2);
+    expect(lowAgain.combat?.hp).toBe(4);
+    expect(lowAgain.combat?.log.filter((line) => line.includes('regained'))).toHaveLength(1);
+  });
+
+  it('routes retreat to victory instead of healing or rolling an attack', () => {
+    const { book } = story(
+      '{ hp: 18, abilities: [{ kind: heal, below: 0.5, amount: 10 }, { kind: flee, below: 0.5 }] }',
+    );
+    if (!book) throw new Error('Expected compiled book');
+    const start = newGame(book, 1);
+    const next = combatAction(book, start, { kind: 'attack' }, 'max');
+    expect(next.scene.passageId).toBe('end');
+    expect(next.stats.hp).toBe(20);
+    expect(next.scene.combatLog?.at(-1)).toContain('Enemy retreat: guard fled.');
+    expect(next.combat).toBeUndefined();
   });
 });
 

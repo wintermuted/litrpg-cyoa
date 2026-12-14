@@ -34,6 +34,19 @@ export function isEnemyLevel(value: unknown): value is number {
   );
 }
 
+export function validateEnemyAbilityTotals(enemy: EnemyDef): void {
+  const heavy = enemy.abilities?.find((ability) => ability.kind === 'heavy');
+  const enrage = enemy.abilities?.find((ability) => ability.kind === 'enrage');
+  if (!heavy && !enrage) return;
+  const damage = enemy.damage;
+  const critMax =
+    typeof damage === 'number' ? 2 * damage : 2 * damage.count * damage.sides + damage.modifier;
+  if (!Number.isSafeInteger(critMax + (heavy?.damageBonus ?? 0) + (enrage?.damageBonus ?? 0)))
+    throw new Error(`Enemy '${enemy.id}' damage with abilities exceeds the safe integer range`);
+  if (!Number.isSafeInteger(enemy.attack + (enrage?.attackBonus ?? 0) + 20))
+    throw new Error(`Enemy '${enemy.id}' attack with abilities exceeds the safe integer range`);
+}
+
 /** Level 1 uses the authored stats; missing growth is zero. */
 export function scaleEnemy(stock: StockEnemy, level: number): EnemyDef {
   if (!isEnemyLevel(level))
@@ -60,5 +73,6 @@ export function scaleEnemy(stock: StockEnemy, level: number): EnemyDef {
     checkRange('damage', count * sides + modifier);
     enemy.damage = { count, sides, modifier };
   }
+  validateEnemyAbilityTotals(enemy);
   return enemy;
 }

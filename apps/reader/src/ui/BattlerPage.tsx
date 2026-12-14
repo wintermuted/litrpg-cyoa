@@ -54,6 +54,7 @@ import {
   type PracticeOutcome,
   type PracticeRecord,
 } from './battlerRecords';
+import { enemyAbilityName } from './combatEffects';
 
 const NO_STOCK_ENEMIES: readonly StockEnemy[] = [];
 const RECORDS_WARNING = 'Battler records could not be saved to this browser.';
@@ -464,6 +465,8 @@ export function BattleSetup({
           {enemy.level !== undefined && `Level ${enemy.level} · `}
           {enemy.hp} HP · Attack +{enemy.attack} · Defense {enemy.defense} · Damage{' '}
           {formatEnemyDamage(enemy.damage)} · Escape difficulty {enemy.fleeDc}
+          {!!enemy.abilities?.length &&
+            ` · Abilities: ${enemy.abilities.map(({ kind }) => enemyAbilityName[kind]).join(', ')}`}
         </p>
         <a className="button" href={`#/battler/fight?${params}`}>
           Battle {enemy.name}

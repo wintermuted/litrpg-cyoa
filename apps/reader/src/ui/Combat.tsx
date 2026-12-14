@@ -10,6 +10,7 @@ import {
 import {
   centerOf,
   combatEvents,
+  enemyAbilityMessage,
   enemyElement,
   playCombatEffects,
   prefersReducedMotion,
@@ -287,6 +288,11 @@ export function CombatEncounter({
               Enemy health: {combat.hp} / {enemy.hp} · Round {combat.round + 1} · Damage{' '}
               {formatEnemyDamage(enemy.damage)}
             </p>
+            {combat.enemyAbilityState?.windingUp && (
+              <p>
+                <strong>Heavy attack incoming.</strong> Defend now to raise your defense.
+              </p>
+            )}
           </div>
         </header>
         <HealthBar
@@ -401,7 +407,9 @@ const toastTone = (text: string) =>
     ? ' combat-toast-critical'
     : text.includes(': fumble, ')
       ? ' combat-toast-fumble'
-      : '';
+      : enemyAbilityMessage(text.replace(/^Round \d+: /, ''))
+        ? ' combat-toast-ability'
+        : '';
 
 /**
  * Shows new combat log lines as short-lived toasts at the top of the screen and plays
