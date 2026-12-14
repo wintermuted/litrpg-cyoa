@@ -1,6 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { combatAction, compileBestiary, compileBook, newGame, scaleEnemy } from '@litrpg-cyoa/engine';
+import {
+  combatAction,
+  compileBestiary,
+  compileBook,
+  newGame,
+  scaleEnemy,
+} from '@litrpg-cyoa/engine';
 import { BattlerPage, BattleSetup } from './BattlerPage';
 import { CombatEncounter, CombatLog, healthSteps, newCombatLines } from './Combat';
 import { combatEvents } from './combatEffects';

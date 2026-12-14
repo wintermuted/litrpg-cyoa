@@ -46,7 +46,11 @@ export function BattlerPage({
   const entries = useMemo<{ book: BookDef; enemy: EnemyDef; stock?: StockEnemy }[]>(
     () => [
       ...books.flatMap((book) => book.enemies.map((enemy) => ({ book, enemy }))),
-      ...stockEnemies.map((stock) => ({ book: STOCK_CHARACTER, enemy: scaleEnemy(stock, 1), stock })),
+      ...stockEnemies.map((stock) => ({
+        book: STOCK_CHARACTER,
+        enemy: scaleEnemy(stock, 1),
+        stock,
+      })),
     ],
     [books, stockEnemies],
   );
