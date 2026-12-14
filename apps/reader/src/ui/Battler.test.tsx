@@ -1,5 +1,9 @@
+// @vitest-environment jsdom
+
+import { act, StrictMode, type ReactElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   combatAction,
   compileBestiary,
@@ -8,6 +12,7 @@ import {
   scaleEnemy,
 } from '@litrpg-cyoa/engine';
 import { BattlerPage, BattleSetup } from './BattlerPage';
+import { BATTLER_RECORDS_KEY, loadBattlerRecords } from './battlerRecords';
 import { CombatEncounter, CombatLog, healthSteps, newCombatLines } from './Combat';
 import { combatEvents } from './combatEffects';
 import {
@@ -53,6 +58,16 @@ triggers:
 );
 if (!compiled.book) throw new Error(compiled.errors.join('\n'));
 const source = compiled.book;
+
+function renderBattleMarkup(element: ReactElement) {
+  // Keep the static assertions on the server path, without client-only combat portals.
+  vi.stubGlobal('document', undefined);
+  try {
+    return renderToStaticMarkup(element);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}
 
 describe('gauntlet', () => {
   const { stockEnemies } = compileBestiary(`
@@ -183,7 +198,7 @@ describe('battler and shared combat controls', () => {
     expect(home).toContain('Damage 1d8+1');
     expect(home).toContain('href="#/battler/fight?stock=wolf&amp;level=1"');
     const battleParams = new URLSearchParams({ stock: 'wolf', level: '4' });
-    const html = renderToStaticMarkup(
+    const html = renderBattleMarkup(
       <BattlerPage books={[]} stockEnemies={stockEnemies} battleParams={battleParams} />,
     );
     expect(html).toContain('Adventurer vs. Wolf');
@@ -235,9 +250,87 @@ describe('battler and shared combat controls', () => {
     );
   });
 
+  it('records each finished fight once, counts rematches, and resets only Battler records', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    const storyKey = 'litrpg-cyoa:practice:auto';
+    const books = [
+      { ...source, enemies: [{ ...source.enemies[0], hp: 1, attack: -100, damage: 0 }] },
+    ];
+    const battleParams = new URLSearchParams({ book: 'practice', enemy: 'rat' });
+    const render = (params?: URLSearchParams) =>
+      act(() =>
+        root.render(
+          <StrictMode>
+            <BattlerPage books={books} battleParams={params} />
+          </StrictMode>,
+        ),
+      );
+    const button = (label: string) => {
+      const target = Array.from(container.querySelectorAll('button')).find(
+        (entry) => entry.textContent === label,
+      );
+      if (!target) throw new Error(`Missing button: ${label}`);
+      return target;
+    };
+    const win = () => {
+      for (
+        let round = 0;
+        round < 20 && container.querySelector('[aria-label="Battle commands"]');
+        round++
+      ) {
+        const attack = button('Attack');
+        act(() => {
+          attack.click();
+          attack.click();
+        });
+      }
+      expect(container.querySelector('h1')?.textContent).toBe('Victory');
+    };
+    const confirm = vi
+      .spyOn(window, 'confirm')
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
+    const random = vi.spyOn(Math, 'random').mockReturnValue(41 / 2 ** 32);
+    try {
+      localStorage.setItem(storyKey, 'story save');
+      render();
+      expect(container.querySelector('.bestiary')?.textContent).toContain('Not yet fought');
+      render(battleParams);
+      win();
+      expect(Object.values(loadBattlerRecords().practice)).toEqual([
+        expect.objectContaining({ fights: 1, wins: 1 }),
+      ]);
+      act(() => button('Rematch').click());
+      win();
+      render();
+      expect(container.querySelector('.bestiary')?.textContent).toContain('2 wins');
+      expect(container.querySelector('.battle-ready:not(.gauntlet-entry)')?.textContent).toContain(
+        '2 wins',
+      );
+      act(() => button('Reset Battler records').click());
+      expect(container.querySelector('.bestiary')?.textContent).toContain('2 wins');
+      act(() => button('Reset Battler records').click());
+      expect(container.querySelector('.bestiary')?.textContent).toContain('Not yet fought');
+      expect(loadBattlerRecords().practice).toEqual({});
+      expect(localStorage.getItem(storyKey)).toBe('story save');
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+      localStorage.removeItem(BATTLER_RECORDS_KEY);
+      localStorage.removeItem(storyKey);
+      confirm.mockRestore();
+      random.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('opens the selected battle without setup controls and lets players return to Battler', () => {
     const battleParams = new URLSearchParams({ book: 'practice', enemy: 'rat', origin: 'fighter' });
-    const html = renderToStaticMarkup(<BattlerPage books={[source]} battleParams={battleParams} />);
+    const html = renderBattleMarkup(<BattlerPage books={[source]} battleParams={battleParams} />);
     expect(html).toContain('aria-label="Combat encounter"');
     expect(html).toMatch(
       /class="combat-field"[\s\S]*forest-clearing\.webp[\s\S]*class="combat-hud"[\s\S]*Battle commands/,

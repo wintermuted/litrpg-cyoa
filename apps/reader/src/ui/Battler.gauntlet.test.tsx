@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { compileBestiary } from '@litrpg-cyoa/engine';
 import { BattlerPage } from './BattlerPage';
+import { BATTLER_RECORDS_KEY, loadBattlerRecords } from './battlerRecords';
 import { gauntletOpponents } from './gauntlet';
 
 describe('Battler Gauntlet', () => {
@@ -28,6 +29,7 @@ enemies:
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    localStorage.removeItem(BATTLER_RECORDS_KEY);
     vi.unstubAllGlobals();
   });
 
@@ -78,6 +80,15 @@ enemies:
     expect(container.querySelector('.battle-result dl')?.textContent).toContain('Fights won5 / 5');
     expect(container.querySelector('.battle-result dl')?.textContent).toContain(`Rounds${rounds}`);
     expect(container.textContent).not.toContain('Choose one reward');
+    expect(container.textContent).toContain('New Gauntlet best!');
+    expect(loadBattlerRecords().gauntlet).toEqual({
+      runs: 1,
+      completed: 1,
+      best: { seed, wins: 5, rounds },
+    });
+    expect(loadBattlerRecords().practice).toEqual({});
+    act(() => root.render(<BattlerPage books={[]} stockEnemies={stockEnemies} />));
+    expect(container.querySelector('.gauntlet-entry')?.textContent).toContain('Best run: 5/5 wins');
   });
 
   it('ends a defeated run without offering a reward', () => {
@@ -87,5 +98,10 @@ enemies:
     expect(container.querySelector('.battle-result dl')?.textContent).toContain('Fights won0 / 5');
     expect(container.querySelector('.battle-result dl')?.textContent).toContain(`Rounds${rounds}`);
     expect(container.textContent).not.toContain('Choose one reward');
+    expect(loadBattlerRecords().gauntlet).toEqual({
+      runs: 1,
+      completed: 0,
+      best: { seed, wins: 0, rounds },
+    });
   });
 });

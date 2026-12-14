@@ -33,6 +33,7 @@ import {
 } from './practiceBattle';
 import {
   applyGauntletReward,
+  finishedFightRounds,
   gauntletBook,
   gauntletOpponents,
   GAUNTLET_FIGHTS,
@@ -42,8 +43,32 @@ import {
   type GauntletCarry,
   type GauntletTotals,
 } from './gauntlet';
+import {
+  emptyBattlerRecords,
+  loadBattlerRecords,
+  practiceRecordKey,
+  recordGauntlet,
+  recordPractice,
+  saveBattlerRecords,
+  type BattlerRecords,
+  type PracticeOutcome,
+  type PracticeRecord,
+} from './battlerRecords';
 
 const NO_STOCK_ENEMIES: readonly StockEnemy[] = [];
+const RECORDS_WARNING = 'Battler records could not be saved to this browser.';
+type GauntletRecords = BattlerRecords['gauntlet'];
+
+function practiceSummary(record?: PracticeRecord) {
+  if (!record) return 'Not yet fought';
+  return `${record.fights} ${record.fights === 1 ? 'fight' : 'fights'} · ${record.wins} ${record.wins === 1 ? 'win' : 'wins'} · ${record.losses} ${record.losses === 1 ? 'loss' : 'losses'} · ${record.escapes} ${record.escapes === 1 ? 'escape' : 'escapes'}`;
+}
+
+function bestRunSummary(best: GauntletRecords['best']) {
+  return best
+    ? `Best run: ${best.wins}/${GAUNTLET_FIGHTS} wins · ${best.rounds} ${best.rounds === 1 ? 'round' : 'rounds'} · Seed ${best.seed}`
+    : 'No Gauntlet record yet.';
+}
 
 export function BattlerPage({
   books,
@@ -90,6 +115,8 @@ export function BattlerPage({
   const [selected, setSelected] = useState(() => Math.max(0, battleIndex));
   const [origin, setOrigin] = useState(() => (validOrigin ? (battleOrigin ?? '') : ''));
   const [level, setLevel] = useState(() => (battleEntry?.stock && validLevel ? battleLevel : 1));
+  const [records, setRecords] = useState(loadBattlerRecords);
+  const [recordsError, setRecordsError] = useState(false);
   const entry = entries[selected];
   const setupEnemy = useMemo(
     () => (entry?.stock && level !== 1 ? scaleEnemy(entry.stock, level) : entry?.enemy),
@@ -107,6 +134,11 @@ export function BattlerPage({
     heading.current?.focus({ preventScroll: true });
   }, [inBattle, inGauntlet]);
 
+  function updateRecords(next: BattlerRecords) {
+    setRecords(next);
+    setRecordsError(!saveBattlerRecords(next));
+  }
+
   if (inGauntlet && stockEnemies.length && gauntletSeed === gauntletSeed >>> 0) {
     return (
       <GauntletRun
@@ -114,6 +146,17 @@ export function BattlerPage({
         seed={gauntletSeed}
         stockEnemies={stockEnemies}
         audio={audio}
+        best={records.gauntlet.best}
+        recordsError={recordsError}
+        onFinish={(totals) => {
+          const result = recordGauntlet(records, {
+            seed: gauntletSeed,
+            wins: totals.wins,
+            rounds: totals.rounds,
+          });
+          updateRecords(result.records);
+          return result.newBest;
+        }}
       />
     );
   }
@@ -126,6 +169,16 @@ export function BattlerPage({
         enemy={battleEntry.stock ? scaleEnemy(battleEntry.stock, battleLevel) : battleEntry.enemy}
         origin={battleOrigin}
         audio={audio}
+        recordsError={recordsError}
+        onPracticeFinish={(outcome, rounds, health) => {
+          const key = practiceRecordKey(
+            battleEntry.book.slug,
+            battleEntry.enemy.id,
+            battleEntry.stock ? battleLevel : undefined,
+            battleOrigin,
+          );
+          updateRecords(recordPractice(records, key, outcome, rounds, health, Date.now()));
+        }}
       />
     ) : (
       <main className="empty">
@@ -149,7 +202,12 @@ export function BattlerPage({
           fight starts fresh. Your adventures and saves stay untouched.
         </p>
       </header>
-      {stockEnemies.length > 0 && <GauntletEntry />}
+      {recordsError && (
+        <p className="notice" role="status">
+          {RECORDS_WARNING}
+        </p>
+      )}
+      {stockEnemies.length > 0 && <GauntletEntry records={records.gauntlet} />}
       {!entry || !setupEnemy ? (
         <section className="empty">
           <h2>The bestiary is empty</h2>
@@ -168,37 +226,50 @@ export function BattlerPage({
             <fieldset>
               <legend className="visually-hidden">Choose a monster</legend>
               <ul className="bestiary-list">
-                {entries.map(({ book, enemy, stock }, index) => (
-                  <li key={stock ? `stock:${stock.id}` : `book:${book.slug}:${enemy.id}`}>
-                    <button
-                      className="ghost bestiary-monster"
-                      aria-pressed={selected === index}
-                      onClick={() => {
-                        setSelected(index);
-                        if (book !== entry.book) setOrigin('');
-                        if (index !== selected) setLevel(1);
-                      }}
-                    >
-                      {enemy.portrait && (
-                        <img
-                          src={`${import.meta.env.BASE_URL}${enemy.portrait}`}
-                          alt=""
-                          width={64}
-                          height={64}
-                        />
-                      )}
-                      <span>
-                        <strong>{enemy.name}</strong>
-                        <span className="muted">{book.title}</span>
+                {entries.map(({ book, enemy, stock }, index) => {
+                  const recordLevel = stock ? (selected === index ? level : 1) : undefined;
+                  const recordOrigin = book === entry.book ? origin : '';
+                  const key = practiceRecordKey(book.slug, enemy.id, recordLevel, recordOrigin);
+                  const setup = stock
+                    ? `Level ${recordLevel}`
+                    : (book.origins?.find((option) => option.id === recordOrigin)?.name ??
+                      (book.origins?.length ? 'Default character' : undefined));
+                  return (
+                    <li key={stock ? `stock:${stock.id}` : `book:${book.slug}:${enemy.id}`}>
+                      <button
+                        className="ghost bestiary-monster"
+                        aria-pressed={selected === index}
+                        onClick={() => {
+                          setSelected(index);
+                          if (book !== entry.book) setOrigin('');
+                          if (index !== selected) setLevel(1);
+                        }}
+                      >
+                        {enemy.portrait && (
+                          <img
+                            src={`${import.meta.env.BASE_URL}${enemy.portrait}`}
+                            alt=""
+                            width={64}
+                            height={64}
+                          />
+                        )}
                         <span>
-                          {stock
-                            ? `Levels 1–${MAX_ENEMY_LEVEL}`
-                            : `${enemy.level ? `Level ${enemy.level} · ` : ''}${enemy.hp} HP · ${enemy.attack} attack · ${enemy.defense} defense · ${formatEnemyDamage(enemy.damage)} damage`}
+                          <strong>{enemy.name}</strong>
+                          <span className="muted">{book.title}</span>
+                          <span>
+                            {stock
+                              ? `Levels 1–${MAX_ENEMY_LEVEL}`
+                              : `${enemy.level ? `Level ${enemy.level} · ` : ''}${enemy.hp} HP · ${enemy.attack} attack · ${enemy.defense} defense · ${formatEnemyDamage(enemy.damage)} damage`}
+                          </span>
+                          <span className="muted">
+                            {setup && `${setup}: `}
+                            {practiceSummary(records.practice[key])}
+                          </span>
                         </span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             </fieldset>
           </section>
@@ -234,15 +305,41 @@ export function BattlerPage({
               enemy={setupEnemy}
               origin={origin}
               stock={!!entry.stock}
+              record={
+                records.practice[
+                  practiceRecordKey(
+                    entry.book.slug,
+                    setupEnemy.id,
+                    entry.stock ? level : undefined,
+                    origin,
+                  )
+                ]
+              }
             />
           </section>
         </div>
       )}
+      <p>
+        <button
+          className="ghost"
+          onClick={() => {
+            if (
+              window.confirm(
+                'Reset all Bestiary and Gauntlet records? Story saves will not change.',
+              )
+            ) {
+              updateRecords(emptyBattlerRecords());
+            }
+          }}
+        >
+          Reset Battler records
+        </button>
+      </p>
     </main>
   );
 }
 
-function GauntletEntry() {
+function GauntletEntry({ records }: { records: GauntletRecords }) {
   const [seed] = useState(randomSeed);
   return (
     <section className="gauntlet-entry battle-ready" aria-labelledby="gauntlet-entry-title">
@@ -250,6 +347,13 @@ function GauntletEntry() {
       <p>
         Face {GAUNTLET_FIGHTS} increasingly difficult opponents. Carry your health and items forward
         and pick a reward after each win except the last. You can’t flee.
+      </p>
+      <p>
+        <strong>{bestRunSummary(records.best)}</strong>
+        <br />
+        <span className="muted">
+          Runs finished: {records.runs} · Cleared all fights: {records.completed}
+        </span>
       </p>
       <a className="button" href={`#/battler/fight?gauntlet=${seed}`}>
         Start Gauntlet
@@ -261,6 +365,8 @@ function GauntletEntry() {
 type GauntletProgress = { totals: GauntletTotals; carry?: GauntletCarry };
 type GauntletStage = GauntletProgress & {
   seed: number;
+  best: GauntletRecords['best'];
+  onFinish: (totals: GauntletTotals) => boolean;
   onReward: (totals: GauntletTotals, carry: GauntletCarry) => void;
 };
 
@@ -268,10 +374,16 @@ function GauntletRun({
   seed,
   stockEnemies,
   audio,
+  best,
+  recordsError,
+  onFinish,
 }: {
   seed: number;
   stockEnemies: readonly StockEnemy[];
   audio?: AudioPlayer;
+  best: GauntletRecords['best'];
+  recordsError: boolean;
+  onFinish: GauntletStage['onFinish'];
 }) {
   const opponents = useMemo(() => gauntletOpponents(stockEnemies, seed), [stockEnemies, seed]);
   const [progress, setProgress] = useState<GauntletProgress>({
@@ -283,7 +395,14 @@ function GauntletRun({
       source={STOCK_CHARACTER}
       enemy={opponents[progress.totals.wins]}
       audio={audio}
-      gauntlet={{ ...progress, seed, onReward: (totals, carry) => setProgress({ totals, carry }) }}
+      recordsError={recordsError}
+      gauntlet={{
+        ...progress,
+        seed,
+        best,
+        onFinish,
+        onReward: (totals, carry) => setProgress({ totals, carry }),
+      }}
     />
   );
 }
@@ -293,11 +412,13 @@ export function BattleSetup({
   enemy,
   origin,
   stock,
+  record,
 }: {
   source: BookDef;
   enemy: EnemyDef;
   origin: string;
   stock: boolean;
+  record?: PracticeRecord;
 }) {
   const book = useMemo(() => practiceBook(source, enemy.id, enemy), [source, enemy]);
   const preview = useMemo(() => newGame(book, 1, origin || undefined), [book, origin]);
@@ -347,6 +468,17 @@ export function BattleSetup({
         <a className="button" href={`#/battler/fight?${params}`}>
           Battle {enemy.name}
         </a>
+        <h4>Practice record</h4>
+        <p>{practiceSummary(record)}</p>
+        {record?.fastestWin != null && (
+          <p>
+            Fastest win: {record.fastestWin} {record.fastestWin === 1 ? 'round' : 'rounds'} · Most
+            HP left on a win: {record.bestHealth}
+          </p>
+        )}
+        {record && (
+          <p className="muted">Last fought: {new Date(record.lastFought).toLocaleDateString()}</p>
+        )}
         <BattleOdds odds={odds} />
       </section>
     </>
@@ -397,10 +529,12 @@ function GauntletResult({
   stage,
   fight,
   enemy,
+  newBest,
 }: {
   stage: GauntletStage;
   fight: GameState;
   enemy: EnemyDef;
+  newBest: boolean;
 }) {
   const won = fight.scene.passageId === 'victory';
   const totals = summarizeGauntletFight(stage.totals, fight);
@@ -426,26 +560,34 @@ function GauntletResult({
           </div>
         </div>
       ) : (
-        <dl className="battle-stats">
-          <div>
-            <dt>Fights won</dt>
-            <dd>
-              {totals.wins} / {GAUNTLET_FIGHTS}
-            </dd>
-          </div>
-          <div>
-            <dt>Rounds</dt>
-            <dd>{totals.rounds}</dd>
-          </div>
-          <div>
-            <dt>Damage dealt</dt>
-            <dd>{totals.damageDealt}</dd>
-          </div>
-          <div>
-            <dt>Damage taken</dt>
-            <dd>{totals.damageTaken}</dd>
-          </div>
-        </dl>
+        <>
+          <dl className="battle-stats">
+            <div>
+              <dt>Fights won</dt>
+              <dd>
+                {totals.wins} / {GAUNTLET_FIGHTS}
+              </dd>
+            </div>
+            <div>
+              <dt>Rounds</dt>
+              <dd>{totals.rounds}</dd>
+            </div>
+            <div>
+              <dt>Damage dealt</dt>
+              <dd>{totals.damageDealt}</dd>
+            </div>
+            <div>
+              <dt>Damage taken</dt>
+              <dd>{totals.damageTaken}</dd>
+            </div>
+          </dl>
+          {newBest && (
+            <p>
+              <strong>New Gauntlet best!</strong>
+            </p>
+          )}
+          <p>{bestRunSummary(stage.best)}</p>
+        </>
       )}
       <CombatLog state={fight} />
     </>
@@ -458,12 +600,16 @@ function BattleScreen({
   origin,
   audio,
   gauntlet,
+  recordsError,
+  onPracticeFinish,
 }: {
   source: BookDef;
   enemy: EnemyDef;
   origin?: string;
   audio?: AudioPlayer;
   gauntlet?: GauntletStage;
+  recordsError: boolean;
+  onPracticeFinish?: (outcome: PracticeOutcome, rounds: number, health: number) => void;
 }) {
   const isGauntlet = !!gauntlet;
   const book = useMemo(
@@ -476,6 +622,8 @@ function BattleScreen({
       : newGame(book, undefined, origin),
   );
   const [fight, setFight] = useState(initial);
+  const finished = useRef(false);
+  const [newBest, setNewBest] = useState(false);
   const odds = useMemo(
     () => (isGauntlet ? estimatePracticeOdds(book, undefined, initial) : undefined),
     [isGauntlet, book, initial],
@@ -512,11 +660,24 @@ function BattleScreen({
   }, [title]);
 
   function act(action: CombatAction) {
+    if (finished.current || !fight.combat) return;
     try {
       const next = combatAction(book, fight, action);
       audio?.play(deriveCues(fight, next, { kind: 'combat', action: action.kind }));
       setFight(next);
       setError(undefined);
+      if (!next.combat) {
+        finished.current = true;
+        const result = next.scene.passageId;
+        if (gauntlet) {
+          const totals = summarizeGauntletFight(gauntlet.totals, next);
+          if (result === 'defeat' || totals.wins === GAUNTLET_FIGHTS) {
+            setNewBest(gauntlet.onFinish(totals));
+          }
+        } else if (result === 'victory' || result === 'defeat' || result === 'fled') {
+          onPracticeFinish?.(result, finishedFightRounds(next), next.stats.hp);
+        }
+      }
     } catch (cause) {
       setError(
         `Could not take that action: ${cause instanceof Error ? cause.message : String(cause)}`,
@@ -549,6 +710,11 @@ function BattleScreen({
           {error}
         </p>
       )}
+      {recordsError && (
+        <p className="notice" role="status">
+          {RECORDS_WARNING}
+        </p>
+      )}
       <CombatFeedback state={fight} announceInitial />
       {fight.combat || finale ? (
         <CombatEncounter
@@ -563,7 +729,7 @@ function BattleScreen({
           <CombatBackdrop />
           <section className="battle-result" aria-labelledby="battle-result-title">
             {gauntlet ? (
-              <GauntletResult stage={gauntlet} fight={fight} enemy={enemy} />
+              <GauntletResult stage={gauntlet} fight={fight} enemy={enemy} newBest={newBest} />
             ) : (
               <>
                 <h2 id="battle-result-title">
@@ -578,6 +744,7 @@ function BattleScreen({
                   <button
                     onClick={() => {
                       setFight(newGame(book, undefined, origin));
+                      finished.current = false;
                       setError(undefined);
                     }}
                   >
