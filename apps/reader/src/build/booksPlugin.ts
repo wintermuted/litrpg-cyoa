@@ -4,9 +4,11 @@ import { compileBooks, compileCampaigns } from './compileBooks';
 
 const VIRTUAL_BOOKS = 'virtual:books';
 const VIRTUAL_CAMPAIGNS = 'virtual:campaigns';
+const VIRTUAL_BESTIARY = 'virtual:bestiary';
 const RESOLVED = new Map([
   [VIRTUAL_BOOKS, '\0' + VIRTUAL_BOOKS],
   [VIRTUAL_CAMPAIGNS, '\0' + VIRTUAL_CAMPAIGNS],
+  [VIRTUAL_BESTIARY, '\0' + VIRTUAL_BESTIARY],
 ]);
 
 /**
@@ -28,7 +30,7 @@ export function booksPlugin(
       return RESOLVED.get(id) ?? null;
     },
     load(id) {
-      if (id !== RESOLVED.get(VIRTUAL_BOOKS) && id !== RESOLVED.get(VIRTUAL_CAMPAIGNS)) return null;
+      if (!id.startsWith('\0') || RESOLVED.get(id.slice(1)) !== id) return null;
       const result = compileBooks(path.resolve(root, dir));
       result.files.forEach((f) => this.addWatchFile(f));
       if (id === RESOLVED.get(VIRTUAL_BOOKS)) {
@@ -36,6 +38,9 @@ export function booksPlugin(
         if (result.errors.length)
           this.error(`Book validation failed:\n  ${result.errors.join('\n  ')}`);
         return `export default ${JSON.stringify(result.books)};`;
+      }
+      if (id === RESOLVED.get(VIRTUAL_BESTIARY)) {
+        return `export default ${JSON.stringify(result.stockEnemies)};`;
       }
       // Campaigns are checked against the books, so book errors surface from virtual:books.
       const campaigns = compileCampaigns(path.resolve(root, campaignsDir), result.books);

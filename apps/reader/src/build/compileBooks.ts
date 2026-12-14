@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 // Vite 5 bundles relative imports in its config but externalizes bare package imports.
-import { compileBook } from '../../../../packages/engine/src/compile';
+import { compileBestiary, compileBook } from '../../../../packages/engine/src/compile';
 import { compileCampaign } from '../../../../packages/engine/src/campaign';
-import type { BookDef, CampaignDef } from '@litrpg-cyoa/engine';
+import type { BookDef, CampaignDef, StockEnemy } from '@litrpg-cyoa/engine';
 import { MUSIC } from '../audio/catalog';
 
 /** Reports book audio settings that name tracks missing from the catalog. */
@@ -28,6 +28,7 @@ export function unknownTracks(book: BookDef): string[] {
 
 export interface CompileBooksResult {
   books: BookDef[];
+  stockEnemies: StockEnemy[];
   errors: string[];
   warnings: string[];
   /** Every source file read, so the dev server can watch them. */
@@ -36,10 +37,23 @@ export interface CompileBooksResult {
 
 /** Compiles every `books/<slug>/` folder that has a `book.yaml`. */
 export function compileBooks(dir: string): CompileBooksResult {
-  const result: CompileBooksResult = { books: [], errors: [], warnings: [], files: [] };
+  const result: CompileBooksResult = {
+    books: [],
+    stockEnemies: [],
+    errors: [],
+    warnings: [],
+    files: [],
+  };
   if (!fs.existsSync(dir)) {
     result.warnings.push(`No books directory at ${dir}`);
     return result;
+  }
+  const bestiaryPath = path.join(dir, 'bestiary.yaml');
+  if (fs.existsSync(bestiaryPath)) {
+    result.files.push(bestiaryPath);
+    const bestiary = compileBestiary(fs.readFileSync(bestiaryPath, 'utf8'));
+    result.stockEnemies = bestiary.stockEnemies;
+    result.errors.push(...bestiary.errors.map((error) => `books/bestiary.yaml: ${error}`));
   }
   const folders = fs
     .readdirSync(dir, { withFileTypes: true })
@@ -62,6 +76,7 @@ export function compileBooks(dir: string): CompileBooksResult {
       slug,
       fs.readFileSync(yamlPath, 'utf8'),
       mdFiles.map((file) => ({ file, text: fs.readFileSync(path.join(bookDir, file), 'utf8') })),
+      result.stockEnemies,
     );
     result.errors.push(...out.errors);
     result.warnings.push(...out.warnings);

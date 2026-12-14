@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import books from 'virtual:books';
 import campaigns from 'virtual:campaigns';
+import stockEnemies from 'virtual:bestiary';
 import { CampaignView } from './ui/Campaign';
 import { Library } from './ui/Library';
 import { Reader } from './ui/Reader';
+import { BattlerPage } from './ui/BattlerPage';
 import { ReadingSettings, useSystemPreferences } from './ui/ReaderPreferences';
 import { OfflineStatus } from './ui/OfflineStatus';
 import { CONTENT_ID, scrollContentToTop } from './ui/layout';
@@ -80,7 +82,9 @@ export function App() {
     : undefined;
   const params = new URLSearchParams(hash.split('?')[1]);
 
-  const inLibrary = !match && !campaignMatch;
+  const inBattle = /^#\/battler\/fight\/?(?:\?|$)/.test(hash);
+  const inBattler = inBattle || /^#\/battler\/?(?:\?|$)/.test(hash);
+  const inLibrary = !match && !campaignMatch && !inBattler;
 
   useEffect(() => scrollContentToTop('instant'), [revision]);
 
@@ -98,17 +102,34 @@ export function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <a href="#/" className="brand">
-          <span aria-hidden="true">📖</span> Lit RPG Adventures
-        </a>
-        <a className="art-credits-link" href={`${import.meta.env.BASE_URL}art-credits.html`}>
-          Credits
-        </a>
-      </header>
+      {!inBattle && (
+        <header className="topbar">
+          <a href="#/" className="brand">
+            <span aria-hidden="true">📖</span> Lit RPG Adventures
+          </a>
+          <nav className="topbar-links" aria-label="Main navigation">
+            <a href="#/" aria-current={inLibrary ? 'page' : undefined}>
+              Library
+            </a>
+            <a href="#/battler" aria-current={inBattler ? 'page' : undefined}>
+              Battler
+            </a>
+            <a className="art-credits-link" href={`${import.meta.env.BASE_URL}art-credits.html`}>
+              Credits
+            </a>
+          </nav>
+        </header>
+      )}
       <div id={CONTENT_ID} className="app-content" tabIndex={-1}>
-        <OfflineStatus />
-        {campaignMatch ? (
+        {!inBattle && <OfflineStatus />}
+        {inBattler ? (
+          <BattlerPage
+            books={books}
+            stockEnemies={stockEnemies}
+            audio={audio}
+            battleParams={inBattle ? params : undefined}
+          />
+        ) : campaignMatch ? (
           campaign ? (
             <CampaignView
               key={campaign.slug}
@@ -150,15 +171,17 @@ export function App() {
           <Library books={books} campaigns={campaigns} />
         )}
       </div>
-      <footer className="app-footer">
-        <div ref={setRunSlot} className="footer-slot" />
-        <ReadingSettings
-          settings={preferences.settings}
-          error={preferences.error}
-          onChange={changeSettings}
-        />
-        <SoundSettings settings={sound.settings} error={sound.error} onChange={changeSound} />
-      </footer>
+      {!inBattle && (
+        <footer className="app-footer">
+          <div ref={setRunSlot} className="footer-slot" />
+          <ReadingSettings
+            settings={preferences.settings}
+            error={preferences.error}
+            onChange={changeSettings}
+          />
+          <SoundSettings settings={sound.settings} error={sound.error} onChange={changeSound} />
+        </footer>
+      )}
     </div>
   );
 }

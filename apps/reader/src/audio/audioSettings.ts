@@ -7,7 +7,11 @@ export interface AudioSettings {
   effects: number;
 }
 
-export const DEFAULT_AUDIO_SETTINGS: AudioSettings = { enabled: false, music: 0.5, effects: 0.8 };
+export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
+  enabled: true,
+  music: 0.375,
+  effects: 0.375,
+};
 
 const isVolume = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
@@ -30,7 +34,8 @@ export function readAudioSettings(): { settings: AudioSettings; error?: string }
   } catch {
     return {
       settings: DEFAULT_AUDIO_SETTINGS,
-      error: 'Could not load sound settings. Sound is off; your game saves are unchanged.',
+      error:
+        'Could not load sound settings, so they were reset to the defaults. Your game saves are unchanged.',
     };
   }
 }

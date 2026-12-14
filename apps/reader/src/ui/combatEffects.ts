@@ -1,0 +1,237 @@
+import { animate } from 'motion';
+import confetti from 'canvas-confetti';
+
+export type CombatEvent =
+  | { kind: 'enemy-hit'; amount: number }
+  | { kind: 'player-miss' }
+  | { kind: 'player-hit'; amount: number }
+  | { kind: 'dodge' }
+  | { kind: 'defend' }
+  | { kind: 'heal'; amount: number }
+  | { kind: 'flee-failed' }
+  | { kind: 'victory'; xp?: number }
+  | { kind: 'defeat' }
+  | { kind: 'fled' };
+
+/** Battle events described by new combat log lines, in the order they happened. */
+export function combatEvents(lines: readonly string[]): CombatEvent[] {
+  const events: CombatEvent[] = [];
+  for (const line of lines) {
+    const round = /^Round \d+: (.*)$/.exec(line);
+    if (!round) continue;
+    const text = round[1];
+    let match: RegExpExecArray | null;
+    if ((match = /^Attack \d+ vs \d+: dealt (\d+) damage\.$/.exec(text)))
+      events.push({ kind: 'enemy-hit', amount: Number(match[1]) });
+    else if (/^Attack \d+ vs \d+: missed\.$/.test(text)) events.push({ kind: 'player-miss' });
+    else if ((match = / attack \d+ vs \d+: dealt (\d+) damage\.$/.exec(text)))
+      events.push({ kind: 'player-hit', amount: Number(match[1]) });
+    else if (/ attack \d+ vs \d+: missed\.$/.test(text)) events.push({ kind: 'dodge' });
+    else if (text.startsWith('Defended:')) events.push({ kind: 'defend' });
+    else if ((match = /: restored (\d+) health\.$/.exec(text)))
+      events.push({ kind: 'heal', amount: Number(match[1]) });
+    else if (/^Flee \d+ vs \d+: failed\.$/.test(text)) events.push({ kind: 'flee-failed' });
+    else if (/^Flee \d+ vs \d+: escaped\.$/.test(text)) events.push({ kind: 'fled' });
+    else if (text === 'You were defeated.') events.push({ kind: 'defeat' });
+    else if (text.startsWith('Defeated ')) events.push({ kind: 'victory' });
+    else if ((match = /^Gained (\d+) XP\.$/.exec(text))) {
+      const victory = events.find((event) => event.kind === 'victory');
+      if (victory?.kind === 'victory') victory.xp = Number(match[1]);
+    }
+  }
+  return events;
+}
+
+const STEP_MS = 420;
+const EASE_OUT = [0.22, 1, 0.36, 1] as const;
+
+type Spot = { x: number; y: number };
+
+export function centerOf(element: Element | null): Spot | undefined {
+  if (!element) return undefined;
+  const rect = element.getBoundingClientRect();
+  if (!rect.width && !rect.height) return undefined;
+  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+}
+
+export const enemyElement = () =>
+  document.querySelector('.combat-field header :is(.portrait, .combat-silhouette)');
+const playerElement = () => document.querySelector('.combat-arena .combat-health');
+
+function spawn(layer: HTMLElement, className: string, at: Spot, text = '') {
+  const element = document.createElement('div');
+  element.className = `combat-fx-item ${className}`;
+  element.textContent = text;
+  element.style.left = `${at.x}px`;
+  element.style.top = `${at.y}px`;
+  layer.append(element);
+  return element;
+}
+
+function float(layer: HTMLElement, className: string, at: Spot, text: string, delay: number) {
+  const element = spawn(layer, `combat-fx-float ${className}`, at, text);
+  element.style.opacity = '0';
+  animate(
+    element,
+    { opacity: [0, 1, 1, 0], y: [8, -30, -46, -64], scale: [0.6, 1.25, 1, 1] },
+    { duration: 1.2, delay: delay / 1000, ease: 'easeOut', times: [0, 0.2, 0.7, 1] },
+  ).then(() => element.remove());
+}
+
+function burst(layer: HTMLElement, className: string, at: Spot, delay: number) {
+  const element = spawn(layer, className, at);
+  element.style.opacity = '0';
+  animate(
+    element,
+    { opacity: [0, 1, 0], scale: [0.3, 1.15, 1.4] },
+    { duration: 0.5, delay: delay / 1000, ease: EASE_OUT },
+  ).then(() => element.remove());
+}
+
+function banner(layer: HTMLElement, className: string, text: string, delay: number) {
+  const at = { x: window.innerWidth / 2, y: window.innerHeight * 0.4 };
+  const element = spawn(layer, `combat-fx-banner ${className}`, at, text);
+  element.style.opacity = '0';
+  animate(
+    element,
+    { opacity: [0, 1, 1, 0], scale: [1.6, 1, 1, 0.96] },
+    { duration: 2.2, delay: delay / 1000, ease: EASE_OUT, times: [0, 0.15, 0.8, 1] },
+  ).then(() => element.remove());
+}
+
+function flash(layer: HTMLElement, className: string, delay: number) {
+  const element = spawn(layer, `combat-fx-flash ${className}`, { x: 0, y: 0 });
+  element.style.opacity = '0';
+  animate(
+    element,
+    { opacity: [0, 1, 0] },
+    { duration: 0.45, delay: delay / 1000, ease: 'easeOut' },
+  ).then(() => element.remove());
+}
+
+function shake(element: Element | null, delay: number, distance = 10) {
+  if (!element) return;
+  animate(
+    element,
+    { x: [0, -distance, distance, -distance / 2, distance / 2, 0] },
+    { duration: 0.4, delay: delay / 1000, ease: 'easeInOut' },
+  );
+}
+
+export const prefersReducedMotion = () =>
+  typeof window !== 'undefined' &&
+  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+
+/**
+ * Plays on-screen animations for battle events, one step apart so a round reads in order.
+ * `lastEnemy` is where the enemy was last drawn, for the final blow after the encounter closes.
+ */
+export function playCombatEffects(
+  layer: HTMLElement,
+  events: readonly CombatEvent[],
+  lastEnemy?: Spot,
+) {
+  if (prefersReducedMotion()) return;
+  events.forEach((event, index) => {
+    const delay = index * STEP_MS;
+    const enemy = enemyElement();
+    const enemySpot = centerOf(enemy) ?? lastEnemy;
+    const player = playerElement();
+    const playerSpot = centerOf(player) ?? {
+      x: window.innerWidth / 2,
+      y: window.innerHeight * 0.8,
+    };
+    switch (event.kind) {
+      case 'enemy-hit':
+        if (!enemySpot) break;
+        burst(layer, 'combat-fx-slash', enemySpot, delay);
+        float(layer, 'combat-fx-damage', enemySpot, `−${event.amount}`, delay + 80);
+        if (enemy) {
+          shake(enemy, delay + 60);
+          animate(
+            enemy,
+            { filter: ['brightness(1)', 'brightness(2.4)', 'brightness(1)'] },
+            { duration: 0.35, delay: (delay + 60) / 1000 },
+          );
+        }
+        break;
+      case 'player-miss':
+        if (!enemySpot) break;
+        float(layer, 'combat-fx-miss', enemySpot, 'Miss', delay);
+        if (enemy)
+          animate(
+            enemy,
+            { x: [0, 22, 0] },
+            { duration: 0.4, delay: delay / 1000, ease: 'easeOut' },
+          );
+        break;
+      case 'player-hit':
+        flash(layer, 'combat-fx-hurt', delay);
+        shake(document.querySelector('.combat-arena'), delay, 8);
+        float(layer, 'combat-fx-damage', playerSpot, `−${event.amount}`, delay + 60);
+        break;
+      case 'dodge':
+        float(layer, 'combat-fx-miss', playerSpot, 'Dodged', delay);
+        break;
+      case 'defend':
+        burst(layer, 'combat-fx-shield', playerSpot, delay);
+        float(layer, 'combat-fx-guard', playerSpot, 'Guard', delay);
+        break;
+      case 'heal':
+        burst(layer, 'combat-fx-heal-ring', playerSpot, delay);
+        float(layer, 'combat-fx-heal', playerSpot, `+${event.amount}`, delay);
+        break;
+      case 'flee-failed':
+        float(layer, 'combat-fx-miss', playerSpot, "Can't escape", delay);
+        break;
+      case 'fled':
+        banner(layer, 'combat-fx-fled', 'Escaped', delay);
+        break;
+      case 'defeat':
+        flash(layer, 'combat-fx-hurt', delay);
+        banner(layer, 'combat-fx-defeat', 'Defeated', delay + 150);
+        break;
+      case 'victory': {
+        // Knockout once the health bar has drained: a hit flash, then the enemy slumps and fades.
+        const knockout = delay + 650;
+        if (enemy)
+          animate(
+            enemy.closest('header') ?? enemy,
+            {
+              y: [0, -10, 40],
+              rotate: [0, -4, 12],
+              opacity: [1, 1, 0.3],
+              filter: [
+                'grayscale(0) brightness(1)',
+                'grayscale(0) brightness(2.6)',
+                'grayscale(1) brightness(0.5)',
+              ],
+            },
+            { duration: 0.9, delay: knockout / 1000, ease: EASE_OUT, times: [0, 0.2, 1] },
+          );
+        if (enemySpot) {
+          burst(layer, 'combat-fx-ko-ring', enemySpot, knockout + 120);
+          float(layer, 'combat-fx-ko', enemySpot, 'Knocked out', knockout + 200);
+        }
+        const celebrate = knockout + 800;
+        banner(layer, 'combat-fx-victory', 'Victory', celebrate);
+        if (event.xp) {
+          const at = { x: window.innerWidth / 2, y: window.innerHeight * 0.4 + 56 };
+          float(layer, 'combat-fx-xp', at, `+${event.xp} XP`, celebrate + 400);
+        }
+        window.setTimeout(
+          () =>
+            void confetti({
+              particleCount: 120,
+              spread: 80,
+              origin: { y: 0.45 },
+              colors: ['#d7a64b', '#f3d27a', '#fff8e6', '#7fbf8a'],
+              disableForReducedMotion: true,
+            }),
+          celebrate,
+        );
+        break;
+      }
+    }
+  });
+}

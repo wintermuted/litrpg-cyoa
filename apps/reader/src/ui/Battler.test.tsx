@@ -1,0 +1,259 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { combatAction, compileBestiary, compileBook, newGame } from '@litrpg-cyoa/engine';
+import { BattlerPage } from './BattlerPage';
+import { CombatEncounter, CombatLog, healthSteps, newCombatLines } from './Combat';
+import { combatEvents } from './combatEffects';
+import { practiceBook } from './practiceBattle';
+
+const compiled = compileBook(
+  'practice',
+  `
+title: Practice source
+start: start
+player: { name: Wren }
+leveling: { thresholds: [0, 10], pointsPerLevel: 1 }
+stats:
+  hp: { name: Health, default: 10, min: 0, max: 10 }
+  str: { name: Strength, default: 2 }
+  dex: { name: Dexterity, default: 2 }
+items:
+  potion: { name: Potion, heal: 4 }
+inventory: { potion: 1 }
+origins:
+  fighter:
+    name: Fighter
+    description: Stronger than most.
+    stats: { str: 4 }
+    inventory: { potion: 2 }
+enemies:
+  rat: { name: Giant rat, hp: 6, attack: 2, defense: 1, damage: 20, fleeDc: 1, xp: 10 }
+triggers:
+  - if: hp <= 1
+    goto: death
+`,
+  [
+    {
+      file: 'story.md',
+      text: '## start\n{stat: hp -9}\n[[Fight -> fight]]\n## fight\n{combat: rat -> won | death}\n## won\nDone.\n## death\nDead.',
+    },
+  ],
+);
+if (!compiled.book) throw new Error(compiled.errors.join('\n'));
+const source = compiled.book;
+
+describe('practice battles', () => {
+  it('uses starting stats, origin and inventory without running story effects or mutating the source', () => {
+    const original = JSON.stringify(source);
+    const book = practiceBook(source, 'rat');
+    const state = newGame(book, 1, 'fighter');
+    expect(newGame(source, 1).stats.hp).toBe(1);
+    expect(state.stats).toMatchObject({ hp: 10, str: 4 });
+    expect(state.inventory.potion).toBe(2);
+    expect(state.player.origin).toBe('fighter');
+    expect(state.combat).toMatchObject({ enemy: 'rat', hp: 6, round: 0 });
+    expect(state.visited).toEqual({ arena: 1 });
+    expect(JSON.stringify(source)).toBe(original);
+  });
+
+  it.each([
+    ['attack', 'victory'],
+    ['defend', 'defeat'],
+    ['flee', 'fled'],
+  ] as const)(
+    'resolves %s through real combat into an isolated %s result with a final log',
+    (kind, target) => {
+      const book = practiceBook(source, 'rat');
+      const result = combatAction(book, newGame(book, 1), { kind }, 'max');
+      expect(result.combat).toBeUndefined();
+      expect(result.scene.passageId).toBe(target);
+      expect(result.scene.combatLog?.length).toBeGreaterThan(1);
+      expect(result.scene.ending).toBe(true);
+      expect(Object.keys(result.visited)).toEqual(['arena', target]);
+    },
+  );
+
+  it('consumes healing items normally and restores the entire character on a rematch', () => {
+    const book = practiceBook(source, 'rat');
+    const fresh = newGame(book, 1, 'fighter');
+    const hurt = { ...fresh, stats: { ...fresh.stats, hp: 5 } };
+    const healed = combatAction(book, hurt, { kind: 'item', item: 'potion' }, 'min');
+    expect(healed.stats.hp).toBe(9);
+    expect(healed.inventory.potion).toBe(1);
+    expect(healed.combat?.round).toBe(1);
+    const rematch = newGame(book, 2, 'fighter');
+    expect(rematch.stats.hp).toBe(10);
+    expect(rematch.inventory.potion).toBe(2);
+    expect(rematch.combat?.round).toBe(0);
+    expect(rematch.combat?.hp).toBe(6);
+    expect(fresh.inventory.potion).toBe(2);
+  });
+
+  it('rejects unknown monsters rather than starting an unrelated story', () => {
+    expect(() => practiceBook(source, 'missing')).toThrow("Unknown practice enemy 'missing'");
+  });
+});
+
+describe('battler and shared combat controls', () => {
+  const { stockEnemies } = compileBestiary(
+    'enemies:\n  wolf: { name: Wolf, hp: 7, growth: { hp: 3, damage: 1 } }',
+  );
+
+  it('offers stock battles even with no books and applies the chosen level in the arena', () => {
+    const home = renderToStaticMarkup(<BattlerPage books={[]} stockEnemies={stockEnemies} />);
+    expect(home).toContain('Opponent level');
+    expect(home).toContain('href="#/battler/fight?stock=wolf&amp;level=1"');
+    const battleParams = new URLSearchParams({ stock: 'wolf', level: '4' });
+    const html = renderToStaticMarkup(
+      <BattlerPage books={[]} stockEnemies={stockEnemies} battleParams={battleParams} />,
+    );
+    expect(html).toContain('Adventurer vs. Wolf');
+    expect(html).toContain('Level 4 · Enemy health: 16 / 16');
+    expect(html).toContain('Healing potion (1)');
+    expect(html).toContain('class="combat-silhouette"');
+  });
+
+  it('rejects an unsupported stock battle level instead of starting another fight', () => {
+    const battleParams = new URLSearchParams({ stock: 'wolf', level: '0' });
+    const html = renderToStaticMarkup(
+      <BattlerPage books={[]} stockEnemies={stockEnemies} battleParams={battleParams} />,
+    );
+    expect(html).toContain('Battle not available');
+    expect(html).not.toContain('aria-label="Combat encounter"');
+  });
+
+  it('lists book monsters and origins and handles an empty bestiary', () => {
+    const html = renderToStaticMarkup(<BattlerPage books={[source]} />);
+    expect(html).toContain('Giant rat');
+    expect(html).toContain('Practice source');
+    expect(html).toContain('Fighter');
+    expect(html).toContain('Battle Giant rat');
+    expect(html).toContain('href="#/battler/fight?book=practice&amp;enemy=rat"');
+    expect(html).not.toContain('aria-label="Combat encounter"');
+    expect(html).toContain('Your adventures and saves stay untouched.');
+    expect(renderToStaticMarkup(<BattlerPage books={[]} />)).toContain('The bestiary is empty');
+    expect(renderToStaticMarkup(<BattlerPage books={[{ ...source, enemies: [] }]} />)).toContain(
+      'The bestiary is empty',
+    );
+  });
+
+  it('opens the selected battle without setup controls and lets players return to Battler', () => {
+    const battleParams = new URLSearchParams({ book: 'practice', enemy: 'rat', origin: 'fighter' });
+    const html = renderToStaticMarkup(<BattlerPage books={[source]} battleParams={battleParams} />);
+    expect(html).toContain('aria-label="Combat encounter"');
+    expect(html).toMatch(
+      /class="combat-field"[\s\S]*forest-clearing\.webp[\s\S]*class="combat-hud"[\s\S]*Battle commands/,
+    );
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('Combat log (1)');
+    expect(html).toContain('Wren · Fighter');
+    expect(html).toContain('Potion (2)');
+    expect(html).toContain('href="#/battler"');
+    expect(html).not.toContain('<select');
+    expect(html).not.toContain('Choose a monster');
+  });
+
+  it.each<Record<string, string>>([{ enemy: 'missing' }, { origin: 'missing' }])(
+    'recovers from an unavailable battle link (%j)',
+    (invalid) => {
+      const battleParams = new URLSearchParams({ book: 'practice', enemy: 'rat', ...invalid });
+      const html = renderToStaticMarkup(
+        <BattlerPage books={[source]} battleParams={battleParams} />,
+      );
+      expect(html).toContain('Battle not available');
+      expect(html).toContain('href="#/battler"');
+      expect(html).not.toContain('aria-label="Combat encounter"');
+    },
+  );
+
+  it('shows both health bars, unavailable items, and story-specific flee restrictions', () => {
+    const book = practiceBook(source, 'rat');
+    const state = newGame(book, 1);
+    delete state.combat!.flee;
+    state.inventory.potion = 0;
+    const html = renderToStaticMarkup(
+      <CombatEncounter book={book} state={state} onAction={() => {}} />,
+    );
+    expect(html).toContain('aria-label="Enemy health"');
+    expect(html).toContain('aria-label="Your health"');
+    expect(html).toContain('forest-clearing.webp');
+    expect(html).toContain('aria-label="Battle commands"');
+    expect(html).toMatch(/<button disabled=""><svg[^]*?<\/svg>Flee<\/button>/);
+    expect(html).toMatch(/<button disabled="">Potion \(0\)<\/button>/);
+    expect(renderToStaticMarkup(<CombatLog state={state} />)).toContain(
+      'Giant rat blocks your path.',
+    );
+    const ended = combatAction(book, state, { kind: 'attack' }, 'max');
+    expect(renderToStaticMarkup(<CombatLog state={ended} />)).toContain('Defeated Giant rat.');
+    expect(
+      renderToStaticMarkup(<CombatEncounter book={book} state={ended} onAction={() => {}} />),
+    ).toBe('');
+  });
+
+  it('steps the health bar through a heal then a hit, and locks commands during the finale', () => {
+    expect(
+      healthSteps(
+        5,
+        [{ kind: 'heal', amount: 4 }, { kind: 'dodge' }, { kind: 'player-hit', amount: 6 }],
+        8,
+      ),
+    ).toEqual([8, 2]);
+    const book = practiceBook(source, 'rat');
+    const start = newGame(book, 1);
+    const hurt = { ...start, stats: { ...start.stats, hp: 5 } };
+    const healed = combatAction(book, hurt, { kind: 'item', item: 'potion' }, 'min');
+    const events = combatEvents(newCombatLines(hurt.combat!.log, healed.combat!.log));
+    expect(healthSteps(5, events, 10)).toEqual([9]);
+    const html = renderToStaticMarkup(
+      <CombatEncounter book={book} state={healed} previous={hurt} ended onAction={() => {}} />,
+    );
+    expect(html).toMatch(/<button disabled=""><svg[^]*?<\/svg>Attack<\/button>/);
+    expect(html).toMatch(/<button disabled="">Potion \(0\)<\/button>/);
+  });
+
+  it('toasts only combat log lines that are new since the last render', () => {
+    const book = practiceBook(source, 'rat');
+    const start = newGame(book, 1);
+    const ended = combatAction(book, start, { kind: 'attack' }, 'max');
+    const startLog = start.combat!.log;
+    const endLog = ended.scene.combatLog!;
+    expect(newCombatLines(undefined, startLog)).toEqual(['Giant rat blocks your path.']);
+    expect(newCombatLines(startLog, startLog)).toEqual([]);
+    expect(newCombatLines(startLog, endLog)).toEqual(endLog.slice(1));
+    expect(newCombatLines(endLog, [...endLog])).toEqual([]);
+    expect(newCombatLines(endLog, startLog)).toEqual(startLog);
+    expect(newCombatLines(endLog, undefined)).toEqual([]);
+  });
+
+  it('turns combat log lines into on-screen battle events in order', () => {
+    expect(
+      combatEvents([
+        'Giant rat blocks your path.',
+        'Round 1: Attack 4 vs 13: missed.',
+        'Round 1: Giant rat attack 15 vs 13: dealt 4 damage.',
+        'Round 2: Defended: +5 defense this round.',
+        'Round 2: Giant rat attack 3 vs 18: missed.',
+        'Round 3: Used Potion: restored 4 health.',
+        'Round 3: Giant rat attack 9 vs 13: missed.',
+        'Round 4: Flee 2 vs 12: failed.',
+        'Round 4: Giant rat attack 9 vs 13: missed.',
+        'Round 5: Attack 18 vs 13: dealt 7 damage.',
+        'Round 5: Defeated Giant rat.',
+        'Round 5: Gained 10 XP.',
+      ]),
+    ).toEqual([
+      { kind: 'player-miss' },
+      { kind: 'player-hit', amount: 4 },
+      { kind: 'defend' },
+      { kind: 'dodge' },
+      { kind: 'heal', amount: 4 },
+      { kind: 'dodge' },
+      { kind: 'flee-failed' },
+      { kind: 'dodge' },
+      { kind: 'enemy-hit', amount: 7 },
+      { kind: 'victory', xp: 10 },
+    ]);
+    expect(combatEvents(['Round 1: Flee 19 vs 12: escaped.'])).toEqual([{ kind: 'fled' }]);
+    expect(combatEvents(['Round 2: You were defeated.'])).toEqual([{ kind: 'defeat' }]);
+  });
+});

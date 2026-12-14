@@ -69,6 +69,13 @@ export interface EnemyDef {
   damage: number;
   fleeDc: number;
   xp?: number;
+  level?: number;
+}
+
+export type EnemyStat = 'hp' | 'attack' | 'defense' | 'damage' | 'fleeDc';
+
+export interface StockEnemy extends Omit<EnemyDef, 'level' | 'xp'> {
+  growth: Partial<Record<EnemyStat, number>>;
 }
 
 export interface CombatState extends Combat {

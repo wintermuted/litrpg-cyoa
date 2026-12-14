@@ -1,0 +1,477 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Footprints, Shield, Sword } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import type { BookDef, CombatAction, GameState } from '@litrpg-cyoa/engine';
+import {
+  centerOf,
+  combatEvents,
+  enemyElement,
+  playCombatEffects,
+  prefersReducedMotion,
+  type CombatEvent,
+} from './combatEffects';
+
+/** Time for one health-bar step: the change preview, then the bar settling into it. */
+const BAR_STEP_MS = 1200;
+const NO_STEPS: readonly number[] = [];
+/** How long a finished fight stays on the battlefield before the outcome appears. */
+export const FINALE_MS = 3000;
+
+function maxHealthOf(book: BookDef, state: GameState) {
+  const health = book.stats.find((stat) => stat.id === 'hp');
+  return Math.max(1, health?.max ?? health?.default ?? state.stats.hp);
+}
+
+/** Player health after each heal or hit, in the order they happened. */
+export function healthSteps(start: number, events: readonly CombatEvent[], max: number) {
+  const steps: number[] = [];
+  let hp = start;
+  for (const event of events) {
+    if (event.kind === 'heal') hp = Math.min(max, hp + event.amount);
+    else if (event.kind === 'player-hit') hp = Math.max(0, hp - event.amount);
+    else continue;
+    steps.push(hp);
+  }
+  return steps;
+}
+
+export type CombatFinale = { previous: GameState; state: GameState };
+
+/**
+ * Keeps a just-finished fight on the battlefield for a moment, so the final blow,
+ * health bars and enemy knockout play out before the outcome replaces it.
+ */
+export function useCombatFinale(book: BookDef, state: GameState | undefined) {
+  const [last, setLast] = useState(state?.combat ? state : undefined);
+  const [finale, setFinale] = useState<CombatFinale>();
+  if (state?.combat) {
+    if (state !== last) {
+      setLast(state);
+      if (finale) setFinale(undefined);
+    }
+  } else if (last?.combat) {
+    setLast(undefined);
+    const log = state?.scene.combatLog;
+    const lines = newCombatLines(last.combat.log, log);
+    if (state && log && lines.length && lines.length < log.length && !prefersReducedMotion()) {
+      const events = combatEvents(lines);
+      const won = events.some((event) => event.kind === 'victory');
+      const dealt = events.reduce(
+        (sum, event) => sum + (event.kind === 'enemy-hit' ? event.amount : 0),
+        0,
+      );
+      const hp =
+        healthSteps(last.stats.hp, events, maxHealthOf(book, last)).at(-1) ?? last.stats.hp;
+      setFinale({
+        previous: last,
+        state: {
+          ...last,
+          stats: { ...last.stats, hp },
+          inventory: state.inventory,
+          combat: { ...last.combat, hp: won ? 0 : Math.max(0, last.combat.hp - dealt), log },
+        },
+      });
+    }
+  }
+  useEffect(() => {
+    if (!finale) return;
+    const timer = window.setTimeout(() => setFinale(undefined), FINALE_MS);
+    return () => window.clearTimeout(timer);
+  }, [finale]);
+  return finale;
+}
+
+/** The player's portrait, or a lettered badge when the book has none. */
+export function PlayerAvatar({ portrait, name }: { portrait?: string; name: string }) {
+  return portrait ? (
+    <img
+      className="portrait combat-player-portrait"
+      src={`${import.meta.env.BASE_URL}${portrait}`}
+      alt=""
+      width={56}
+      height={56}
+    />
+  ) : (
+    <span className="portrait combat-player-portrait combat-player-initial" aria-hidden="true">
+      {name.charAt(0)}
+    </span>
+  );
+}
+
+export function CombatBackdrop() {
+  return (
+    <img
+      className="combat-backdrop"
+      src={`${import.meta.env.BASE_URL}battlefields/forest-clearing.webp`}
+      alt=""
+      width={1104}
+      height={621}
+    />
+  );
+}
+
+/**
+ * Health bar that previews a change before settling: damage leaves a highlighted
+ * trail that then drains, and healing shows the gain before the fill catches up.
+ * `steps` are intermediate values (a heal, then a hit) played one after another;
+ * `from` starts a newly mounted bar at an earlier value and animates to `value`.
+ */
+export function HealthBar({
+  label,
+  value,
+  max,
+  tone,
+  from,
+  steps = NO_STEPS,
+}: {
+  label: string;
+  value: number;
+  max: number;
+  tone: 'enemy' | 'player';
+  from?: number;
+  steps?: readonly number[];
+}) {
+  const [ready, setReady] = useState(from === undefined || (from === value && !steps.length));
+  const [target, setTarget] = useState(from ?? value);
+  const [shown, setShown] = useState(from ?? value);
+  const [seenSteps, setSeenSteps] = useState(from === undefined ? steps : NO_STEPS);
+  const [queue, setQueue] = useState<number[]>([]);
+  const [change, setChange] = useState<'damage' | 'heal' | undefined>();
+  // New steps replay even when health ends where it started (a heal, then an equal hit).
+  if (ready && (value !== target || steps !== seenSteps)) {
+    setSeenSteps(steps);
+    if (value !== target || steps.length) {
+      setTarget(value);
+      const path = prefersReducedMotion() ? [value] : [...steps, value];
+      const changes = path.filter((step, index) => step !== (index ? path[index - 1] : shown));
+      if (changes.length) {
+        setChange(changes[0] < shown ? 'damage' : 'heal');
+        setShown(changes[0]);
+      }
+      setQueue(changes.slice(1));
+    }
+  }
+  useEffect(() => {
+    if (ready) return;
+    // Let the starting value paint first so the change can transition from it.
+    const timer = window.setTimeout(() => setReady(true), 60);
+    return () => window.clearTimeout(timer);
+  }, [ready]);
+  useEffect(() => {
+    if (!queue.length) return;
+    const timer = window.setTimeout(() => {
+      setChange(queue[0] < shown ? 'damage' : 'heal');
+      setShown(queue[0]);
+      setQueue(queue.slice(1));
+    }, BAR_STEP_MS);
+    return () => window.clearTimeout(timer);
+  }, [queue, shown]);
+  const fraction = Math.min(Math.max(shown, 0), max) / Math.max(max, 1);
+  const scale = { transform: `scaleX(${fraction})` };
+  return (
+    <div
+      className={`health-bar health-bar-${tone}`}
+      data-change={change}
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={max}
+      aria-valuenow={value}
+    >
+      <span className="health-bar-trail" style={scale} />
+      <span className="health-bar-fill" style={scale} />
+    </div>
+  );
+}
+
+export function CombatEncounter({
+  book,
+  state,
+  onAction,
+  previous,
+  ended = false,
+}: {
+  book: BookDef;
+  state: GameState;
+  onAction: (action: CombatAction) => void;
+  /** State before the latest action, for a battlefield mounted mid-change (the finale). */
+  previous?: GameState;
+  /** The fight is over and only playing out; commands are disabled. */
+  ended?: boolean;
+}) {
+  const [logOpen, setLogOpen] = useState(false);
+  const [track, setTrack] = useState({ before: previous ?? state, now: state });
+  if (state !== track.now) setTrack({ before: track.now, now: state });
+  const maxHealth = maxHealthOf(book, state);
+  const playerSteps = useMemo(
+    () =>
+      healthSteps(
+        track.before.stats.hp,
+        combatEvents(newCombatLines(track.before.combat?.log, track.now.combat?.log)),
+        maxHealth,
+      ),
+    [track, maxHealth],
+  );
+  const logToggle = useRef<HTMLButtonElement>(null);
+  const logPanel = useRef<HTMLElement>(null);
+  const logClose = useRef<HTMLButtonElement>(null);
+
+  function closeLog() {
+    setLogOpen(false);
+    logToggle.current?.focus();
+  }
+
+  useEffect(() => {
+    if (!logOpen) return;
+    logClose.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeLog();
+    };
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!logPanel.current?.contains(target) && !logToggle.current?.contains(target)) {
+        setLogOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPointer);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointer);
+    };
+  }, [logOpen]);
+
+  const combat = state.combat;
+  const enemy = book.enemies.find((entry) => entry.id === combat?.enemy);
+  if (!combat || !enemy) return null;
+  const healingItems = book.items.filter((item) => item.heal);
+
+  return (
+    <section
+      className="combat combat-arena"
+      aria-label="Combat encounter"
+      data-ended={ended || undefined}
+    >
+      <div className="combat-field">
+        <CombatBackdrop />
+        <header className={enemy.portrait ? 'portrait-heading combat-portrait-heading' : undefined}>
+          {enemy.portrait && (
+            <img
+              className="portrait"
+              src={`${import.meta.env.BASE_URL}${enemy.portrait}`}
+              alt=""
+              width={112}
+              height={112}
+            />
+          )}
+          {!enemy.portrait && (
+            <svg className="combat-silhouette" viewBox="0 0 96 96" aria-hidden="true">
+              <path
+                fill="#13242a"
+                stroke="#90b6a4"
+                strokeWidth="2"
+                d="M22 39 15 13l25 15h16l25-15-7 26 7 11 3 21-16 13H28L12 71l3-21z"
+              />
+              <path fill="#ffe5a1" d="m27 48 15 5-11 5zm42 0-15 5 11 5z" />
+            </svg>
+          )}
+          <div>
+            <h2>{enemy.name}</h2>
+            <p>
+              {enemy.level !== undefined && `Level ${enemy.level} · `}
+              Enemy health: {combat.hp} / {enemy.hp} · Round {combat.round + 1}
+            </p>
+          </div>
+        </header>
+        <HealthBar
+          label="Enemy health"
+          value={combat.hp}
+          max={enemy.hp}
+          tone="enemy"
+          from={previous?.combat?.hp}
+        />
+      </div>
+      <div className="combat-hud">
+        <div className="combat-health">
+          <PlayerAvatar portrait={book.player.portrait} name={state.player.name} />
+          <div className="combat-player-status">
+            <div className="combat-player-health">
+              <span>{state.player.name}</span>
+              <span>
+                Your health: {state.stats.hp} / {maxHealth}
+              </span>
+            </div>
+            <HealthBar
+              label="Your health"
+              value={state.stats.hp}
+              max={maxHealth}
+              tone="player"
+              from={previous?.stats.hp}
+              steps={playerSteps}
+            />
+          </div>
+        </div>
+        <div className="combat-commands" role="group" aria-label="Battle commands">
+          <div className="toolbar-actions">
+            <button disabled={ended} onClick={() => onAction({ kind: 'attack' })}>
+              <Sword aria-hidden="true" />
+              Attack
+            </button>
+            <button disabled={ended} onClick={() => onAction({ kind: 'defend' })}>
+              <Shield aria-hidden="true" />
+              Defend
+            </button>
+            <button disabled={ended || !combat.flee} onClick={() => onAction({ kind: 'flee' })}>
+              <Footprints aria-hidden="true" />
+              Flee
+            </button>
+          </div>
+          <fieldset>
+            <legend>Use item</legend>
+            {healingItems.map((item) => (
+              <button
+                key={item.id}
+                disabled={ended || !(state.inventory[item.id] > 0)}
+                onClick={() => onAction({ kind: 'item', item: item.id })}
+              >
+                {item.name} ({state.inventory[item.id] ?? 0})
+              </button>
+            ))}
+            {!healingItems.length && <p>No healing items in this book.</p>}
+          </fieldset>
+        </div>
+        <button
+          ref={logToggle}
+          className="ghost combat-log-toggle"
+          aria-expanded={logOpen}
+          aria-controls={logOpen ? 'combat-log-panel' : undefined}
+          onClick={() => setLogOpen((open) => !open)}
+        >
+          Combat log ({combat.log.length})
+        </button>
+      </div>
+      {logOpen &&
+        createPortal(
+          <aside
+            ref={logPanel}
+            id="combat-log-panel"
+            className="combat-log-panel"
+            role="dialog"
+            aria-labelledby="combat-log-panel-title"
+          >
+            <header>
+              <h2 id="combat-log-panel-title">Combat log</h2>
+              <button ref={logClose} className="ghost" onClick={closeLog}>
+                Close
+              </button>
+            </header>
+            <CombatLog state={state} compact />
+          </aside>,
+          document.body,
+        )}
+    </section>
+  );
+}
+
+const TOAST_MS = 3500;
+const TOAST_STAGGER_MS = 700;
+const MAX_TOASTS = 4;
+
+/** Lines added to a combat log since `previous`; a restarted log counts as all new. */
+export function newCombatLines(
+  previous: readonly string[] | undefined,
+  next: readonly string[] | undefined,
+): string[] {
+  if (!next?.length || next === previous) return [];
+  const continues =
+    previous !== undefined &&
+    next.length >= previous.length &&
+    previous.every((line, index) => next[index] === line);
+  return next.slice(continues ? previous.length : 0);
+}
+
+/**
+ * Shows new combat log lines as short-lived toasts at the top of the screen and plays
+ * on-screen animations for the battle events they describe. Stays mounted around the
+ * encounter so closing lines (final blow, victory, XP) still appear after it closes.
+ */
+export function CombatFeedback({
+  state,
+  announceInitial = false,
+}: {
+  state: GameState;
+  announceInitial?: boolean;
+}) {
+  const log = state.combat?.log ?? state.scene.combatLog;
+  const seen = useRef(announceInitial ? undefined : log);
+  const nextId = useRef(0);
+  const fxLayer = useRef<HTMLDivElement>(null);
+  const lastEnemy = useRef<{ x: number; y: number }>();
+  const [toasts, setToasts] = useState<{ id: number; text: string; expires: number }[]>([]);
+  const host = typeof document === 'undefined' ? null : document.body;
+
+  useEffect(() => {
+    const lines = newCombatLines(seen.current, log);
+    seen.current = log;
+    if (lines.length && fxLayer.current)
+      playCombatEffects(fxLayer.current, combatEvents(lines), lastEnemy.current);
+    lastEnemy.current = centerOf(enemyElement()) ?? lastEnemy.current;
+    if (!lines.length) return;
+    const now = Date.now();
+    const added = lines.map((text, index) => ({
+      id: nextId.current++,
+      text,
+      expires: now + TOAST_MS + index * TOAST_STAGGER_MS,
+    }));
+    setToasts((current) => [...current, ...added].slice(-MAX_TOASTS));
+  }, [log]);
+  useEffect(() => {
+    if (!toasts.length) return;
+    const soonest = Math.min(...toasts.map((toast) => toast.expires));
+    const timer = window.setTimeout(
+      () => setToasts((current) => current.filter((toast) => toast.expires > Date.now())),
+      Math.max(0, soonest - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [toasts]);
+
+  if (!host) return null;
+  return createPortal(
+    <>
+      <div ref={fxLayer} className="combat-fx" aria-hidden="true" />
+      <ol className="combat-toasts" role="status" aria-live="polite" aria-label="Combat messages">
+        {toasts.map((toast) => (
+          <li key={toast.id} className="combat-toast">
+            {toast.text}
+          </li>
+        ))}
+      </ol>
+    </>,
+    host,
+  );
+}
+
+export function CombatLog({ state, compact = false }: { state: GameState; compact?: boolean }) {
+  const listRef = useRef<HTMLOListElement>(null);
+  const log = state.combat?.log ?? state.scene.combatLog;
+  useEffect(() => {
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [log]);
+  if (!log) return null;
+  return (
+    <section className="combat-log" aria-label={compact ? undefined : 'Combat log'}>
+      {!compact && <h3>Combat log</h3>}
+      <ol
+        ref={listRef}
+        aria-live={compact ? undefined : 'polite'}
+        aria-relevant={compact ? undefined : 'additions'}
+        tabIndex={0}
+      >
+        {log.map((line, index) => (
+          <li key={index}>{line}</li>
+        ))}
+      </ol>
+    </section>
+  );
+}

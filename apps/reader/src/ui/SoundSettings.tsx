@@ -17,7 +17,7 @@ export function SoundSettings({
         type="range"
         min={0}
         max={100}
-        step={5}
+        step={1}
         value={Math.round(settings[key] * 100)}
         disabled={!settings.enabled}
         aria-valuetext={`${Math.round(settings[key] * 100)}%`}
@@ -38,8 +38,8 @@ export function SoundSettings({
       {volume('music', 'Music')}
       {volume('effects', 'Effects')}
       <p className="muted">
-        Off by default. Every sound repeats something shown on screen. Audio downloads the first
-        time it plays and is then available offline.
+        On by default. Every sound repeats something shown on screen. Audio downloads the first time
+        it plays and is then available offline.
       </p>
       {error && <p role="alert">{error}</p>}
     </FooterPopover>
