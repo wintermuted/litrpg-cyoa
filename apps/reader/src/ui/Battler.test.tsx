@@ -13,7 +13,14 @@ import {
 } from '@litrpg-cyoa/engine';
 import { BattlerPage, BattleSetup } from './BattlerPage';
 import { summarizeFight } from './fightStats';
-import { BATTLER_RECORDS_KEY, loadBattlerRecords } from './battlerRecords';
+import {
+  BATTLER_RECORDS_KEY,
+  emptyBattlerRecords,
+  loadBattlerRecords,
+  practiceRecordKey,
+  recordPractice,
+  saveBattlerRecords,
+} from './battlerRecords';
 import { CombatEncounter, CombatLog, healthSteps, newCombatLines } from './Combat';
 import { combatEvents } from './combatEffects';
 import {
@@ -291,6 +298,96 @@ describe('battler and shared combat controls', () => {
     expect(renderToStaticMarkup(<BattlerPage books={[{ ...source, enemies: [] }]} />)).toContain(
       'The bestiary is empty',
     );
+  });
+
+  it('filters and sorts opponents by aggregated fight history without hiding setup stats', () => {
+    const portrait = 'portraits/enemy.webp';
+    const rat = { ...source.enemies[0], portrait };
+    const otherBook = {
+      ...source,
+      slug: 'other',
+      title: 'Second source',
+      enemies: [{ ...rat, name: 'Cave rat', hp: 15 }],
+    };
+    const books = [{ ...source, enemies: [rat] }, otherBook];
+    const stock = [{ ...stockEnemies[0], portrait }];
+    const attempts = [
+      [practiceRecordKey(source.slug, rat.id, undefined, 'fighter'), 'victory'],
+      [practiceRecordKey(source.slug, rat.id, undefined), 'defeat'],
+      [practiceRecordKey('', stock[0].id, 3), 'victory'],
+      [practiceRecordKey('', stock[0].id, 4), 'victory'],
+      [practiceRecordKey('', stock[0].id, 4), 'fled'],
+    ] as const;
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const rows = () => [...container.querySelectorAll<HTMLButtonElement>('.bestiary-monster')];
+    const names = () => rows().map((row) => row.querySelector('strong')?.textContent);
+    const setup = () => container.querySelector('[aria-labelledby="setup-heading"]');
+    function choose(label: string, value: string) {
+      const select = [...container.querySelectorAll('label')]
+        .find((control) => control.firstChild?.textContent === label)
+        ?.querySelector('select');
+      if (!select) throw new Error(`Missing select: ${label}`);
+      act(() => {
+        select.value = value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    }
+
+    try {
+      saveBattlerRecords(
+        attempts.reduce(
+          (records, [key, outcome]) => recordPractice(records, key, outcome, 1, 5, 1),
+          emptyBattlerRecords(),
+        ),
+      );
+      act(() => root.render(<BattlerPage books={books} stockEnemies={stock} />));
+      expect(names()).toEqual(['Giant rat', 'Cave rat', 'Wolf']);
+      expect(rows().map((row) => !!row.querySelector('img.bestiary-silhouette'))).toEqual([
+        false,
+        true,
+        false,
+      ]);
+      expect(rows()[1].textContent).toContain('Unknown');
+      expect(rows()[1].textContent).not.toContain('15 HP');
+      expect(rows()[0].textContent).toContain('6 HP');
+      expect(rows()[2].textContent).toContain('3 fights across setups');
+
+      choose('Sort by', 'name');
+      expect(names()).toEqual(['Cave rat', 'Giant rat', 'Wolf']);
+      choose('Sort by', 'difficulty');
+      expect(names()).toEqual(['Cave rat', 'Wolf', 'Giant rat']);
+      choose('Sort by', 'fights');
+      expect(names()).toEqual(['Wolf', 'Giant rat', 'Cave rat']);
+      expect(rows()[1].getAttribute('aria-pressed')).toBe('true');
+
+      choose('Fight status', 'fought');
+      expect(names()).toEqual(['Wolf', 'Giant rat']);
+      choose('Fight status', 'undefeated');
+      expect(names()).toEqual(['Wolf']);
+      expect(rows()[0].getAttribute('aria-pressed')).toBe('true');
+      expect(setup()?.textContent).toContain('Battle Wolf');
+
+      choose('Source', 'books');
+      expect(names()).toEqual([]);
+      expect(setup()).toBeNull();
+      expect(container.querySelector('.bestiary [role="status"]')?.textContent).toContain(
+        '0 of 3 opponents — No opponents match these filters.',
+      );
+      choose('Fight status', 'unfought');
+      choose('Source', 'book:other');
+      expect(names()).toEqual(['Cave rat']);
+      expect(setup()?.textContent).toContain('15 HP');
+      choose('Source', 'stock');
+      expect(names()).toEqual([]);
+      choose('Fight status', 'all');
+      expect(names()).toEqual(['Wolf']);
+    } finally {
+      act(() => root.unmount());
+      localStorage.removeItem(BATTLER_RECORDS_KEY);
+      vi.unstubAllGlobals();
+    }
   });
 
   it('shares and replays practice dice, records each attempt once, and resets only Battler records', () => {
