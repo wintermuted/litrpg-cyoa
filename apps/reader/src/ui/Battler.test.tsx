@@ -107,10 +107,14 @@ enemies:
 describe('practice battles', () => {
   it('summarizes forced rolls, healing and damage from the finished fight report', () => {
     const rat = { ...source.enemies[0], hp: 20, damage: 2 };
-    const book = practiceBook(source, rat.id, rat);
+    const book = practiceBook(
+      { ...source, items: [{ id: 'herb', name: 'Healing herb', heal: 4 }], inventory: { herb: 1 } },
+      rat.id,
+      rat,
+    );
     const missed = combatAction(book, newGame(book, 41), { kind: 'attack' }, 'min');
     const critical = combatAction(book, missed, { kind: 'attack' }, 'max');
-    const healed = combatAction(book, critical, { kind: 'item', item: 'potion' }, 'min');
+    const healed = combatAction(book, critical, { kind: 'item', item: 'herb' }, 'min');
     const won = combatAction(book, healed, { kind: 'attack' }, 6);
 
     expect(won.scene.passageId).toBe('victory');
@@ -124,7 +128,7 @@ describe('practice battles', () => {
       playerFumbles: 1,
       enemyCrits: 1,
       enemyFumbles: 2,
-      potionsUsed: 1,
+      healingItemsUsed: 1,
       bestRoll: 20,
       worstRoll: 1,
     });
@@ -362,7 +366,7 @@ describe('battler and shared combat controls', () => {
         Rounds: '1',
         'Your hit rate': '100% (1/1)',
         'Damage taken': '0',
-        'Potions used': '0',
+        'Healing items used': '0',
       });
       expect(Object.values(loadBattlerRecords().practice)).toEqual([
         expect.objectContaining({ fights: 1, wins: 1 }),

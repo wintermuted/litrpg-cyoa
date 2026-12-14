@@ -657,7 +657,7 @@ function FightStats({ report }: { report: CombatReport }) {
     ['Enemy fumbles', stats.enemyFumbles],
     ['Best attack roll (d20)', stats.bestRoll ?? 'No attacks'],
     ['Worst attack roll (d20)', stats.worstRoll ?? 'No attacks'],
-    ['Potions used', stats.potionsUsed],
+    ['Healing items used', stats.healingItemsUsed],
   ];
   return (
     <section className="fight-stats" aria-labelledby="fight-stats-title">

@@ -70,7 +70,7 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   Copy a single fight's link to share its setup and seed. The same actions with the
   same seed produce the same rolls; choose **Rematch (same dice)** to replay or
   **New dice** for a fresh seed. After a single fight, see rounds, damage dealt and
-  taken, hit rate, both sides' critical hits and fumbles, potions used, and your
+  taken, hit rate, both sides' critical hits and fumbles, healing items used, and your
   best and worst natural attack rolls. Return to Battler to change your setup.
   Each fight and rematch restores starting
   stats and inventory; practice never reads or writes story saves, ending collections

@@ -11,13 +11,13 @@ export function summarizeFight({ rounds, events }: CombatReport) {
     playerFumbles: 0,
     enemyCrits: 0,
     enemyFumbles: 0,
-    potionsUsed: 0,
+    healingItemsUsed: 0,
     bestRoll: null as number | null,
     worstRoll: null as number | null,
   };
   for (const event of events) {
     if (event.kind === 'healing-item') {
-      stats.potionsUsed++;
+      stats.healingItemsUsed++;
     } else if (event.attacker === 'player') {
       stats.attacks++;
       if (event.damage !== undefined) {
