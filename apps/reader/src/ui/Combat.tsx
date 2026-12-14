@@ -61,11 +61,12 @@ export function useCombatFinale(book: BookDef, state: GameState | undefined) {
     const lines = newCombatLines(last.combat.log, log);
     if (state && log && lines.length && lines.length < log.length && !prefersReducedMotion()) {
       const events = combatEvents(lines);
-      const won = events.some((event) => event.kind === 'victory');
+      const won = events.find((event) => event.kind === 'victory');
       const dealt = events.reduce(
         (sum, event) => sum + (event.kind === 'enemy-hit' ? event.amount : 0),
         0,
       );
+      const enemyHp = Math.max(0, last.combat.hp - dealt);
       const hp =
         healthSteps(last.stats.hp, events, maxHealthOf(book, last)).at(-1) ?? last.stats.hp;
       setFinale({
@@ -74,7 +75,11 @@ export function useCombatFinale(book: BookDef, state: GameState | undefined) {
           ...last,
           stats: { ...last.stats, hp },
           inventory: state.inventory,
-          combat: { ...last.combat, hp: won ? 0 : Math.max(0, last.combat.hp - dealt), log },
+          combat: {
+            ...last.combat,
+            hp: won?.kind === 'victory' && !won.retreat ? 0 : enemyHp,
+            log,
+          },
         },
       });
     }
