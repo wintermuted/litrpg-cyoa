@@ -15,10 +15,16 @@ export function formatEnemyDamage(damage: EnemyDamage): string {
   return `${count}d${sides}${modifier > 0 ? '+' : ''}${modifier || ''}`;
 }
 
-export function rollEnemyDamage(damage: EnemyDamage, roll: (sides: number) => number): number {
-  if (typeof damage === 'number') return damage;
+/** A critical hit rolls the damage dice twice (flat damage doubles); the modifier applies once. */
+export function rollEnemyDamage(
+  damage: EnemyDamage,
+  roll: (sides: number) => number,
+  critical = false,
+): number {
+  if (typeof damage === 'number') return critical ? damage * 2 : damage;
   let total = damage.modifier;
-  for (let i = 0; i < damage.count; i++) total += roll(damage.sides);
+  const count = critical ? damage.count * 2 : damage.count;
+  for (let i = 0; i < count; i++) total += roll(damage.sides);
   return total;
 }
 

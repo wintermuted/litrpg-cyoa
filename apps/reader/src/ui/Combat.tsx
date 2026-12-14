@@ -396,6 +396,13 @@ export function newCombatLines(
   return next.slice(continues ? previous.length : 0);
 }
 
+const toastTone = (text: string) =>
+  text.includes(': critical hit, ')
+    ? ' combat-toast-critical'
+    : text.includes(': fumble, ')
+      ? ' combat-toast-fumble'
+      : '';
+
 /**
  * Shows new combat log lines as short-lived toasts at the top of the screen and plays
  * on-screen animations for the battle events they describe. Stays mounted around the
@@ -447,7 +454,7 @@ export function CombatFeedback({
       <div ref={fxLayer} className="combat-fx" aria-hidden="true" />
       <ol className="combat-toasts" role="status" aria-live="polite" aria-label="Combat messages">
         {toasts.map((toast) => (
-          <li key={toast.id} className="combat-toast">
+          <li key={toast.id} className={`combat-toast${toastTone(toast.text)}`}>
             {toast.text}
           </li>
         ))}

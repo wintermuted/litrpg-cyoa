@@ -68,8 +68,10 @@ describe('stock enemies', () => {
     const rng = createRng(state.rng, 'max');
     rng.int(1, 20);
     expect(next.rng).toBe(rng.seed);
-    expect(next.stats.hp).toBe(14);
-    expect(next.combat?.log.at(-1)).toContain('Gate guard attack 24 vs 15: dealt 6 damage');
+    expect(next.stats.hp).toBe(8);
+    expect(next.combat?.log.at(-1)).toContain(
+      'Gate guard attack 24 vs 15: critical hit, dealt 12 damage',
+    );
     expect(story('{ stock: goblin }').book?.enemies[0]).toMatchObject({ hp: 8, level: 1 });
     expect(story('{ hp: 5 }').book?.enemies[0]).not.toHaveProperty('level');
   });
@@ -153,8 +155,9 @@ describe('enemy damage dice', () => {
     const restored = checkSave(book, JSON.parse(JSON.stringify(state)));
     if (!restored.ok) throw new Error(restored.reason);
     expect(combatAction(book, restored.state, action)).toEqual(next);
-    expect(combatAction(book, state, action, 'min').stats.hp).toBe(19);
-    expect(combatAction(book, state, action, 'max').stats.hp).toBe(13);
+    // Forced 'min' is a fumble; forced 'max' crits and rolls 4d4-1.
+    expect(combatAction(book, state, action, 'min').stats.hp).toBe(20);
+    expect(combatAction(book, state, action, 'max').stats.hp).toBe(5);
     expect(combatAction(book, state, action, 3).stats.hp).toBe(15);
     expect(() => combatAction(book, state, action, 5)).toThrow('between 1 and 4');
     expect(state.stats.hp).toBe(20);

@@ -119,7 +119,7 @@ describe('bundled books', () => {
     expect(escape.scene.passageId).toBe('escape');
 
     let defeat = fight;
-    for (let round = 0; round < 5; round++)
+    for (let round = 0; round < 5 && defeat.combat; round++)
       defeat = combatAction(book, defeat, { kind: 'defend' }, 'max');
     expect(
       [escape, returnChalice, defeat].map((state) => {

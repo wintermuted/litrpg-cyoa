@@ -585,6 +585,13 @@ export function rollCheck(
   return enterPassage(book, logged, result.success ? check.success : check.failure, result);
 }
 
+const CRITICAL_PREFIX = 'critical hit, ';
+const FUMBLE_PREFIX = 'fumble, ';
+
+/**
+ * Attack rolls: a natural 20 always hits and rolls the damage dice twice (modifiers once);
+ * a natural 1 always misses. Flee rolls ignore both.
+ */
 export function combatAction(
   book: BookDef,
   state: GameState,
@@ -615,12 +622,17 @@ export function combatAction(
   switch (action.kind) {
     case 'attack': {
       const strength = effectiveStat(book, next, 'str');
-      const hit = roll(20) + strength;
-      if (hit >= enemy.defense) {
-        const damage = Math.max(1, roll(6) + strength);
+      const natural = roll(20);
+      const hit = natural + strength;
+      const critical = natural === 20;
+      if (critical || (natural !== 1 && hit >= enemy.defense)) {
+        const dice = critical ? roll(6) + roll(6) : roll(6);
+        const damage = Math.max(1, dice + strength);
         combat.hp = Math.max(0, combat.hp - damage);
-        log(`Attack ${hit} vs ${enemy.defense}: dealt ${damage} damage.`);
-      } else log(`Attack ${hit} vs ${enemy.defense}: missed.`);
+        log(
+          `Attack ${hit} vs ${enemy.defense}: ${critical ? CRITICAL_PREFIX : ''}dealt ${damage} damage.`,
+        );
+      } else log(`Attack ${hit} vs ${enemy.defense}: ${natural === 1 ? FUMBLE_PREFIX : ''}missed.`);
       if (combat.hp === 0) {
         log(`Defeated ${enemy.name}.`);
         if (enemy.xp) {
@@ -652,12 +664,17 @@ export function combatAction(
       throw new Error('Unknown combat action');
   }
   const defense = 10 + effectiveStat(book, next, 'dex') + (action.kind === 'defend' ? 5 : 0);
-  const hit = roll(20) + enemy.attack;
-  if (hit >= defense) {
-    const damage = rollEnemyDamage(enemy.damage, roll);
+  const natural = roll(20);
+  const hit = natural + enemy.attack;
+  const critical = natural === 20;
+  if (critical || (natural !== 1 && hit >= defense)) {
+    const damage = rollEnemyDamage(enemy.damage, roll, critical);
     next.stats.hp = clampStat(book, 'hp', Math.max(0, next.stats.hp - damage));
-    log(`${enemy.name} attack ${hit} vs ${defense}: dealt ${damage} damage.`);
-  } else log(`${enemy.name} attack ${hit} vs ${defense}: missed.`);
+    log(
+      `${enemy.name} attack ${hit} vs ${defense}: ${critical ? CRITICAL_PREFIX : ''}dealt ${damage} damage.`,
+    );
+  } else
+    log(`${enemy.name} attack ${hit} vs ${defense}: ${natural === 1 ? FUMBLE_PREFIX : ''}missed.`);
   if (next.stats.hp <= 0) {
     log('You were defeated.');
     return finish(combat.defeat, `Defeated by ${enemy.name}`);

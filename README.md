@@ -57,7 +57,8 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
 - **Round-based combat** against enemy stat blocks in a JRPG-style battle screen: the enemy stands on a battlefield
   (CC0 forest clearing, see Credits) and Attack, Defend, Use item, Flee and your portrait and health sit in a bottom
   command panel, with action icons from the open-source [Lucide](https://lucide.dev) (ISC) set. Each combat message appears briefly as a toast at the top of the screen, and the full combat log opens
-  in a left sidebar. Hits, misses, damage and healing numbers, guarding, and victory, defeat and escape banners
+  in a left sidebar. Natural 20 attack rolls are critical hits (always hit, damage dice rolled twice) and natural 1s
+  are fumbles (always miss), on both sides. Hits, misses, critical hits, fumbles, damage and healing numbers, guarding, and victory, defeat and escape banners
   animate on screen using the open-source [Motion](https://motion.dev) (MIT) and
   [canvas-confetti](https://github.com/catdad/canvas-confetti) (ISC) libraries; reduced-motion settings turn them
   off. The same screen is used in stories and Battler, and Battler results appear in a card on the battlefield.

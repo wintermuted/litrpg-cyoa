@@ -336,6 +336,7 @@ Outside combat, the reader's inventory also lets the player use a healing item w
 Flee rolls `1d20 + dex` against `fleeDc`; without a flee target the action is disabled.
 Unless defeated or successfully escaped, the enemy rolls `1d20 + attack` against `10 + dex` (plus the Defend bonus).
 On a hit, it deals fixed damage or rolls its damage dice using the seeded RNG. The combat log shows the resulting damage; misses and fixed damage consume no damage rolls.
+Attack rolls for both sides use the natural (unmodified) d20: a natural 20 is a **critical hit** that always hits regardless of defense and rolls the damage dice twice, adding modifiers once (player max(1, 2d6 + str); enemy dice damage 2×count dice plus the modifier; fixed enemy damage doubles). A natural 1 is a **fumble** that always misses. The log marks them as critical hit, dealt N damage and umble, missed. Flee rolls have no criticals or fumbles.
 Ties hit or escape. Zero enemy health routes to victory immediately; zero player health routes to defeat before global passage triggers run.
 
 The reader displays enemy health and a round-by-round dice log, including the final outcome after leaving combat.
@@ -438,7 +439,8 @@ seeded generator. This is an author convenience, not an access-control boundary.
   checks and combat rounds, including damage and enemy attacks. An exact value outside
   any rolled die's range rejects the entire move. Passage text/effect dice are not
   forced. Each forced die still advances the seeded RNG once, just as a normal die.
-  Different outcomes may naturally change which dice are rolled.
+  Different outcomes may naturally change which dice are rolled. Forcing the maximum makes
+  every combat attack roll a critical hit and forcing the minimum makes it a fumble.
 - **Story map:** a read-only graph of every passage, laid out left to right by the
   fewest moves from the start. Arrows show choices, check success/failure and combat
   victory/defeat/flee; dashed arrows are conditional. The current passage is
