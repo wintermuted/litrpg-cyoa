@@ -223,6 +223,23 @@ export function setEquipment(book: BookDef, state: GameState, itemId?: string): 
   return next;
 }
 
+/** Healing outside combat is an immutable move that never consumes RNG or replays effects. */
+export function useItem(book: BookDef, state: GameState, itemId: string): GameState {
+  if (state.combat) throw new Error('Use items from the combat panel during a fight');
+  const item = book.items.find((entry) => entry.id === itemId);
+  if (!item?.heal || !(state.inventory[itemId] > 0))
+    throw new Error('That healing item is not available');
+  const max = book.stats.find((stat) => stat.id === 'hp')?.max;
+  if (max !== undefined && state.stats.hp >= max) throw new Error('You are already at full health');
+  const next = structuredClone(state);
+  next.inventory[itemId]--;
+  clearUnownedEquipment(next);
+  next.stats.hp = clampStat(book, 'hp', next.stats.hp + item.heal);
+  next.turn++;
+  refreshChoices(book, next, true);
+  return next;
+}
+
 /** One-item trades are immutable moves and never consume RNG or replay passage effects. */
 export function trade(
   book: BookDef,

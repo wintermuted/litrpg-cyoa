@@ -31,6 +31,7 @@ describe('relationship presentation', () => {
           onToggleFlags={() => {}}
           onSpendPoints={() => {}}
           onEquipmentChange={() => {}}
+          onUseItem={() => {}}
         />,
       );
     const journal = (state: typeof start) =>

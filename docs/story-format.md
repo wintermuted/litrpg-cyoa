@@ -294,6 +294,7 @@ Only one combat directive is allowed per passage, including conditional branches
 
 Each action takes one round. Attack rolls `1d20 + str` against enemy defense; a hit deals `max(1, 1d6 + str)` damage.
 Defend adds 5 to player defense for that round. Use item consumes one healing item and restores its `heal` amount, clamped to the health maximum.
+Outside combat, the reader's inventory also lets the player use a healing item when below maximum health; this is an undoable move that consumes no dice and refreshes the current passage's requirements.
 Flee rolls `1d20 + dex` against `fleeDc`; without a flee target the action is disabled.
 Unless defeated or successfully escaped, the enemy rolls `1d20 + attack` against `10 + dex` (plus the Defend bonus) and deals its fixed damage on a hit.
 Ties hit or escape. Zero enemy health routes to victory immediately; zero player health routes to defeat before global passage triggers run.
