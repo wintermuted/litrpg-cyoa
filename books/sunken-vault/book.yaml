@@ -31,6 +31,10 @@ endings:
   return_chalice: The Chalice Stays
   death: Taken by the Tide
 
+audio:
+  music: tomb-ambience
+  combat: battle-theme-a
+
 leveling:
   thresholds: [0, 25, 75, 150]
   pointsPerLevel: 2

@@ -30,6 +30,11 @@ endings:
   wrong_name: The Wrong Name
   bargain: A Quiet Bargain
 
+audio:
+  music: beach-where-dreams-die
+  passages:
+    lamp_room: tomb-ambience
+
 stats:
   hours: { name: Hours until dawn, default: 5, min: 0, max: 5 }
   favors: { name: Favors owed to you, default: 1, min: 0, max: 5 }

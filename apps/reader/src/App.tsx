@@ -4,6 +4,10 @@ import { Library } from './ui/Library';
 import { Reader } from './ui/Reader';
 import { ReadingSettings, useSystemPreferences } from './ui/ReaderPreferences';
 import { OfflineStatus } from './ui/OfflineStatus';
+import { CONTENT_ID, scrollContentToTop } from './ui/layout';
+import { SoundSettings } from './ui/SoundSettings';
+import { AudioPlayer } from './audio/player';
+import { readAudioSettings, writeAudioSettings, type AudioSettings } from './audio/audioSettings';
 import {
   readReadingSettings,
   resolveReadingSettings,
@@ -48,12 +52,31 @@ export function App() {
   const changeSettings = (settings: Settings) => {
     setPreferences({ settings, error: writeReadingSettings(settings) });
   };
+  const [sound, setSound] = useState(readAudioSettings);
+  const [runSlot, setRunSlot] = useState<HTMLDivElement | null>(null);
+  const [audio] = useState(() => new AudioPlayer(import.meta.env.BASE_URL));
+  useEffect(() => audio.setSettings(sound.settings), [audio, sound.settings]);
+  useEffect(() => {
+    window.addEventListener('pointerdown', audio.unlock, true);
+    window.addEventListener('keydown', audio.unlock, true);
+    return () => {
+      window.removeEventListener('pointerdown', audio.unlock, true);
+      window.removeEventListener('keydown', audio.unlock, true);
+    };
+  }, [audio]);
+  const changeSound = (settings: AudioSettings) => {
+    // Create or resume the audio context inside the enabling gesture.
+    audio.setSettings(settings);
+    setSound({ settings, error: writeAudioSettings(settings) });
+  };
   const { hash, revision } = useHash();
   const match = /^#\/book\/([\w-]+)/.exec(hash);
   const book = match ? books.find((b) => b.slug === match[1]) : undefined;
   const params = new URLSearchParams(hash.split('?')[1]);
 
   const inLibrary = !match;
+
+  useEffect(() => scrollContentToTop('instant'), [revision]);
 
   useEffect(() => {
     if (inLibrary) {
@@ -74,35 +97,43 @@ export function App() {
           <span aria-hidden="true">📖</span> Lit RPG Adventures
         </a>
         <a className="art-credits-link" href={`${import.meta.env.BASE_URL}art-credits.html`}>
-          Art credits
+          Credits
         </a>
       </header>
-      <OfflineStatus />
-      <ReadingSettings
-        settings={preferences.settings}
-        error={preferences.error}
-        onChange={changeSettings}
-      />
-      {match ? (
-        book ? (
-          <Reader
-            key={`${book.slug}:${revision}`}
-            book={book}
-            resumeSlot={params.get('slot') ?? undefined}
-            startNew={params.has('new')}
-            reducedMotion={reducedMotion}
-          />
+      <div id={CONTENT_ID} className="app-content" tabIndex={-1}>
+        <OfflineStatus />
+        {match ? (
+          book ? (
+            <Reader
+              key={`${book.slug}:${revision}`}
+              book={book}
+              resumeSlot={params.get('slot') ?? undefined}
+              startNew={params.has('new')}
+              reducedMotion={reducedMotion}
+              audio={audio}
+              footerSlot={runSlot}
+            />
+          ) : (
+            <main className="empty">
+              <h1>Book not found</h1>
+              <p>
+                <a href="#/">Back to the library</a>
+              </p>
+            </main>
+          )
         ) : (
-          <main className="empty">
-            <h1>Book not found</h1>
-            <p>
-              <a href="#/">Back to the library</a>
-            </p>
-          </main>
-        )
-      ) : (
-        <Library books={books} />
-      )}
+          <Library books={books} />
+        )}
+      </div>
+      <footer className="app-footer">
+        <div ref={setRunSlot} className="footer-slot" />
+        <ReadingSettings
+          settings={preferences.settings}
+          error={preferences.error}
+          onChange={changeSettings}
+        />
+        <SoundSettings settings={sound.settings} error={sound.error} onChange={changeSound} />
+      </footer>
     </div>
   );
 }

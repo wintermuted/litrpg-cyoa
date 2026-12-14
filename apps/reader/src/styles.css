@@ -151,6 +151,7 @@ button.ghost,
 }
 
 .topbar {
+  flex: none;
   flex-wrap: wrap;
   display: flex;
   justify-content: space-between;
@@ -160,23 +161,163 @@ button.ghost,
   border-bottom: 1px solid var(--border);
 }
 
-.reading-settings {
-  padding: 0.75rem 1.5rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
+/* Fixed header and footer with the page scrolling between them. */
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
 }
 
-.reading-settings summary {
+.app-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.app-content:focus {
+  outline: none;
+}
+
+.app-footer {
+  flex: none;
+  display: flex;
+  gap: 1px;
+  border-top: 1px solid var(--border);
+  background: var(--border);
+}
+
+/* Hosts the reader's run panel; contributes no box of its own. */
+.footer-slot {
+  display: contents;
+}
+
+.footer-trigger {
+  flex: 1 1 0;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.75rem 1.5rem;
+  border: 0;
+  border-radius: 0;
+  color: var(--text);
+  background: var(--surface);
+  font: inherit;
+  text-align: left;
   cursor: pointer;
-  width: fit-content;
+}
+
+.footer-trigger:hover {
+  background: var(--bg);
+}
+
+.footer-trigger:has(+ :popover-open) {
+  background: var(--bg);
+}
+
+.footer-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.footer-trigger-title {
+  flex: none;
   font-weight: 600;
+}
+
+.footer-trigger-status {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.footer-trigger-icon {
+  margin-left: auto;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+
+.footer-trigger:has(+ :popover-open) .footer-trigger-icon {
+  transform: rotate(180deg);
+}
+
+/* Large panels that open above the footer. */
+.footer-popover {
+  position: fixed;
+  inset: auto 0 4.25rem;
+  width: min(48rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 9rem);
+  margin: 0 auto;
+  padding: 1.25rem 1.5rem 1.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.28);
+}
+
+.footer-popover::backdrop {
+  background: rgb(0 0 0 / 0.25);
+}
+
+.footer-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.footer-popover-header h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+[data-reduced-motion='true'] .footer-trigger-icon {
+  transition: none;
+}
+
+@media (max-width: 40rem) {
+  .footer-trigger {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.1rem;
+    padding: 0.6rem 0.75rem;
+  }
+  .footer-trigger-status {
+    max-width: 100%;
+    font-size: 0.85rem;
+  }
+  .footer-trigger-icon {
+    display: none;
+  }
+  .footer-popover {
+    inset: auto 0 5rem;
+    width: calc(100vw - 1rem);
+    max-height: calc(100dvh - 10rem);
+    padding: 1rem;
+  }
+}
+
+.run-identity .toolbar-actions,
+.run-identity [role='status'] {
+  flex-basis: 100%;
+}
+
+.run-identity [role='status'] p {
+  margin: 0 0 0.5rem;
 }
 
 .settings-controls {
   display: flex;
   flex-wrap: wrap;
   gap: 1rem;
-  padding-top: 1rem;
+  padding-top: 1.25rem;
 }
 
 .settings-controls label {
@@ -186,7 +327,8 @@ button.ghost,
   min-width: 0;
 }
 
-.settings-controls select {
+.settings-controls select,
+.run-identity input {
   font: inherit;
   width: 100%;
   padding: 0.5rem;
@@ -199,6 +341,18 @@ button.ghost,
 .settings-controls p {
   flex-basis: 100%;
   margin: 0;
+}
+
+.settings-controls input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.settings-controls .sound-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-basis: 100%;
 }
 
 .art-credits-link {

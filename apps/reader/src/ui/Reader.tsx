@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { marked } from 'marked';
 import {
   checkSave,
@@ -26,6 +27,9 @@ import { Shop } from './Shop';
 import { Typewriter } from './Typewriter';
 import { RunIdentity, SeededRunForm } from './SeededRun';
 import { clearSeededRunLink, readSeededRun } from './seededRuns';
+import type { AudioPlayer } from '../audio/player';
+import { deriveCues, musicFor, type Move } from '../audio/cues';
+import { scrollContentToTop } from './layout';
 import {
   AUTOSAVE,
   AUTOSAVE_BACKUP,
@@ -90,11 +94,16 @@ export function Reader({
   resumeSlot,
   startNew,
   reducedMotion,
+  audio,
+  footerSlot,
 }: {
   book: BookDef;
   resumeSlot?: string;
   startNew?: boolean;
   reducedMotion: boolean;
+  audio?: AudioPlayer;
+  /** Footer element that hosts the run seed panel; renders inline when absent. */
+  footerSlot?: HTMLElement | null;
 }) {
   const debug = new URLSearchParams(window.location.search).has('debug');
   const [linkedRun] = useState(() => readSeededRun(book, new URL(window.location.href)));
@@ -171,6 +180,12 @@ export function Reader({
     document.title = `${book.title} · Lit RPG Adventures`;
   }, [book.title]);
 
+  const track = musicFor(book, state);
+  useEffect(() => {
+    audio?.setMusic(track);
+  }, [audio, track]);
+  useEffect(() => () => audio?.setMusic(null), [audio]);
+
   // Passage Markdown comes from the book author at build time; values interpolated
   // from game state are HTML-escaped by the engine.
   const html = useMemo(
@@ -185,7 +200,9 @@ export function Reader({
   const go = (
     next: GameState,
     { resetLevelUpDeferral = false, keepScroll = false, newRun = false } = {},
+    move?: Move,
   ) => {
+    if (move && state) audio?.play(deriveCues(state, next, move));
     const nextHistory = newRun ? [] : boundUndo(state ? [...history, state] : history);
     setHistory(nextHistory);
     setState(next);
@@ -197,15 +214,15 @@ export function Reader({
     setShouldWriteSave(true);
     setNotice(undefined);
     const ongoingRound = !!state?.combat && !!next.combat && next.combat.round > state.combat.round;
-    if (!keepScroll && !ongoingRound)
-      window.scrollTo({ top: 0, behavior: reducedMotion ? 'instant' : 'smooth' });
+    if (!keepScroll && !ongoingRound) scrollContentToTop(reducedMotion ? 'instant' : 'smooth');
   };
   const attempt = (
     fn: () => GameState,
     options?: { resetLevelUpDeferral?: boolean; keepScroll?: boolean; newRun?: boolean },
+    move?: Move,
   ) => {
     try {
-      go(fn(), options);
+      go(fn(), options, move);
     } catch (e) {
       setNotice(e instanceof Error ? e.message : String(e));
     }
@@ -426,12 +443,17 @@ export function Reader({
           </p>
         )}
         {endingCollection}
-        <RunIdentity
-          key={`${state.runSeed}:${state.player.origin ?? ''}`}
-          book={book}
-          state={state}
-          onEnterSeed={() => setShowSeededRun(true)}
-        />
+        {(() => {
+          const identity = (
+            <RunIdentity
+              key={`${state.runSeed}:${state.player.origin ?? ''}`}
+              book={book}
+              state={state}
+              onEnterSeed={() => setShowSeededRun(true)}
+            />
+          );
+          return footerSlot ? createPortal(identity, footerSlot) : identity;
+        })()}
         <Journal book={book} state={state} defaultOpen={resumed} />
         {debug && (
           <PlaytestPanel
@@ -485,7 +507,11 @@ export function Reader({
                 book={book}
                 state={state}
                 onTrade={(kind, item) =>
-                  attempt(() => trade(book, state, kind, item), { keepScroll: true })
+                  attempt(
+                    () => trade(book, state, kind, item),
+                    { keepScroll: true },
+                    { kind: 'trade', trade: kind },
+                  )
                 }
               />
             )}
@@ -517,14 +543,22 @@ export function Reader({
                 <div className="toolbar-actions">
                   <button
                     onClick={() =>
-                      attempt(() => combatAction(book, state, { kind: 'attack' }, override))
+                      attempt(
+                        () => combatAction(book, state, { kind: 'attack' }, override),
+                        undefined,
+                        { kind: 'combat', action: 'attack' },
+                      )
                     }
                   >
                     Attack
                   </button>
                   <button
                     onClick={() =>
-                      attempt(() => combatAction(book, state, { kind: 'defend' }, override))
+                      attempt(
+                        () => combatAction(book, state, { kind: 'defend' }, override),
+                        undefined,
+                        { kind: 'combat', action: 'defend' },
+                      )
                     }
                   >
                     Defend
@@ -532,7 +566,11 @@ export function Reader({
                   <button
                     disabled={!state.combat.flee}
                     onClick={() =>
-                      attempt(() => combatAction(book, state, { kind: 'flee' }, override))
+                      attempt(
+                        () => combatAction(book, state, { kind: 'flee' }, override),
+                        undefined,
+                        { kind: 'combat', action: 'flee' },
+                      )
                     }
                   >
                     Flee
@@ -547,8 +585,11 @@ export function Reader({
                         key={item.id}
                         disabled={!(state.inventory[item.id] > 0)}
                         onClick={() =>
-                          attempt(() =>
-                            combatAction(book, state, { kind: 'item', item: item.id }, override),
+                          attempt(
+                            () =>
+                              combatAction(book, state, { kind: 'item', item: item.id }, override),
+                            undefined,
+                            { kind: 'combat', action: 'item' },
                           )
                         }
                       >
@@ -578,7 +619,11 @@ export function Reader({
                     <li key={`check-${c.id}`}>
                       <button
                         className="choice check"
-                        onClick={() => attempt(() => rollCheck(book, state, c.id, override))}
+                        onClick={() =>
+                          attempt(() => rollCheck(book, state, c.id, override), undefined, {
+                            kind: 'check',
+                          })
+                        }
                       >
                         <span>🎲 {c.label}</span>
                         <span className="hint">{c.source}</span>
@@ -590,7 +635,9 @@ export function Reader({
                       <button
                         className="choice"
                         disabled={c.locked}
-                        onClick={() => attempt(() => choose(book, state, c.id))}
+                        onClick={() =>
+                          attempt(() => choose(book, state, c.id), undefined, { kind: 'choice' })
+                        }
                       >
                         <span>
                           {c.locked && <span aria-label="Locked">🔒 </span>}
@@ -627,7 +674,7 @@ export function Reader({
         onToggleFlags={setShowFlags}
         onSpendPoints={() => setDeferredLevelUp(null)}
         onEquipmentChange={(itemId) =>
-          attempt(() => setEquipment(book, state, itemId), { keepScroll: true })
+          attempt(() => setEquipment(book, state, itemId), { keepScroll: true }, { kind: 'equip' })
         }
         onUseItem={(itemId) =>
           attempt(() => consumeItem(book, state, itemId), { keepScroll: true })

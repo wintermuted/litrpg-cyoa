@@ -3,6 +3,27 @@ import path from 'node:path';
 // Vite 5 bundles relative imports in its config but externalizes bare package imports.
 import { compileBook } from '../../../../packages/engine/src/compile';
 import type { BookDef } from '@litrpg-cyoa/engine';
+import { MUSIC } from '../audio/catalog';
+
+/** Reports book audio settings that name tracks missing from the catalog. */
+export function unknownTracks(book: BookDef): string[] {
+  const audio = book.audio;
+  if (!audio) return [];
+  const named: [string, string | null | undefined][] = [
+    ['audio.music', audio.music],
+    ['audio.combat', audio.combat],
+    ...Object.entries(audio.passages ?? {}).map(([id, track]): [string, string | null] => [
+      `audio.passages.${id}`,
+      track,
+    ]),
+  ];
+  return named
+    .filter(([, track]) => track && !Object.hasOwn(MUSIC, track))
+    .map(
+      ([label, track]) =>
+        `${book.slug}/book.yaml: '${label}' names unknown track '${track}' (available: ${Object.keys(MUSIC).join(', ')})`,
+    );
+}
 
 export interface CompileBooksResult {
   books: BookDef[];
@@ -43,7 +64,11 @@ export function compileBooks(dir: string): CompileBooksResult {
     );
     result.errors.push(...out.errors);
     result.warnings.push(...out.warnings);
-    if (out.book) result.books.push(out.book);
+    if (out.book) {
+      const trackErrors = unknownTracks(out.book);
+      result.errors.push(...trackErrors);
+      if (!trackErrors.length) result.books.push(out.book);
+    }
   }
   result.books.sort((a, b) => a.title.localeCompare(b.title));
   return result;
