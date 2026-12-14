@@ -70,6 +70,16 @@ function renderBattleMarkup(element: ReactElement) {
   }
 }
 
+function combatItemButton(html: string, label: string) {
+  const wrapper = document.createElement('div');
+  wrapper.innerHTML = html;
+  const button = [...wrapper.querySelectorAll('fieldset button')].find((entry) =>
+    entry.textContent?.startsWith(label),
+  );
+  if (!button) throw new Error(`Missing item button: ${label}`);
+  return button;
+}
+
 describe('gauntlet', () => {
   const { stockEnemies } = compileBestiary(`
 enemies:
@@ -261,17 +271,13 @@ describe('battler and shared combat controls', () => {
       enemy,
     );
     const state = newGame(book, 1);
-    const itemButton = (name: string) => {
-      const wrapper = document.createElement('div');
-      wrapper.innerHTML = renderBattleMarkup(
-        <CombatEncounter book={book} state={state} onAction={() => undefined} />,
+    const itemButton = (name: string) =>
+      combatItemButton(
+        renderBattleMarkup(
+          <CombatEncounter book={book} state={state} onAction={() => undefined} />,
+        ),
+        name,
       );
-      const button = [...wrapper.querySelectorAll('fieldset button')].find((entry) =>
-        entry.textContent?.startsWith(name),
-      );
-      if (!button) throw new Error(`Missing item button: ${name}`);
-      return button;
-    };
     expect(itemButton('Antidote').hasAttribute('disabled')).toBe(true);
     expect(itemButton('Antidote').textContent).toContain('No matching status to cure');
     expect(itemButton('Stun bomb').textContent).toContain('Inflicts Stun on enemy (1 round)');
@@ -475,7 +481,7 @@ describe('battler and shared combat controls', () => {
     expect(html).toContain('forest-clearing.webp');
     expect(html).toContain('aria-label="Battle commands"');
     expect(html).toMatch(/<button disabled=""><svg[^]*?<\/svg>Flee<\/button>/);
-    expect(html).toMatch(/<button disabled="">Potion \(0\)<\/button>/);
+    expect(combatItemButton(html, 'Potion (0)').disabled).toBe(true);
     expect(renderToStaticMarkup(<CombatLog state={state} />)).toContain(
       'Giant rat blocks your path.',
     );
@@ -504,7 +510,7 @@ describe('battler and shared combat controls', () => {
       <CombatEncounter book={book} state={healed} previous={hurt} ended onAction={() => {}} />,
     );
     expect(html).toMatch(/<button disabled=""><svg[^]*?<\/svg>Attack<\/button>/);
-    expect(html).toMatch(/<button disabled="">Potion \(0\)<\/button>/);
+    expect(combatItemButton(html, 'Potion (0)').disabled).toBe(true);
   });
 
   it('toasts only combat log lines that are new since the last render', () => {
