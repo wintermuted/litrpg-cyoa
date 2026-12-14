@@ -26,6 +26,7 @@ import { RunIdentity, SeededRunForm } from './SeededRun';
 import { clearSeededRunLink, readSeededRun } from './seededRuns';
 import type { AudioPlayer } from '../audio/player';
 import { deriveCues, musicFor, type Move } from '../audio/cues';
+import { scrollContentToTop } from './layout';
 import {
   AUTOSAVE,
   AUTOSAVE_BACKUP,
@@ -203,8 +204,7 @@ export function Reader({
     setShouldWriteSave(true);
     setNotice(undefined);
     const ongoingRound = !!state?.combat && !!next.combat && next.combat.round > state.combat.round;
-    if (!keepScroll && !ongoingRound)
-      window.scrollTo({ top: 0, behavior: reducedMotion ? 'instant' : 'smooth' });
+    if (!keepScroll && !ongoingRound) scrollContentToTop(reducedMotion ? 'instant' : 'smooth');
   };
   const attempt = (
     fn: () => GameState,

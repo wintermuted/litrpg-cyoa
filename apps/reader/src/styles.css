@@ -151,6 +151,7 @@ button.ghost,
 }
 
 .topbar {
+  flex: none;
   flex-wrap: wrap;
   display: flex;
   justify-content: space-between;
@@ -160,9 +161,40 @@ button.ghost,
   border-bottom: 1px solid var(--border);
 }
 
+/* Fixed header and footer with the page scrolling between them. */
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.app-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.app-content:focus {
+  outline: none;
+}
+
+.app-footer {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  max-height: 50dvh;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+  background: var(--border);
+}
+
 .reading-settings {
-  padding: 0.75rem 1.5rem;
-  border-bottom: 1px solid var(--border);
+  flex: 1 1 20rem;
+  min-width: 0;
+  padding: 0.6rem 1.5rem;
   background: var(--surface);
 }
 

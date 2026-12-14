@@ -30,7 +30,8 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   named endings simply show their run status. The library only reads progress, including in `?debug`.
 - **Reading settings** for app-wide text size, line spacing, light/dark/sepia themes and reduced
   motion. Theme and motion follow your system preference by default and update when it changes.
-  Open the keyboard-accessible Reading settings disclosure above the library or any book to
+  Open the keyboard-accessible Reading settings disclosure in the footer, which stays visible
+  below the library and every book, to
   override them. Reduced motion disables animations, transitions and smooth passage scrolling.
   Preferences persist separately in browser storage; they never change game saves or book versions.
 - **Music and sound effects** (off by default): looping exploration and battle music, plus short
