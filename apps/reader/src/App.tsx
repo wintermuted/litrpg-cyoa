@@ -128,6 +128,7 @@ export function App() {
             stockEnemies={stockEnemies}
             audio={audio}
             battleParams={inBattle ? params : undefined}
+            battleRevision={revision}
           />
         ) : campaignMatch ? (
           campaign ? (

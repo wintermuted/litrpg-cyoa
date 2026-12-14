@@ -67,7 +67,10 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   with a default practice character. Preview estimated win/loss odds and average rounds
   from seeded, attack-only practice fights. Then enter a full-screen battlefield with
   the enemy on the field and your commands and health in a bottom panel.
-  Return to Battler to change your setup. Each fight and rematch restores starting
+  Copy a single fight's link to share its setup and seed. The same actions with the
+  same seed produce the same rolls; choose **Rematch (same dice)** to replay or
+  **New dice** for a fresh seed. Return to Battler to change your setup.
+  Each fight and rematch restores starting
   stats and inventory; practice never reads or writes story saves, ending collections
   or campaign progress. The arena uses the same combat engine, controls and log as
   in-story encounters, without story passage effects, triggers or level-up prompts.
