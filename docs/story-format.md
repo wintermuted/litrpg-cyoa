@@ -45,6 +45,10 @@ triggers: # checked after every passage
 
 Stats, items and flags share one namespace, so an id can only be used once. Ids use letters, digits and `_`. Stats are clamped to their `min` and `max`.
 
+Set `campaignOnly: true` to hide a book from the library's book list so it can be reached
+only through a [campaign](campaign-format.md), for example a sequel that imports earlier
+decisions.
+
 The optional `portrait` on the player or an enemy points to an image under `apps/reader/public/`.
 Use a relative AVIF, JPEG, PNG or WebP path. The reader shows the player portrait on the character
 sheet and the enemy portrait during combat.
@@ -430,7 +434,9 @@ outside the budget can be missed. Even “sample exploration finished” describ
 the sampled state space. Review uncovered routes manually using the story map and
 playtest controls; a legitimate conditional terminal passage should be declared as a
 named ending. The exported engine `checkCoverage(book, { maxStates, maxDepth, seeds })`
-returns the same report for automated author checks; `coverageSteps` yields progress
+returns the same report for automated author checks; pass `starts: GameState[]` instead of
+seeds to explore from specific starting states, such as a campaign sequel's imported
+states (see [campaign coverage](campaign-format.md#coverage)). `coverageSteps` yields progress
 for responsive interfaces. Execution errors are surfaced, not counted as coverage.
 
 Both bundled books have regression checks covering every named ending and authored

@@ -89,6 +89,19 @@ function initialState(
   }
 }
 
+/** Lets the reader play one adventure inside a campaign instead of a standalone run. */
+export interface CampaignPlay {
+  title: string;
+  hubHref: string;
+  initial: GameState;
+  history: GameState[];
+  notice?: string;
+  /** Persists the adventure; returns a storage notice when saving failed. */
+  onChange: (state: GameState, history: GameState[]) => string | undefined;
+  /** Commits the ending to the campaign. */
+  onFinish: (state: GameState) => void;
+}
+
 export function Reader({
   book,
   resumeSlot,
@@ -96,6 +109,7 @@ export function Reader({
   reducedMotion,
   audio,
   footerSlot,
+  campaign,
 }: {
   book: BookDef;
   resumeSlot?: string;
@@ -104,20 +118,30 @@ export function Reader({
   audio?: AudioPlayer;
   /** Footer element that hosts the run seed panel; renders inline when absent. */
   footerSlot?: HTMLElement | null;
+  /** Present when the book is played as part of a campaign. */
+  campaign?: CampaignPlay;
 }) {
   const debug = new URLSearchParams(window.location.search).has('debug');
-  const [linkedRun] = useState(() => readSeededRun(book, new URL(window.location.href)));
+  const [linkedRun] = useState<ReturnType<typeof readSeededRun>>(() =>
+    campaign ? { kind: 'none' } : readSeededRun(book, new URL(window.location.href)),
+  );
   const [initial] = useState<ReturnType<typeof initialState>>(() =>
-    linkedRun.kind === 'none'
-      ? initialState(book, resumeSlot, startNew)
-      : { state: null, preserveAutosave: true },
+    campaign
+      ? { state: campaign.initial, history: campaign.history, notice: campaign.notice }
+      : linkedRun.kind === 'none'
+        ? initialState(book, resumeSlot, startNew)
+        : { state: null, preserveAutosave: true },
   );
   const [autosaver] = useState(() => createAutosaver(book.slug));
-  const storageNotice = useSyncExternalStore(
+  const autosaveNotice = useSyncExternalStore(
     autosaver.subscribe,
     autosaver.getSnapshot,
     autosaver.getSnapshot,
   );
+  const [campaignNotice, setCampaignNotice] = useState<string>();
+  const storageNotice = campaign ? campaignNotice : autosaveNotice;
+  const exitHref = campaign?.hubHref ?? '#/';
+  const exitLabel = campaign ? 'Back to the campaign' : 'Back to the library';
   const [showSeededRun, setShowSeededRun] = useState(linkedRun.kind !== 'none');
   useEffect(() => {
     if (linkedRun.kind === 'none' && (resumeSlot || startNew)) {
@@ -168,8 +192,13 @@ export function Reader({
   const showLevelUp =
     !!state && !!book.leveling && state.statPoints > 0 && deferredLevelUp !== levelUpKey;
 
+  const campaignRef = useRef(campaign);
+  campaignRef.current = campaign;
   useEffect(() => {
-    if (state && shouldWriteSave && !debug) autosaver.write(state, history);
+    if (!state || !shouldWriteSave || debug) return;
+    const play = campaignRef.current;
+    if (play) setCampaignNotice(play.onChange(state, history));
+    else autosaver.write(state, history);
   }, [autosaver, state, history, shouldWriteSave, debug]);
 
   useEffect(() => {
@@ -393,9 +422,13 @@ export function Reader({
         <p className="notice" role="alert">
           {notice}
         </p>
-        <p>Your existing autosave was not changed.</p>
-        <a className="button ghost" href="#/">
-          Back to the library
+        <p>
+          {campaign
+            ? 'Your campaign progress was not changed.'
+            : 'Your existing autosave was not changed.'}
+        </p>
+        <a className="button ghost" href={exitHref}>
+          {exitLabel}
         </a>
       </main>
     );
@@ -419,16 +452,24 @@ export function Reader({
             >
               ↶ Undo
             </button>
-            <button
-              className="ghost"
-              onClick={startNewRun}
-              title="Start over (clears undo history)"
-            >
-              ⟲ Restart
-            </button>
-            <button className="ghost" onClick={() => setShowSaves(true)}>
-              💾 Saves
-            </button>
+            {campaign ? (
+              <a className="button ghost" href={campaign.hubHref}>
+                🗺️ {campaign.title}
+              </a>
+            ) : (
+              <>
+                <button
+                  className="ghost"
+                  onClick={startNewRun}
+                  title="Start over (clears undo history)"
+                >
+                  ⟲ Restart
+                </button>
+                <button className="ghost" onClick={() => setShowSaves(true)}>
+                  💾 Saves
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -443,17 +484,18 @@ export function Reader({
           </p>
         )}
         {endingCollection}
-        {(() => {
-          const identity = (
-            <RunIdentity
-              key={`${state.runSeed}:${state.player.origin ?? ''}`}
-              book={book}
-              state={state}
-              onEnterSeed={() => setShowSeededRun(true)}
-            />
-          );
-          return footerSlot ? createPortal(identity, footerSlot) : identity;
-        })()}
+        {!campaign &&
+          (() => {
+            const identity = (
+              <RunIdentity
+                key={`${state.runSeed}:${state.player.origin ?? ''}`}
+                book={book}
+                state={state}
+                onEnterSeed={() => setShowSeededRun(true)}
+              />
+            );
+            return footerSlot ? createPortal(identity, footerSlot) : identity;
+          })()}
         <Journal book={book} state={state} defaultOpen={resumed} />
         {debug && (
           <PlaytestPanel
@@ -655,12 +697,26 @@ export function Reader({
             {!showLevelUp && scene.ending && (
               <div className="ending">
                 <h2>{ending?.title ?? 'The End'}</h2>
-                <div className="toolbar-actions">
-                  <button onClick={startNewRun}>Play again</button>
-                  <a className="button ghost" href="#/">
-                    Back to the library
-                  </a>
-                </div>
+                {campaign ? (
+                  <>
+                    <p className="muted">
+                      Continuing records this ending in the campaign. Undo is still available until
+                      you do.
+                    </p>
+                    <div className="toolbar-actions">
+                      <button onClick={() => campaign.onFinish(state)}>
+                        Continue the campaign
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="toolbar-actions">
+                    <button onClick={startNewRun}>Play again</button>
+                    <a className="button ghost" href="#/">
+                      Back to the library
+                    </a>
+                  </div>
+                )}
               </div>
             )}
           </div>

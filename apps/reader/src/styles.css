@@ -1407,6 +1407,141 @@ button.ghost,
   padding: 0 1.5rem;
 }
 
+/* Campaigns */
+.campaign {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 3rem;
+}
+
+.campaign.empty {
+  max-width: 640px;
+}
+
+.campaign h2 {
+  font-family: var(--serif);
+  margin: 2rem 0 0.75rem;
+}
+
+.campaign-header {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: center;
+}
+
+.campaign-header .cover {
+  border-radius: var(--radius);
+  font-size: 2.75rem;
+  aspect-ratio: 1;
+}
+
+.campaign-header h1 {
+  font-family: var(--serif);
+  margin: 0;
+}
+
+.campaign-header p {
+  margin: 0.35rem 0 0;
+}
+
+.campaign-current,
+.campaign-finished,
+.campaign-character,
+.campaign-story {
+  margin-top: 1.5rem;
+  padding: 1rem 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.campaign-current {
+  border-color: var(--accent);
+}
+
+.campaign-current p {
+  margin: 0 0 0.75rem;
+}
+
+.campaign-finished h2,
+.campaign-character h2,
+.campaign-story h2 {
+  margin-top: 0;
+}
+
+.campaign-character ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.campaign-story ol {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.campaign-story li + li {
+  margin-top: 0.5rem;
+}
+
+.campaign-adventures .card:hover {
+  transform: none;
+  border-color: var(--border);
+}
+
+.campaign-adventures .card h3 {
+  font-family: var(--serif);
+  margin: 0;
+}
+
+.campaign-adventures .card button {
+  margin-top: auto;
+  align-self: flex-start;
+}
+
+.status-badge {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.adventure-available .status-badge {
+  color: var(--accent);
+}
+
+.adventure-completed .status-badge {
+  color: var(--success);
+}
+
+.adventure-closed .status-badge {
+  color: var(--failure);
+}
+
+.adventure-closed,
+.adventure-locked {
+  border-style: dashed;
+}
+
+.adventure-closed .cover,
+.adventure-locked .cover {
+  filter: grayscale(1);
+}
+
+.campaign > .toolbar-actions {
+  margin-top: 2rem;
+}
+
+@media (max-width: 520px) {
+  .campaign-header {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 800px) {
   .reader {
     grid-template-columns: 1fr;

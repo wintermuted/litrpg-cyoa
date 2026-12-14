@@ -30,4 +30,20 @@ export { journalView, type JournalView, type JournalLead } from './journal';
 export { npcStanding, knownNpcs } from './standing';
 export { storyMap, type StoryMap, type MapNode, type MapEdge, type MapEdgeKind } from './storyMap';
 export { compileBook, type CompileOutput, type SourceFile } from './compile';
+export {
+  CAMPAIGN_FUNCTIONS,
+  abandonAdventure,
+  campaignFinished,
+  checkCampaignSave,
+  commitAdventure,
+  compileCampaign,
+  evaluateCampaign,
+  newCampaign,
+  rewindCampaign,
+  startAdventure,
+  updateAdventure,
+  updateStatuses,
+  type CampaignCompileOutput,
+  type CampaignSaveCheck,
+} from './campaign';
 export { createRng, randomSeed, type Rng, type DiceOverride } from './rng';

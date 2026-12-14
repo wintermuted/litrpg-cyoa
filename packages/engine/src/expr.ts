@@ -108,7 +108,8 @@ const LEVELS: string[][] = [
   ['*', '/', '%'],
 ];
 
-export function parseExpr(src: string): Expr {
+/** `functions` limits which calls are allowed; campaigns use their own set. */
+export function parseExpr(src: string, functions: readonly string[] = FUNCTIONS): Expr {
   const toks = tokenize(src);
   let pos = 0;
   const isOp = (v: string) => {
@@ -169,8 +170,7 @@ export function parseExpr(src: string): Expr {
           }
         }
         expectOp(')');
-        if (!(FUNCTIONS as readonly string[]).includes(t.v))
-          throw new ExprError(`Unknown function '${t.v}'`, src, t.p);
+        if (!functions.includes(t.v)) throw new ExprError(`Unknown function '${t.v}'`, src, t.p);
         return { kind: 'call', name: t.v, args };
       }
       case 'op':
@@ -240,6 +240,8 @@ export interface EvalContext {
   rolls?: DiceRoll[];
   diceCacheKey?: string;
   diceSeed?: number;
+  /** Extra functions, checked before the built-ins (used by campaign conditions). */
+  functions?: Record<string, (args: Expr[]) => Value>;
 }
 
 export function effectiveStat(
@@ -281,6 +283,8 @@ function resolveIdent(name: string, ctx: EvalContext): Value {
 
 function callFn(e: Extract<Expr, { kind: 'call' }>, ctx: EvalContext, path: string): Value {
   const num = (i: number) => toNum(evaluate(e.args[i], ctx, `${path}.a${i}`));
+  const custom = ctx.functions && Object.hasOwn(ctx.functions, e.name) && ctx.functions[e.name];
+  if (custom) return custom(e.args);
   switch (e.name) {
     case 'has': {
       const item = nameArg(e.args[0]) ?? '';

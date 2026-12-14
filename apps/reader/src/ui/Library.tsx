@@ -1,7 +1,22 @@
-import type { BookDef } from '@litrpg-cyoa/engine';
-import { AUTOSAVE, readLibraryProgress } from './storage';
+import type { BookDef, CampaignDef } from '@litrpg-cyoa/engine';
+import { AUTOSAVE, readCampaignProgress, readLibraryProgress } from './storage';
 
-export function Library({ books }: { books: BookDef[] }) {
+function campaignProgressText(progress: ReturnType<typeof readCampaignProgress>) {
+  if (progress.unavailable) return 'Saved progress could not be restored.';
+  if (!progress.started) return 'Not started';
+  const parts = [`${progress.completed} of ${progress.total} adventures completed`];
+  if (progress.closed) parts.push(`${progress.closed} closed`);
+  return parts.join(' · ');
+}
+
+export function Library({
+  books: allBooks,
+  campaigns = [],
+}: {
+  books: BookDef[];
+  campaigns?: CampaignDef[];
+}) {
+  const books = allBooks.filter((book) => !book.campaignOnly);
   return (
     <main className="library">
       <section className="hero">
@@ -11,6 +26,39 @@ export function Library({ books }: { books: BookDef[] }) {
           in this browser.
         </p>
       </section>
+      {campaigns.length > 0 && (
+        <section aria-labelledby="campaigns-heading">
+          <h2 id="campaigns-heading">Campaigns</h2>
+          <ul className="shelf">
+            {campaigns.map((campaign) => {
+              const progress = readCampaignProgress(campaign, allBooks);
+              return (
+                <li key={campaign.slug}>
+                  <a className="card" href={`#/campaign/${campaign.slug}`}>
+                    <div
+                      className="cover"
+                      style={{ background: campaign.cover.color }}
+                      aria-hidden="true"
+                    >
+                      {campaign.cover.emoji}
+                    </div>
+                    <div className="card-body">
+                      <h2>{campaign.title}</h2>
+                      {campaign.author && <p className="byline">by {campaign.author}</p>}
+                      {campaign.description && <p>{campaign.description}</p>}
+                      <div className="book-progress">
+                        <p>{campaignProgressText(progress)}</p>
+                      </div>
+                      <span className="cta">{progress.started ? 'Continue' : 'Start'}</span>
+                    </div>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+      {campaigns.length > 0 && <h2>Books</h2>}
       {books.length === 0 ? (
         <p className="muted">
           No books yet. Add one under <code>books/</code>.

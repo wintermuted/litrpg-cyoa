@@ -126,6 +126,9 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
   const author = text('author', '');
   const description = text('description', '');
   const start = text('start');
+  if (meta.campaignOnly !== undefined && typeof meta.campaignOnly !== 'boolean')
+    err('book.yaml', "'campaignOnly' must be true or false");
+  const campaignOnly = meta.campaignOnly === true;
   const coverRaw = mapping('cover');
   const cover = {
     emoji: typeof coverRaw.emoji === 'string' ? coverRaw.emoji : '📖',
@@ -782,6 +785,7 @@ export function compileBook(slug: string, yamlText: string, files: SourceFile[])
     ...(journal ? { journal } : {}),
     ...(merchants.length ? { merchants } : {}),
     ...(npcs.length ? { npcs } : {}),
+    ...(campaignOnly ? { campaignOnly } : {}),
   };
   return {
     book: {

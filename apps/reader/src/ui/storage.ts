@@ -1,4 +1,11 @@
-import { checkSave, type BookDef, type GameState } from '@litrpg-cyoa/engine';
+import {
+  checkCampaignSave,
+  checkSave,
+  type BookDef,
+  type CampaignDef,
+  type CampaignSave,
+  type GameState,
+} from '@litrpg-cyoa/engine';
 
 export const AUTOSAVE = 'auto';
 export const AUTOSAVE_BACKUP = 'auto-backup';
@@ -171,4 +178,125 @@ export function deleteSave(slug: string, slot: string): void {
   } catch {
     // Storage unavailable; nothing to delete.
   }
+}
+
+// Campaign saves live under their own prefix so they never collide with book saves.
+const campaignKey = (slug: string, slot: 'auto' | 'backup') =>
+  `litrpg-cyoa:campaign:${slug}:${slot}`;
+
+export interface CampaignEnvelope {
+  savedAt: string;
+  save: CampaignSave;
+  /** Undo history for the adventure in progress. */
+  undo?: GameState[];
+}
+
+export interface CampaignLoad {
+  save: CampaignSave | null;
+  undo: GameState[];
+  notice?: string;
+  /** A stored save exists but could not be used; it has been copied to a backup. */
+  unavailable?: boolean;
+}
+
+function writeCampaignEnvelope(
+  slug: string,
+  slot: 'auto' | 'backup',
+  envelope: CampaignEnvelope | unknown,
+): boolean {
+  try {
+    localStorage.setItem(campaignKey(slug, slot), JSON.stringify(envelope));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Saves campaign progress with bounded undo; returns a notice if storage failed. */
+export function writeCampaign(
+  slug: string,
+  save: CampaignSave,
+  history: GameState[] = [],
+): string | undefined {
+  const savedAt = new Date().toISOString();
+  const undo = save.current ? boundUndo(history) : [];
+  if (writeCampaignEnvelope(slug, 'auto', { savedAt, save, undo })) return;
+  if (writeCampaignEnvelope(slug, 'auto', { savedAt, save })) {
+    return 'Your campaign was saved, but undo history could not be saved. Undo is available for this visit only.';
+  }
+  return 'Could not save your campaign to browser storage. Progress is available for this visit only.';
+}
+
+/** Reads and validates the campaign autosave. Damaged saves are copied to a backup slot. */
+export function readCampaign(
+  campaign: CampaignDef,
+  books: BookDef[],
+  { backup = true } = {},
+): CampaignLoad {
+  let raw: string | null;
+  try {
+    raw = localStorage.getItem(campaignKey(campaign.slug, 'auto'));
+  } catch {
+    return {
+      save: null,
+      undo: [],
+      notice: 'Browser storage is unavailable. Campaign progress lasts for this visit only.',
+    };
+  }
+  if (!raw) return { save: null, undo: [] };
+  let envelope: Partial<CampaignEnvelope> | null = null;
+  try {
+    envelope = JSON.parse(raw) as Partial<CampaignEnvelope>;
+  } catch {
+    // Treated as damaged below.
+  }
+  let result: ReturnType<typeof checkCampaignSave>;
+  try {
+    result = checkCampaignSave(campaign, books, envelope?.save);
+  } catch (error) {
+    result = { ok: false, reason: error instanceof Error ? error.message : String(error) };
+  }
+  if (!result.ok) {
+    if (backup) writeCampaignEnvelope(campaign.slug, 'backup', envelope ?? raw);
+    return {
+      save: null,
+      undo: [],
+      unavailable: true,
+      notice: `Your campaign couldn't be restored and was kept as a backup. ${result.reason}`,
+    };
+  }
+  const current = result.save.current;
+  const adventure = current && campaign.adventures.find((entry) => entry.id === current.adventure);
+  const book = adventure && books.find((entry) => entry.slug === adventure.book);
+  return {
+    save: result.save,
+    undo: book ? restoreUndo(book, envelope?.undo) : [],
+    ...(result.warning ? { notice: result.warning } : {}),
+  };
+}
+
+export function deleteCampaign(slug: string): void {
+  try {
+    localStorage.removeItem(campaignKey(slug, 'auto'));
+  } catch {
+    // Storage unavailable; nothing to delete.
+  }
+}
+
+export function readCampaignProgress(campaign: CampaignDef, books: BookDef[]) {
+  const { save, unavailable } = readCampaign(campaign, books, { backup: false });
+  const visible = campaign.adventures.filter((adventure) => {
+    const status = save?.adventures[adventure.id]?.status;
+    return !adventure.hidden || status === 'available' || status === 'completed';
+  });
+  const count = (status: string) =>
+    visible.filter((adventure) => save?.adventures[adventure.id]?.status === status).length;
+  return {
+    started: !!save,
+    unavailable: !!unavailable,
+    inProgress: save?.current?.adventure,
+    completed: count('completed'),
+    closed: count('closed'),
+    total: visible.length,
+  };
 }

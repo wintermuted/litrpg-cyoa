@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 // Vite 5 bundles relative imports in its config but externalizes bare package imports.
 import { compileBook } from '../../../../packages/engine/src/compile';
-import type { BookDef } from '@litrpg-cyoa/engine';
+import { compileCampaign } from '../../../../packages/engine/src/campaign';
+import type { BookDef, CampaignDef } from '@litrpg-cyoa/engine';
 import { MUSIC } from '../audio/catalog';
 
 /** Reports book audio settings that name tracks missing from the catalog. */
@@ -71,5 +72,37 @@ export function compileBooks(dir: string): CompileBooksResult {
     }
   }
   result.books.sort((a, b) => a.title.localeCompare(b.title));
+  return result;
+}
+
+export interface CompileCampaignsResult {
+  campaigns: CampaignDef[];
+  errors: string[];
+  warnings: string[];
+  files: string[];
+}
+
+/** Compiles every `campaigns/<slug>/campaign.yaml` against the compiled books. */
+export function compileCampaigns(dir: string, books: BookDef[]): CompileCampaignsResult {
+  const result: CompileCampaignsResult = { campaigns: [], errors: [], warnings: [], files: [] };
+  if (!fs.existsSync(dir)) return result;
+  const folders = fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .sort();
+  for (const slug of folders) {
+    const yamlPath = path.join(dir, slug, 'campaign.yaml');
+    if (!fs.existsSync(yamlPath)) {
+      result.warnings.push(`campaigns/${slug}: no campaign.yaml, skipped`);
+      continue;
+    }
+    result.files.push(yamlPath);
+    const out = compileCampaign(slug, fs.readFileSync(yamlPath, 'utf8'), books);
+    result.errors.push(...out.errors);
+    result.warnings.push(...out.warnings);
+    if (out.campaign) result.campaigns.push(out.campaign);
+  }
+  result.campaigns.sort((a, b) => a.title.localeCompare(b.title));
   return result;
 }

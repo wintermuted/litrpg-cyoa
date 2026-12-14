@@ -221,6 +221,8 @@ export interface BookDef {
   passages: Record<string, Passage>;
   /** Presentation only, so it is excluded from `version`. */
   audio?: BookAudio;
+  /** Hidden from the library shelf; the book is meant to be played inside a campaign. */
+  campaignOnly?: boolean;
   /** Content hash, used to detect saves made against an older edition of the book. */
   version: string;
 }
@@ -310,4 +312,102 @@ export interface GameState {
   journal: JournalEntry[];
   scene: Scene;
   combat?: CombatState;
+}
+
+export type AdventureStatus = 'locked' | 'available' | 'completed' | 'closed';
+
+export interface CampaignCondition {
+  expr: Expr;
+  source: string;
+}
+
+/** One export rule; the first rule whose condition holds sets the campaign value. */
+export interface ExportRule {
+  cond?: Expr;
+  condSource?: string;
+  value: Expr;
+  valueSource: string;
+}
+
+export interface CampaignExport {
+  /** Campaign state key. */
+  target: string;
+  rules: ExportRule[];
+}
+
+export interface CampaignImport {
+  /** Book reference to set: a stat, item, flag or `npc.<id>`. */
+  target: string;
+  expr: Expr;
+  source: string;
+}
+
+export interface CampaignAdventureDef {
+  id: string;
+  book: string;
+  available?: CampaignCondition;
+  closed?: CampaignCondition;
+  lockedText?: string;
+  closedText?: string;
+  /** Hide the adventure in the hub while it is locked or closed. */
+  hidden?: boolean;
+  exports: CampaignExport[];
+  imports: CampaignImport[];
+}
+
+export interface CampaignDef {
+  slug: string;
+  title: string;
+  author: string;
+  description: string;
+  cover: { emoji: string; color: string };
+  /** Adventures available when the campaign begins. */
+  start: string[];
+  player: { name: string };
+  /** Shared character values carried between adventures. */
+  character: { stats: string[]; items: string[]; leveling: boolean };
+  /** Origin ids declared by every adventure book. */
+  origins: string[];
+  state: Record<string, Value>;
+  adventures: CampaignAdventureDef[];
+  version: string;
+}
+
+export interface CampaignCharacter {
+  name: string;
+  origin?: string;
+  stats: Record<string, number>;
+  inventory: Record<string, number>;
+  equipment?: string;
+  xp: number;
+  level: number;
+  statPoints: number;
+}
+
+export interface AdventureRecord {
+  status: AdventureStatus;
+  /** Ending passage reached, for completed adventures. */
+  ending?: string;
+}
+
+export interface CampaignProgress {
+  character: CampaignCharacter;
+  state: Record<string, Value>;
+  adventures: Record<string, AdventureRecord>;
+}
+
+/** Campaign progress as it was before an adventure was played. */
+export interface CampaignCheckpoint {
+  adventure: string;
+  progress: CampaignProgress;
+}
+
+export interface CampaignSave extends CampaignProgress {
+  format: 1;
+  campaignSlug: string;
+  campaignVersion: string;
+  /** Oldest first; rewinding to one discards it and everything after it. */
+  checkpoints: CampaignCheckpoint[];
+  /** The adventure being played. Progress only changes when it is committed. */
+  current?: { adventure: string; game: GameState };
 }
