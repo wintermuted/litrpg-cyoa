@@ -61,6 +61,12 @@ export interface Combat {
 
 export type EnemyDamage = number | { count: number; sides: number; modifier: number };
 
+export type EnemyAbility =
+  | { kind: 'heavy'; every: number; damageBonus: number }
+  | { kind: 'enrage'; below: number; attackBonus: number; damageBonus: number }
+  | { kind: 'heal'; below: number; amount: number }
+  | { kind: 'flee'; below: number };
+
 export interface EnemyDef {
   id: string;
   name: string;
@@ -72,6 +78,7 @@ export interface EnemyDef {
   fleeDc: number;
   xp?: number;
   level?: number;
+  abilities?: EnemyAbility[];
 }
 
 export type EnemyStat = 'hp' | 'attack' | 'defense' | 'damage' | 'fleeDc';
@@ -84,6 +91,11 @@ export interface CombatState extends Combat {
   hp: number;
   round: number;
   log: string[];
+  enemyAbilityState?: {
+    windingUp?: true;
+    enraged?: true;
+    healed?: true;
+  };
 }
 
 export type CombatAction = { kind: 'attack' | 'defend' | 'flee' } | { kind: 'item'; item: string };

@@ -61,7 +61,8 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   are fumbles (always miss), on both sides. Hits, misses, critical hits, fumbles, damage and healing numbers, guarding, and victory, defeat and escape banners
   animate on screen using the open-source [Motion](https://motion.dev) (MIT) and
   [canvas-confetti](https://github.com/catdad/canvas-confetti) (ISC) libraries; reduced-motion settings turn them
-  off. The same screen is used in stories and Battler, and Battler results appear in a card on the battlefield.
+  off. Enemies can [telegraph heavy attacks, enrage, heal or retreat](docs/story-format.md#combat-encounters);
+  Defend can help against an incoming heavy attack. The same screen is used in stories and Battler, and Battler results appear in a card on the battlefield.
 - **Battler** at `#/battler`: pick a story opponent and its book's character
   or origin, or choose a [stock enemy](docs/story-format.md#combat-encounters) at level 1–10
   with a default practice character. Preview estimated win/loss odds and average rounds

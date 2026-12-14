@@ -1,5 +1,17 @@
 import { animate } from 'motion';
 import confetti from 'canvas-confetti';
+import type { EnemyAbility } from '@litrpg-cyoa/engine';
+
+export const enemyAbilityName: Record<EnemyAbility['kind'], string> = {
+  heavy: 'Heavy attack',
+  enrage: 'Enrage',
+  heal: 'Self-heal',
+  flee: 'Enemy retreat',
+};
+
+export function enemyAbilityMessage(text: string): string | undefined {
+  return Object.values(enemyAbilityName).find((label) => text.startsWith(`${label}: `));
+}
 
 export type CombatEvent =
   | { kind: 'enemy-hit'; amount: number; critical?: true }
@@ -8,8 +20,9 @@ export type CombatEvent =
   | { kind: 'dodge'; fumble?: true }
   | { kind: 'defend' }
   | { kind: 'heal'; amount: number }
+  | { kind: 'enemy-ability'; label: string }
   | { kind: 'flee-failed' }
-  | { kind: 'victory'; xp?: number }
+  | { kind: 'victory'; xp?: number; retreat?: true }
   | { kind: 'defeat' }
   | { kind: 'fled' };
 
@@ -23,8 +36,12 @@ export function combatEvents(lines: readonly string[]): CombatEvent[] {
     const round = /^Round \d+: (.*)$/.exec(line);
     if (!round) continue;
     const text = round[1];
+    const ability = enemyAbilityMessage(text);
     let match: RegExpExecArray | null;
-    if ((match = /^Attack \d+ vs \d+: (critical hit, )?dealt (\d+) damage\.$/.exec(text)))
+    if (ability) {
+      events.push({ kind: 'enemy-ability', label: ability });
+      if (ability === enemyAbilityName.flee) events.push({ kind: 'victory', retreat: true });
+    } else if ((match = /^Attack \d+ vs \d+: (critical hit, )?dealt (\d+) damage\.$/.exec(text)))
       events.push({ kind: 'enemy-hit', amount: Number(match[2]), ...critical(match[1]) });
     else if ((match = /^Attack \d+ vs \d+: (fumble, )?missed\.$/.exec(text)))
       events.push({ kind: 'player-miss', ...fumble(match[1]) });
@@ -198,6 +215,9 @@ export function playCombatEffects(
         burst(layer, 'combat-fx-heal-ring', playerSpot, delay);
         float(layer, 'combat-fx-heal', playerSpot, `+${event.amount}`, delay);
         break;
+      case 'enemy-ability':
+        if (enemySpot) float(layer, 'combat-fx-guard', enemySpot, event.label, delay);
+        break;
       case 'flee-failed':
         float(layer, 'combat-fx-miss', playerSpot, "Can't escape", delay);
         break;
@@ -211,7 +231,15 @@ export function playCombatEffects(
       case 'victory': {
         // Knockout once the health bar has drained: a hit flash, then the enemy slumps and fades.
         const knockout = delay + 650;
-        if (enemy)
+        if (event.retreat) {
+          if (enemy)
+            animate(
+              enemy.closest('header') ?? enemy,
+              { x: [0, 60], opacity: [1, 0.2] },
+              { duration: 0.9, delay: knockout / 1000, ease: EASE_OUT },
+            );
+          if (enemySpot) float(layer, 'combat-fx-ko', enemySpot, 'Retreated', knockout + 200);
+        } else if (enemy)
           animate(
             enemy.closest('header') ?? enemy,
             {
@@ -226,7 +254,7 @@ export function playCombatEffects(
             },
             { duration: 0.9, delay: knockout / 1000, ease: EASE_OUT, times: [0, 0.2, 1] },
           );
-        if (enemySpot) {
+        if (enemySpot && !event.retreat) {
           burst(layer, 'combat-fx-ko-ring', enemySpot, knockout + 120);
           float(layer, 'combat-fx-ko', enemySpot, 'Knocked out', knockout + 200);
         }

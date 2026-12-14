@@ -227,6 +227,43 @@ describe('battler and shared combat controls', () => {
     'enemies:\n  wolf: { name: Wolf, hp: 7, damage: 1d8+1, growth: { hp: 3, damage: 1 } }',
   );
 
+  it('lists abilities in setup and shows a pending heavy attack after the wind-up', () => {
+    const enemy = {
+      ...scaleEnemy(stockEnemies[0], 1),
+      abilities: [{ kind: 'heavy' as const, every: 2, damageBonus: 4 }],
+    };
+    const setup = renderToStaticMarkup(
+      <BattleSetup source={STOCK_CHARACTER} enemy={enemy} origin="" stock />,
+    );
+    expect(setup).toContain('Abilities: Heavy attack');
+    const book = practiceBook(STOCK_CHARACTER, enemy.id, enemy);
+    const first = combatAction(book, newGame(book, 1), { kind: 'defend' }, 'min');
+    const pending = combatAction(book, first, { kind: 'defend' }, 'min');
+    const html = renderBattleMarkup(
+      <CombatEncounter book={book} state={pending} onAction={() => undefined} />,
+    );
+    expect(html).toContain('Heavy attack incoming.');
+    expect(combatEvents(newCombatLines(first.combat?.log, pending.combat?.log))).toEqual([
+      { kind: 'defend' },
+      { kind: 'enemy-ability', label: 'Heavy attack' },
+    ]);
+  });
+
+  it('counts enemy retreat as a win in the attack-only simulator', () => {
+    const enemy = {
+      ...source.enemies[0],
+      hp: 100,
+      attack: -100,
+      damage: 0,
+      abilities: [{ kind: 'flee' as const, below: 0.99 }],
+    };
+    expect(estimatePracticeOdds(practiceBook(source, enemy.id, enemy))).toMatchObject({
+      winPercent: 100,
+      lossPercent: 0,
+      unfinishedPercent: 0,
+    });
+  });
+
   it('offers stock battles even with no books and applies the chosen level in the arena', () => {
     const home = renderToStaticMarkup(<BattlerPage books={[]} stockEnemies={stockEnemies} />);
     expect(home).toContain('Opponent level');
@@ -504,6 +541,12 @@ describe('battler and shared combat controls', () => {
     ]);
     expect(combatEvents(['Round 1: Flee 19 vs 12: escaped.'])).toEqual([{ kind: 'fled' }]);
     expect(combatEvents(['Round 2: You were defeated.'])).toEqual([{ kind: 'defeat' }]);
+    expect(combatEvents(['Round 3: Enemy retreat: Goblin fled.', 'Round 3: Gained 5 XP.'])).toEqual(
+      [
+        { kind: 'enemy-ability', label: 'Enemy retreat' },
+        { kind: 'victory', retreat: true, xp: 5 },
+      ],
+    );
   });
 
   it('marks critical hits and fumbles from real combat rounds', () => {

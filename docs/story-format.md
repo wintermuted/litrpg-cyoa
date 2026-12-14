@@ -320,6 +320,41 @@ stats and have no level. Battler lets players try stock templates at any support
 level with a default practice character, or fight a story enemy at its authored
 stats with that book's character.
 
+Inline enemies and shared bestiary templates can declare `abilities`:
+
+```yaml
+abilities:
+  - { kind: heavy, every: 3, damageBonus: 4 }
+  - { kind: enrage, below: 0.5, attackBonus: 2, damageBonus: 1 }
+  - { kind: heal, below: 0.4, amount: 3 }
+  - { kind: flee, below: 0.2 }
+```
+
+Each kind may appear once. `below` is a fraction strictly between 0 and 1 and
+triggers only when current health is strictly below that fraction of maximum HP.
+Bonuses are whole numbers: heavy damage and healing must be positive, and
+enrage must give at least one positive bonus without reducing either stat.
+Stock references inherit the full list and cannot override it. Growth scales
+base stats first, so thresholds use scaled HP, but intervals, bonuses, and
+healing amounts stay fixed.
+
+After the player's action, a surviving enemy first **enrages** if eligible.
+Enrage persists for the rest of the fight, even after healing. Then, in priority
+order regardless of YAML order, the enemy:
+
+1. Releases a pending **heavy attack** using its normal attack roll and the
+   listed damage bonus on a hit (in addition to any enrage bonuses).
+2. **Flees** if eligible, ending the fight at the victory target with the usual
+   XP reward. This does not require the player to have a flee target.
+3. **Heals** once if eligible, up to maximum HP, instead of attacking.
+4. **Winds up** on rounds divisible by `every` (a whole number of at least 2),
+   instead of attacking. The log warns you to Defend against the attack on the
+   next round. A wind-up skipped by a higher-priority ability is not rescheduled.
+5. Attacks normally otherwise.
+
+Winding up, healing and retreating consume no enemy dice. Enrage and heavy
+damage bonuses are flat and added once even on a critical hit.
+
 ```markdown
 ## guardian
 
@@ -340,7 +375,7 @@ Attack rolls for both sides use the natural (unmodified) d20: a natural 20 is a 
 Ties hit or escape. Zero enemy health routes to victory immediately; zero player health routes to defeat before global passage triggers run.
 
 The reader displays enemy health and a round-by-round dice log, including the final outcome after leaving combat.
-Re-entering the encounter starts a fresh fight. Saves and undo retain enemy health, round, log and RNG without replaying passage effects; loading or undoing and repeating an action produces the same dice.
+Re-entering the encounter starts a fresh fight. Saves and undo retain enemy health, round, log, ability state and RNG without replaying passage effects; loading or undoing and repeating an action produces the same dice. Older saves without ability state load as if no abilities have activated yet.
 
 ## Music and sound
 

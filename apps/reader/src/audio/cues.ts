@@ -42,7 +42,9 @@ export function deriveCues(prev: GameState, next: GameState, move: Move): Cue[] 
       } else if (move.action === 'item') cues.push('heal');
       if (next.combat) {
         if (next.stats.hp < prev.stats.hp) cues.push('hurt');
-      } else if (move.action === 'flee') cues.push('flee');
+      } else if (thisRound.some((line) => /^Round \d+: Enemy retreat: /.test(line)))
+        cues.push('victory');
+      else if (move.action === 'flee') cues.push('flee');
       else if (thisRound.some((line) => line.endsWith('You were defeated.'))) cues.push('defeat');
       else cues.push('victory');
       break;

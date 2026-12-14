@@ -619,6 +619,14 @@ export function combatAction(
     result.scene.combatLog = [...combat.log];
     return result;
   };
+  const victory = (outcome: string, label = '') => {
+    log(`${label}${outcome}.`);
+    if (enemy.xp) {
+      awardXp(book, next, enemy.xp);
+      log(`Gained ${enemy.xp} XP.`);
+    }
+    return finish(combat.victory, outcome);
+  };
   switch (action.kind) {
     case 'attack': {
       const strength = effectiveStat(book, next, 'str');
@@ -633,14 +641,7 @@ export function combatAction(
           `Attack ${hit} vs ${enemy.defense}: ${critical ? CRITICAL_PREFIX : ''}dealt ${damage} damage.`,
         );
       } else log(`Attack ${hit} vs ${enemy.defense}: ${natural === 1 ? FUMBLE_PREFIX : ''}missed.`);
-      if (combat.hp === 0) {
-        log(`Defeated ${enemy.name}.`);
-        if (enemy.xp) {
-          awardXp(book, next, enemy.xp);
-          log(`Gained ${enemy.xp} XP.`);
-        }
-        return finish(combat.victory, `Defeated ${enemy.name}`);
-      }
+      if (combat.hp === 0) return victory(`Defeated ${enemy.name}`);
       break;
     }
     case 'defend':
@@ -663,12 +664,44 @@ export function combatAction(
     default:
       throw new Error('Unknown combat action');
   }
+  const heavy = enemy.abilities?.find((ability) => ability.kind === 'heavy');
+  const enrage = enemy.abilities?.find((ability) => ability.kind === 'enrage');
+  const heal = enemy.abilities?.find((ability) => ability.kind === 'heal');
+  const flee = enemy.abilities?.find((ability) => ability.kind === 'flee');
+  const below = (fraction: number) => combat.hp / enemy.hp < fraction;
+  if (enrage && !combat.enemyAbilityState?.enraged && below(enrage.below)) {
+    (combat.enemyAbilityState ??= {}).enraged = true;
+    log(`Enrage: ${enemy.name} becomes enraged.`);
+  }
+  const enraged = combat.enemyAbilityState?.enraged ? enrage : undefined;
+  let damageBonus = enraged?.damageBonus ?? 0;
+  if (heavy && combat.enemyAbilityState?.windingUp) {
+    delete combat.enemyAbilityState.windingUp;
+    damageBonus += heavy.damageBonus;
+    log(`Heavy attack: ${enemy.name} unleashes a heavy attack.`);
+  } else {
+    if (flee && below(flee.below)) return victory(`${enemy.name} fled`, 'Enemy retreat: ');
+    if (heal && !combat.enemyAbilityState?.healed && below(heal.below)) {
+      (combat.enemyAbilityState ??= {}).healed = true;
+      const restored = Math.min(heal.amount, enemy.hp - combat.hp);
+      combat.hp += restored;
+      log(`Self-heal: ${enemy.name} regained ${restored} health.`);
+      next.rng = rng.seed;
+      return next;
+    }
+    if (heavy && combat.round % heavy.every === 0) {
+      (combat.enemyAbilityState ??= {}).windingUp = true;
+      log(`Heavy attack: ${enemy.name} winds up. Defend next round to raise your defense.`);
+      next.rng = rng.seed;
+      return next;
+    }
+  }
   const defense = 10 + effectiveStat(book, next, 'dex') + (action.kind === 'defend' ? 5 : 0);
   const natural = roll(20);
-  const hit = natural + enemy.attack;
+  const hit = natural + enemy.attack + (enraged?.attackBonus ?? 0);
   const critical = natural === 20;
   if (critical || (natural !== 1 && hit >= defense)) {
-    const damage = rollEnemyDamage(enemy.damage, roll, critical);
+    const damage = rollEnemyDamage(enemy.damage, roll, critical) + damageBonus;
     next.stats.hp = clampStat(book, 'hp', Math.max(0, next.stats.hp - damage));
     log(
       `${enemy.name} attack ${hit} vs ${defense}: ${critical ? CRITICAL_PREFIX : ''}dealt ${damage} damage.`,
@@ -903,6 +936,34 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     }
     const { victory, defeat, flee } = declared as Combat;
     combat = { ...structuredClone(c), victory, defeat, hp: Math.min(c.hp, enemy.hp) };
+    const abilityState = c.enemyAbilityState;
+    if (abilityState !== undefined) {
+      const supported = {
+        windingUp: enemy.abilities?.some((ability) => ability.kind === 'heavy'),
+        enraged: enemy.abilities?.some((ability) => ability.kind === 'enrage'),
+        healed: enemy.abilities?.some((ability) => ability.kind === 'heal'),
+      };
+      if (
+        !abilityState ||
+        typeof abilityState !== 'object' ||
+        Array.isArray(abilityState) ||
+        !Object.entries(abilityState).every(
+          ([key, value]) => Object.hasOwn(supported, key) && value === true,
+        ) ||
+        (!updated &&
+          ((abilityState.windingUp && !supported.windingUp) ||
+            (abilityState.enraged && !supported.enraged) ||
+            (abilityState.healed && !supported.healed) ||
+            (c.round === 0 && Object.keys(abilityState).length > 0)))
+      ) {
+        return { ok: false, reason: 'This save has damaged or incompatible enemy ability data.' };
+      }
+      if (updated) {
+        if (!supported.windingUp) delete combat.enemyAbilityState?.windingUp;
+        if (!supported.enraged) delete combat.enemyAbilityState?.enraged;
+        if (!supported.healed) delete combat.enemyAbilityState?.healed;
+      }
+    }
     if (flee) combat.flee = flee;
     else delete combat.flee;
   }

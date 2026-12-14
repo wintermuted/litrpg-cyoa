@@ -984,7 +984,8 @@ button.ghost,
   animation: combat-toast-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.combat-toast-critical {
+.combat-toast-critical,
+.combat-toast-ability {
   border-color: #ff9f43;
   font-weight: 700;
 }
