@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { marked } from 'marked';
 import {
   checkSave,
@@ -22,6 +22,7 @@ import { PlaytestPanel } from './PlaytestPanel';
 import { Journal } from './Journal';
 import { StoryMap } from './StoryMap';
 import { Shop } from './Shop';
+import { Typewriter } from './Typewriter';
 import { RunIdentity, SeededRunForm } from './SeededRun';
 import { clearSeededRunLink, readSeededRun } from './seededRuns';
 import {
@@ -175,6 +176,10 @@ export function Reader({
     () => marked.parse(state?.scene.markdown ?? '', { async: false }) as string,
     [state?.scene.markdown],
   );
+  const passageKey = `${state?.scene.passageId}\u0000${html}`;
+  const [typedPassage, setTypedPassage] = useState<string>();
+  const textRevealed = reducedMotion || typedPassage === passageKey;
+  const finishTyping = useCallback(() => setTypedPassage(passageKey), [passageKey]);
 
   const go = (
     next: GameState,
@@ -461,136 +466,155 @@ export function Reader({
             }
           />
         )}
-        <article className="passage" dangerouslySetInnerHTML={{ __html: html }} />
-
-        {!showLevelUp && !state.combat && scene.shop && (
-          <Shop
-            book={book}
-            state={state}
-            onTrade={(kind, item) =>
-              attempt(() => trade(book, state, kind, item), { keepScroll: true })
-            }
-          />
+        {reducedMotion ? (
+          <article className="passage" dangerouslySetInnerHTML={{ __html: html }} />
+        ) : (
+          <Typewriter html={html} skip={textRevealed} onDone={finishTyping} />
+        )}
+        {!textRevealed && (
+          <button className="ghost skip-typing" onClick={finishTyping}>
+            Show full text
+          </button>
         )}
 
-        {!showLevelUp && state.combat && enemy && (
-          <section className="combat" aria-label="Combat encounter">
-            <header
-              className={enemy.portrait ? 'portrait-heading combat-portrait-heading' : undefined}
-            >
-              {enemy.portrait && (
-                <img
-                  className="portrait"
-                  src={`${import.meta.env.BASE_URL}${enemy.portrait}`}
-                  alt=""
-                  width={112}
-                  height={112}
-                />
-              )}
-              <div>
-                <h2>{enemy.name}</h2>
-                <p>
-                  Enemy health: {state.combat.hp} / {enemy.hp} · Round {state.combat.round + 1}
-                </p>
-              </div>
-            </header>
-            <progress aria-label="Enemy health" value={state.combat.hp} max={enemy.hp} />
-            <div className="toolbar-actions">
-              <button
-                onClick={() =>
-                  attempt(() => combatAction(book, state, { kind: 'attack' }, override))
+        {textRevealed && (
+          <div className="reveal" key={passageKey}>
+            {!showLevelUp && !state.combat && scene.shop && (
+              <Shop
+                book={book}
+                state={state}
+                onTrade={(kind, item) =>
+                  attempt(() => trade(book, state, kind, item), { keepScroll: true })
                 }
-              >
-                Attack
-              </button>
-              <button
-                onClick={() =>
-                  attempt(() => combatAction(book, state, { kind: 'defend' }, override))
-                }
-              >
-                Defend
-              </button>
-              <button
-                disabled={!state.combat.flee}
-                onClick={() => attempt(() => combatAction(book, state, { kind: 'flee' }, override))}
-              >
-                Flee
-              </button>
-            </div>
-            <fieldset>
-              <legend>Use item</legend>
-              {book.items
-                .filter((item) => item.heal)
-                .map((item) => (
+              />
+            )}
+
+            {!showLevelUp && state.combat && enemy && (
+              <section className="combat" aria-label="Combat encounter">
+                <header
+                  className={
+                    enemy.portrait ? 'portrait-heading combat-portrait-heading' : undefined
+                  }
+                >
+                  {enemy.portrait && (
+                    <img
+                      className="portrait"
+                      src={`${import.meta.env.BASE_URL}${enemy.portrait}`}
+                      alt=""
+                      width={112}
+                      height={112}
+                    />
+                  )}
+                  <div>
+                    <h2>{enemy.name}</h2>
+                    <p>
+                      Enemy health: {state.combat.hp} / {enemy.hp} · Round {state.combat.round + 1}
+                    </p>
+                  </div>
+                </header>
+                <progress aria-label="Enemy health" value={state.combat.hp} max={enemy.hp} />
+                <div className="toolbar-actions">
                   <button
-                    key={item.id}
-                    disabled={!(state.inventory[item.id] > 0)}
                     onClick={() =>
-                      attempt(() =>
-                        combatAction(book, state, { kind: 'item', item: item.id }, override),
-                      )
+                      attempt(() => combatAction(book, state, { kind: 'attack' }, override))
                     }
                   >
-                    {item.name} ({state.inventory[item.id] ?? 0})
+                    Attack
                   </button>
-                ))}
-              {!book.items.some((item) => item.heal) && <p>No healing items in this book.</p>}
-            </fieldset>
-          </section>
-        )}
-        {showCombatLog && (
-          <section className="combat-log" aria-label="Combat log">
-            <h3>Combat log</h3>
-            <ol ref={logRef} aria-live="polite" aria-relevant="additions">
-              {combatLog.map((line, index) => (
-                <li key={index}>{line}</li>
-              ))}
-            </ol>
-          </section>
-        )}
+                  <button
+                    onClick={() =>
+                      attempt(() => combatAction(book, state, { kind: 'defend' }, override))
+                    }
+                  >
+                    Defend
+                  </button>
+                  <button
+                    disabled={!state.combat.flee}
+                    onClick={() =>
+                      attempt(() => combatAction(book, state, { kind: 'flee' }, override))
+                    }
+                  >
+                    Flee
+                  </button>
+                </div>
+                <fieldset>
+                  <legend>Use item</legend>
+                  {book.items
+                    .filter((item) => item.heal)
+                    .map((item) => (
+                      <button
+                        key={item.id}
+                        disabled={!(state.inventory[item.id] > 0)}
+                        onClick={() =>
+                          attempt(() =>
+                            combatAction(book, state, { kind: 'item', item: item.id }, override),
+                          )
+                        }
+                      >
+                        {item.name} ({state.inventory[item.id] ?? 0})
+                      </button>
+                    ))}
+                  {!book.items.some((item) => item.heal) && <p>No healing items in this book.</p>}
+                </fieldset>
+              </section>
+            )}
+            {showCombatLog && (
+              <section className="combat-log" aria-label="Combat log">
+                <h3>Combat log</h3>
+                <ol ref={logRef} aria-live="polite" aria-relevant="additions">
+                  {combatLog.map((line, index) => (
+                    <li key={index}>{line}</li>
+                  ))}
+                </ol>
+              </section>
+            )}
 
-        {!showLevelUp && !state.combat && (scene.choices.length > 0 || scene.checks.length > 0) && (
-          <ul className="choices">
-            {scene.checks.map((c) => (
-              <li key={`check-${c.id}`}>
-                <button
-                  className="choice check"
-                  onClick={() => attempt(() => rollCheck(book, state, c.id, override))}
-                >
-                  <span>🎲 {c.label}</span>
-                  <span className="hint">{c.source}</span>
-                </button>
-              </li>
-            ))}
-            {scene.choices.map((c) => (
-              <li key={`choice-${c.id}`}>
-                <button
-                  className="choice"
-                  disabled={c.locked}
-                  onClick={() => attempt(() => choose(book, state, c.id))}
-                >
-                  <span>
-                    {c.locked && <span aria-label="Locked">🔒 </span>}
-                    {c.text}
-                  </span>
-                  {c.locked && c.requirement && (
-                    <span className="hint">Requires {c.requirement}</span>
-                  )}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+            {!showLevelUp &&
+              !state.combat &&
+              (scene.choices.length > 0 || scene.checks.length > 0) && (
+                <ul className="choices">
+                  {scene.checks.map((c) => (
+                    <li key={`check-${c.id}`}>
+                      <button
+                        className="choice check"
+                        onClick={() => attempt(() => rollCheck(book, state, c.id, override))}
+                      >
+                        <span>🎲 {c.label}</span>
+                        <span className="hint">{c.source}</span>
+                      </button>
+                    </li>
+                  ))}
+                  {scene.choices.map((c) => (
+                    <li key={`choice-${c.id}`}>
+                      <button
+                        className="choice"
+                        disabled={c.locked}
+                        onClick={() => attempt(() => choose(book, state, c.id))}
+                      >
+                        <span>
+                          {c.locked && <span aria-label="Locked">🔒 </span>}
+                          {c.text}
+                        </span>
+                        {c.locked && c.requirement && (
+                          <span className="hint">Requires {c.requirement}</span>
+                        )}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
 
-        {!showLevelUp && scene.ending && (
-          <div className="ending">
-            <h2>{ending?.title ?? 'The End'}</h2>
-            <div className="toolbar-actions">
-              <button onClick={startNewRun}>Play again</button>
-              <a className="button ghost" href="#/">
-                Back to the library
-              </a>
-            </div>
+            {!showLevelUp && scene.ending && (
+              <div className="ending">
+                <h2>{ending?.title ?? 'The End'}</h2>
+                <div className="toolbar-actions">
+                  <button onClick={startNewRun}>Play again</button>
+                  <a className="button ghost" href="#/">
+                    Back to the library
+                  </a>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </main>
