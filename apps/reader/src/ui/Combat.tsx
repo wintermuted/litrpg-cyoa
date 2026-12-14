@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Footprints, Shield, Sword } from 'lucide-react';
 import { createPortal } from 'react-dom';
-import type { BookDef, CombatAction, GameState } from '@litrpg-cyoa/engine';
+import {
+  formatEnemyDamage,
+  type BookDef,
+  type CombatAction,
+  type GameState,
+} from '@litrpg-cyoa/engine';
 import {
   centerOf,
   combatEvents,
@@ -279,7 +284,8 @@ export function CombatEncounter({
             <h2>{enemy.name}</h2>
             <p>
               {enemy.level !== undefined && `Level ${enemy.level} · `}
-              Enemy health: {combat.hp} / {enemy.hp} · Round {combat.round + 1}
+              Enemy health: {combat.hp} / {enemy.hp} · Round {combat.round + 1} · Damage{' '}
+              {formatEnemyDamage(enemy.damage)}
             </p>
           </div>
         </header>

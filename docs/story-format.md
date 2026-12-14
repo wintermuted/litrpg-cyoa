@@ -283,7 +283,9 @@ inventory: { potion: 1 }
 ```
 
 Enemy `hp` is required; other defaults are `attack: 0`, `defense: 10`, `damage: 2`, `fleeDc: 10`.
-Values are whole numbers: health, damage and item healing must be positive; other enemy stats must be non-negative.
+Health, fixed damage and item healing must be positive whole numbers; other enemy stats must be non-negative whole numbers.
+Both inline and stock enemies can use `NdS` dice damage with an optional flat modifier, for example `1d8+1`, `2d4` or `2d6-1`.
+Use 1 to 100 dice with 2 to 1000 sides each, and make sure the lowest possible total is at least 1.
 Combat requires a player `hp` stat whose minimum permits zero. Player `str` and `dex` are optional (default modifiers are zero).
 
 For enemies shared across adventures, add templates to `books/bestiary.yaml`:
@@ -295,7 +297,7 @@ enemies:
     hp: 8
     attack: 2
     defense: 11
-    damage: 2
+    damage: 1d8+1
     fleeDc: 10
     growth: { hp: 3, attack: 1, defense: 1, damage: 1, fleeDc: 1 }
 ```
@@ -310,6 +312,7 @@ enemies:
 Use the local ID (`gate_guard`) in combat directives. The level is fixed for the
 story, defaults to 1, and must be a whole number from 1 through 10. For each combat
 stat, the compiler uses `base + growth × (level − 1)`; omitted growth is zero.
+For dice damage, growth increases only the flat modifier: the example above deals `1d8+3` at level 3.
 Growth values are non-negative whole numbers. A reference can override the
 name or portrait. XP is a fixed reward set in the book, not a scaled stat, and
 requires the book's leveling settings. Inline enemies still use their declared
@@ -331,7 +334,8 @@ Each action takes one round. Attack rolls `1d20 + str` against enemy defense; a 
 Defend adds 5 to player defense for that round. Use item consumes one healing item and restores its `heal` amount, clamped to the health maximum.
 Outside combat, the reader's inventory also lets the player use a healing item when below maximum health; this is an undoable move that consumes no dice and refreshes the current passage's requirements.
 Flee rolls `1d20 + dex` against `fleeDc`; without a flee target the action is disabled.
-Unless defeated or successfully escaped, the enemy rolls `1d20 + attack` against `10 + dex` (plus the Defend bonus) and deals its fixed damage on a hit.
+Unless defeated or successfully escaped, the enemy rolls `1d20 + attack` against `10 + dex` (plus the Defend bonus).
+On a hit, it deals fixed damage or rolls its damage dice using the seeded RNG. The combat log shows the resulting damage; misses and fixed damage consume no damage rolls.
 Ties hit or escape. Zero enemy health routes to victory immediately; zero player health routes to defeat before global passage triggers run.
 
 The reader displays enemy health and a round-by-round dice log, including the final outcome after leaving combat.

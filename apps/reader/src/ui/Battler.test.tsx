@@ -96,12 +96,13 @@ describe('practice battles', () => {
 
 describe('battler and shared combat controls', () => {
   const { stockEnemies } = compileBestiary(
-    'enemies:\n  wolf: { name: Wolf, hp: 7, growth: { hp: 3, damage: 1 } }',
+    'enemies:\n  wolf: { name: Wolf, hp: 7, damage: 1d8+1, growth: { hp: 3, damage: 1 } }',
   );
 
   it('offers stock battles even with no books and applies the chosen level in the arena', () => {
     const home = renderToStaticMarkup(<BattlerPage books={[]} stockEnemies={stockEnemies} />);
     expect(home).toContain('Opponent level');
+    expect(home).toContain('Damage 1d8+1');
     expect(home).toContain('href="#/battler/fight?stock=wolf&amp;level=1"');
     const battleParams = new URLSearchParams({ stock: 'wolf', level: '4' });
     const html = renderToStaticMarkup(
@@ -109,6 +110,7 @@ describe('battler and shared combat controls', () => {
     );
     expect(html).toContain('Adventurer vs. Wolf');
     expect(html).toContain('Level 4 · Enemy health: 16 / 16');
+    expect(html).toContain('Damage 1d8+4');
     expect(html).toContain('Healing potion (1)');
     expect(html).toContain('class="combat-silhouette"');
   });

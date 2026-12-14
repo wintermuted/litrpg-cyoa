@@ -1,7 +1,13 @@
 import { parse as parseYaml } from 'yaml';
 import { evaluate, FUNCTIONS, nameArg, parseExpr, splitRef, walkExpr } from './expr';
 import { parsePassages, walkNodes } from './passage';
-import { ENEMY_STATS, isEnemyLevel, MAX_ENEMY_LEVEL, scaleEnemy } from './enemies';
+import {
+  ENEMY_STATS,
+  FIXED_ENEMY_STATS,
+  isEnemyLevel,
+  MAX_ENEMY_LEVEL,
+  scaleEnemy,
+} from './enemies';
 import {
   ID_RE,
   TRACK_RE,
@@ -55,13 +61,13 @@ function readEnemyNumbers(
   id: string,
   def: Obj,
   enemy: EnemyDef,
-  keys: readonly ((typeof ENEMY_STATS)[number] | 'xp')[],
+  keys: readonly ((typeof FIXED_ENEMY_STATS)[number] | 'xp')[],
   error: (message: string) => void,
 ): void {
   for (const key of keys) {
     if (def[key] === undefined && key !== 'hp') continue;
     const value = def[key];
-    const positive = key === 'hp' || key === 'damage';
+    const positive = key === 'hp';
     if (!isNum(value) || !Number.isSafeInteger(value) || value < (positive ? 1 : 0)) {
       error(
         `Enemy '${id}' ${key} must be a ${positive ? 'positive' : 'non-negative'} whole number`,
@@ -82,7 +88,29 @@ function fixedEnemy(id: string, def: Obj, error: (message: string) => void): Ene
   };
   const portrait = portraitPath(def.portrait, `enemies.${id}`, error);
   if (portrait) enemy.portrait = portrait;
-  readEnemyNumbers(id, def, enemy, ENEMY_STATS, error);
+  readEnemyNumbers(id, def, enemy, FIXED_ENEMY_STATS, error);
+  const damage = def.damage;
+  if (damage === undefined) return enemy;
+  if (typeof damage === 'number' && Number.isSafeInteger(damage) && damage >= 1) {
+    enemy.damage = damage;
+    return enemy;
+  }
+  const dice =
+    typeof damage === 'string' && /^(\d+)d(\d+)(?:\s*([+-])\s*(\d+))?$/.exec(damage.trim());
+  if (!dice) {
+    error(`Enemy '${id}' damage must be a positive whole number or dice expression like 1d8+1`);
+    return enemy;
+  }
+  const count = Number(dice[1]);
+  const sides = Number(dice[2]);
+  const modifier = dice[3] ? Number(`${dice[3]}${dice[4]}`) : 0;
+  if (count < 1 || count > 100 || sides < 2 || sides > 1000)
+    error(`Enemy '${id}' damage dice must use 1 to 100 dice with 2 to 1000 sides`);
+  else if (count + modifier < 1)
+    error(`Enemy '${id}' damage must roll at least 1 even when every die rolls its minimum`);
+  else if (!Number.isSafeInteger(count * sides + modifier))
+    error(`Enemy '${id}' damage exceeds the safe integer range`);
+  else enemy.damage = { count, sides, modifier };
   return enemy;
 }
 
