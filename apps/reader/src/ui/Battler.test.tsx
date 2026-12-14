@@ -10,6 +10,12 @@ import {
 import { BattlerPage, BattleSetup } from './BattlerPage';
 import { CombatEncounter, CombatLog, healthSteps, newCombatLines } from './Combat';
 import { combatEvents } from './combatEffects';
+import {
+  applyGauntletReward,
+  gauntletBook,
+  gauntletOpponents,
+  startGauntletFight,
+} from './gauntlet';
 import { estimatePracticeOdds, practiceBook, STOCK_CHARACTER } from './practiceBattle';
 
 const compiled = compileBook(
@@ -47,6 +53,40 @@ triggers:
 );
 if (!compiled.book) throw new Error(compiled.errors.join('\n'));
 const source = compiled.book;
+
+describe('gauntlet', () => {
+  const { stockEnemies } = compileBestiary(`
+enemies:
+  rat: { name: Cave rat, hp: 1, attack: 0, defense: 2, damage: 1 }
+  wolf: { name: Wolf, hp: 1, attack: 0, defense: 2, damage: 1 }
+`);
+  const seed = 41;
+
+  it('scales a repeatable lineup and starts fresh combat with the rewarded character', () => {
+    const lineup = gauntletOpponents(stockEnemies, seed);
+    expect(lineup.map(({ level }) => level)).toEqual([1, 2, 3, 4, 5]);
+    expect(lineup).toEqual(gauntletOpponents(stockEnemies, seed));
+    const book = gauntletBook(lineup[0]);
+    const initial = startGauntletFight(book, seed);
+    expect(initial.combat?.flee).toBeUndefined();
+    const hurt = { ...initial, stats: { ...initial.stats, hp: 17 } };
+    const usedPotion = combatAction(book, hurt, { kind: 'item', item: 'potion' }, 'min');
+    const won = combatAction(book, usedPotion, { kind: 'attack' }, 'max');
+    const carried = applyGauntletReward(won, 'strength');
+    const next = startGauntletFight(gauntletBook(lineup[1]), seed, carried);
+    expect(next.stats).toMatchObject({ hp: 18, str: 3 });
+    expect(next.inventory.potion).toBe(0);
+    expect(next.rng).toBe(won.rng);
+    expect(next.combat).toMatchObject({ enemy: lineup[1].id, hp: lineup[1].hp, round: 0 });
+    expect(next.visited).toEqual({ arena: 1 });
+    expect(won.stats.str).toBe(2);
+    expect(applyGauntletReward(hurt, 'heal').stats.hp).toBe(18);
+    expect(applyGauntletReward({ ...hurt, stats: { ...hurt.stats, hp: 4 } }, 'heal').stats.hp).toBe(
+      10,
+    );
+    expect(applyGauntletReward(won, 'potion').inventory.potion).toBe(1);
+  });
+});
 
 describe('practice battles', () => {
   it('uses starting stats, origin and inventory without running story effects or mutating the source', () => {

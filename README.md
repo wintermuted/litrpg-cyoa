@@ -62,7 +62,7 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   animate on screen using the open-source [Motion](https://motion.dev) (MIT) and
   [canvas-confetti](https://github.com/catdad/canvas-confetti) (ISC) libraries; reduced-motion settings turn them
   off. The same screen is used in stories and Battler, and Battler results appear in a card on the battlefield.
-- **Battler practice page** at `#/battler`: pick a story opponent and its book's character
+- **Battler** at `#/battler`: pick a story opponent and its book's character
   or origin, or choose a [stock enemy](docs/story-format.md#combat-encounters) at level 1–10
   with a default practice character. Preview estimated win/loss odds and average rounds
   from seeded, attack-only practice fights. Then enter a full-screen battlefield with
@@ -71,6 +71,9 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   stats and inventory; practice never reads or writes story saves, ending collections
   or campaign progress. The arena uses the same combat engine, controls and log as
   in-story encounters, without story passage effects, triggers or level-up prompts.
+  Or start a **Gauntlet**: five seeded encounters at rising levels. Health, items, and
+  reward bonuses carry forward between fights. Fleeing is disabled, and leaving or
+  reloading the arena ends the current run. Share the arena URL to replay its lineup.
 - **XP and leveling** from passage rewards and combat victories, with configurable thresholds and a level-up screen to spend stat points.
 - **Triggers** such as "if health drops to 0, go to the death passage".
 - **Autosave, undo, three save slots and export/import** of saves, all stored in `localStorage`. There is no backend.

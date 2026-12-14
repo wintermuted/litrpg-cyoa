@@ -1,4 +1,10 @@
-import { combatAction, newGame, type BookDef, type Passage } from '@litrpg-cyoa/engine';
+import {
+  combatAction,
+  newGame,
+  type BookDef,
+  type GameState,
+  type Passage,
+} from '@litrpg-cyoa/engine';
 
 export const PRACTICE_ODDS_RUNS = 500;
 export const PRACTICE_ODDS_ROUND_LIMIT = 40;
@@ -29,6 +35,7 @@ export function practiceBook(
   source: BookDef,
   enemyId: string,
   opponent?: BookDef['enemies'][number],
+  options?: { allowFlee?: boolean },
 ): BookDef {
   const enemy = opponent ?? source.enemies.find((entry) => entry.id === enemyId);
   if (enemy?.id !== enemyId) throw new Error(`Unknown practice enemy '${enemyId}'`);
@@ -50,7 +57,12 @@ export function practiceBook(
         body: [
           {
             kind: 'combat',
-            combat: { enemy: enemyId, victory: 'victory', defeat: 'defeat', flee: 'fled' },
+            combat: {
+              enemy: enemyId,
+              victory: 'victory',
+              defeat: 'defeat',
+              ...(options?.allowFlee !== false ? { flee: 'fled' } : {}),
+            },
           },
         ],
       },
@@ -62,14 +74,14 @@ export function practiceBook(
 }
 
 /** Estimates the outcome of attacking every round in a practice battle. */
-export function estimatePracticeOdds(book: BookDef, origin?: string) {
+export function estimatePracticeOdds(book: BookDef, origin?: string, startingState?: GameState) {
   let wins = 0;
   let losses = 0;
   let unfinished = 0;
   let totalRounds = 0;
 
   for (let seed = 1; seed <= PRACTICE_ODDS_RUNS; seed++) {
-    let state = newGame(book, seed, origin);
+    let state = startingState ? { ...startingState, rng: seed } : newGame(book, seed, origin);
     for (let round = 0; state.combat && round < PRACTICE_ODDS_ROUND_LIMIT; round++) {
       state = combatAction(book, state, { kind: 'attack' });
       totalRounds++;
