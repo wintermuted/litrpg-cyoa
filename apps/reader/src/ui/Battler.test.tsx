@@ -483,12 +483,12 @@ describe('battler and shared combat controls', () => {
     ]);
     expect(combatEvents(['Round 1: Flee 19 vs 12: escaped.'])).toEqual([{ kind: 'fled' }]);
     expect(combatEvents(['Round 2: You were defeated.'])).toEqual([{ kind: 'defeat' }]);
-    expect(
-      combatEvents(['Round 3: Enemy retreat: Goblin fled.', 'Round 3: Gained 5 XP.']),
-    ).toEqual([
-      { kind: 'enemy-ability', label: 'Enemy retreat' },
-      { kind: 'victory', retreat: true, xp: 5 },
-    ]);
+    expect(combatEvents(['Round 3: Enemy retreat: Goblin fled.', 'Round 3: Gained 5 XP.'])).toEqual(
+      [
+        { kind: 'enemy-ability', label: 'Enemy retreat' },
+        { kind: 'victory', retreat: true, xp: 5 },
+      ],
+    );
   });
 
   it('marks critical hits and fumbles from real combat rounds', () => {
