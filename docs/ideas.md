@@ -13,11 +13,13 @@ open work; the pull request links record what has shipped.
 
 ## Shipped
 
-| Feature                                                                     | What shipped                                                                                                                                                                                                              |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [The Orrery Job](https://github.com/wintermuted/litrpg-cyoa/pull/51)        | A four-book branching heist. Three leads compete for time, and their outcomes determine which routes open at the gala.                                                                                                    |
-| [Campaign consequences](https://github.com/wintermuted/litrpg-cyoa/pull/53) | Authored consequences appear on the hub and in checkpoint history. Gull Point uses them to show what happened to Vell and where the player stands with Dagny. See the [campaign format](campaign-format.md#consequences). |
-| [Delve](https://github.com/wintermuted/litrpg-cyoa/pull/52)                 | Five-floor seeded dungeon runs with branching rooms, a final guardian, and browser-local saves and records. See the [Delve guide](delve.md).                                                                              |
+| Feature                                                                         | What shipped                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [The Orrery Job](https://github.com/wintermuted/litrpg-cyoa/pull/51)            | A four-book branching heist. Three leads compete for time, and their outcomes determine which routes open at the gala.                                                                                                    |
+| [Campaign consequences](https://github.com/wintermuted/litrpg-cyoa/pull/53)     | Authored consequences appear on the hub and in checkpoint history. Gull Point uses them to show what happened to Vell and where the player stands with Dagny. See the [campaign format](campaign-format.md#consequences). |
+| [Delve](https://github.com/wintermuted/litrpg-cyoa/pull/52)                     | Five-floor seeded dungeon runs with branching rooms, a final guardian, and browser-local saves and records. See the [Delve guide](delve.md).                                                                              |
+| [Daily Delve](https://github.com/wintermuted/litrpg-cyoa/pull/114)              | A shared Delve seed each UTC day, with a separate browser-local save and personal best. See the [Delve guide](delve.md#daily-delve).                                                                                      |
+| [The Tidewardens' Chalice](https://github.com/wintermuted/litrpg-cyoa/pull/117) | A two-adventure dungeon campaign where choices in the Sunken Vault shape how its sequel begins.                                                                                                                           |
 
 ## Backlog
 
@@ -34,8 +36,6 @@ open work; the pull request links record what has shipped.
 
 ### Books and content
 
-- [A Sunken Vault follow-up](https://github.com/wintermuted/litrpg-cyoa/issues/60): connect a sequel
-  or prequel to the original as a dungeon campaign.
 - [More adventure genres](https://github.com/wintermuted/litrpg-cyoa/issues/61): use the clock for
   survival, NPC standing for political intrigue, or elements and the bestiary for a monster hunt.
 - [A larger shared bestiary](https://github.com/wintermuted/litrpg-cyoa/issues/62): add regional
@@ -43,8 +43,6 @@ open work; the pull request links record what has shipped.
 
 ### New adventure types
 
-- [Daily challenge](https://github.com/wintermuted/litrpg-cyoa/issues/63): share a daily seed for
-  Delve or the Gauntlet, with a separate local record.
 - [Hub-and-spoke towns](https://github.com/wintermuted/litrpg-cyoa/issues/64): revisit locations as
   time and relationships change what's available.
 - [Vignettes](https://github.com/wintermuted/litrpg-cyoa/issues/65): tell a five-minute story or
