@@ -306,6 +306,7 @@ The path opens.
   add extra single-letter tiles. Tile lists are space-separated.
 - **Math:** `objects` names what to count. Operands and results must be whole
   numbers from 0 through `max` (default 10, configurable from 1 through 100).
+  The engine accepts number values or text containing decimal digits for answers.
 - **Feedback:** Provide one or two `hint` fields in retry order and a `reveal`
   field narrating a character's demonstration. The engine supplies the solution
   separately during the demonstration. A correct answer advances immediately.

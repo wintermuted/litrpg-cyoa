@@ -411,6 +411,8 @@ export interface Scene {
 
 export interface SceneEvalContext {
   standing?: Record<string, number>;
+  /** Effective stats at the last render of a learning gate. */
+  learningStats?: Record<string, number>;
   flags: Record<string, Value>;
   inventory: Record<string, number>;
   visited: Record<string, number>;
