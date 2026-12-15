@@ -77,6 +77,8 @@ consequences:
 
 ### 3. Procedural dungeon runs 🚧
 
+Built on branch `wintermuted-delve-mode` (not merged yet). See `docs/delve.md` on that branch.
+
 **Why.** Books are hand-written and finite. A seeded, roguelite-style run gives endless replay
 using parts that already exist: stock enemies in [books/bestiary.yaml](../books/bestiary.yaml),
 `scaleEnemy`, the seeded RNG, and the Gauntlet's carried health, items and rewards.
