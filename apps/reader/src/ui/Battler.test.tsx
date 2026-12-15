@@ -21,6 +21,7 @@ import {
   gauntletBook,
   gauntletOpponents,
   startGauntletFight,
+  summarizeGauntletFight,
 } from './gauntlet';
 import { estimatePracticeOdds, practiceBook, STOCK_CHARACTER } from './practiceBattle';
 import { StoryMap } from './StoryMap';
@@ -280,6 +281,14 @@ describe('battler and shared combat controls', () => {
       { kind: 'status-damage', side: 'enemy', amount: 1, label: 'Bleed' },
     ]);
     expect(healthSteps(poisoned.stats.hp, events, 10)).toEqual([tick.stats.hp]);
+    const statusLines = newCombatLines(poisoned.combat.log, tick.combat?.log).filter((line) =>
+      line.includes('Status:'),
+    );
+    const totals = summarizeGauntletFight(
+      { wins: 0, rounds: 0, damageDealt: 0, damageTaken: 0 },
+      { ...tick, scene: { ...tick.scene, combatLog: statusLines } },
+    );
+    expect(totals).toMatchObject({ damageDealt: 1, damageTaken: 1 });
   });
 
   it('counts enemy retreat as a win in the attack-only simulator', () => {
