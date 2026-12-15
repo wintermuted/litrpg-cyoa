@@ -27,6 +27,7 @@ import {
   type NpcDef,
   type OriginDef,
   type Passage,
+  type SkillDef,
   type StatDef,
   type StockEnemy,
   type Trigger,
@@ -367,6 +368,102 @@ export function compileBook(
     name: typeof playerRaw.name === 'string' ? playerRaw.name : 'Adventurer',
     ...(playerPortrait ? { portrait: playerPortrait } : {}),
   };
+  const skills: SkillDef[] = [];
+  for (const [id, def] of Object.entries(mapping('skills'))) {
+    const label = `Skill '${id}'`;
+    if (
+      !ID_RE.test(id) ||
+      ['__proto__', 'constructor', 'prototype'].includes(id) ||
+      !isObj(def) ||
+      typeof def.name !== 'string' ||
+      !def.name.trim() ||
+      typeof def.description !== 'string' ||
+      !def.description.trim()
+    ) {
+      err('book.yaml', `${label} needs a valid id, name and description`);
+      continue;
+    }
+    const { name, description, cooldown, usesPerFight, effect } = def;
+    for (const key of Object.keys(def)) {
+      if (!['name', 'description', 'cooldown', 'usesPerFight', 'effect'].includes(key))
+        err('book.yaml', `${label} has unknown field '${key}'`);
+    }
+    if (cooldown !== undefined && !positiveWhole(cooldown)) {
+      err('book.yaml', `${label}.cooldown must be a positive whole number`);
+      continue;
+    }
+    if (usesPerFight !== undefined && !positiveWhole(usesPerFight)) {
+      err('book.yaml', `${label}.usesPerFight must be a positive whole number`);
+      continue;
+    }
+    if (!isObj(effect)) {
+      err('book.yaml', `${label}.effect must be a mapping`);
+      continue;
+    }
+    const { kind, status, rounds, amount, attackBonus = 0, damageBonus = 0 } = effect;
+    const fields =
+      kind === 'strike'
+        ? ['kind', 'attackBonus', 'damageBonus']
+        : ['kind', 'status', 'rounds', ...(status === 'stun' ? [] : ['amount'])];
+    for (const key of Object.keys(effect)) {
+      if (!fields.includes(key)) err('book.yaml', `${label}.effect has unknown field '${key}'`);
+    }
+    let parsed: SkillDef['effect'];
+    if (kind === 'strike') {
+      if (
+        !(attackBonus === 0 || positiveWhole(attackBonus)) ||
+        !(damageBonus === 0 || positiveWhole(damageBonus)) ||
+        (attackBonus === 0 && damageBonus === 0)
+      ) {
+        err(
+          'book.yaml',
+          `${label} strike requires non-negative whole bonuses, at least one positive`,
+        );
+        continue;
+      }
+      parsed = { kind, attackBonus, damageBonus };
+    } else if (
+      kind === 'buff' &&
+      isBuffKind(status) &&
+      positiveWhole(rounds) &&
+      positiveWhole(amount)
+    ) {
+      parsed = { kind, status: { kind: status, rounds, amount } };
+    } else if (kind === 'inflict' && isDebuffKind(status) && positiveWhole(rounds)) {
+      if (status === 'stun') parsed = { kind, status: { kind: status, rounds } };
+      else if (positiveWhole(amount)) parsed = { kind, status: { kind: status, rounds, amount } };
+      else {
+        err('book.yaml', `${label}.effect.amount must be a positive whole number`);
+        continue;
+      }
+    } else {
+      err(
+        'book.yaml',
+        `${label}.effect must be a strike, a timed player buff or a timed enemy debuff`,
+      );
+      continue;
+    }
+    skills.push({
+      id,
+      name,
+      description,
+      effect: parsed,
+      ...(cooldown === undefined ? {} : { cooldown }),
+      ...(usesPerFight === undefined ? {} : { usesPerFight }),
+    });
+  }
+  const skillIds = new Set(skills.map(({ id }) => id));
+  const skillGrants = (value: unknown, label: string): string[] | undefined => {
+    if (
+      Array.isArray(value) &&
+      value.length &&
+      value.every((id: unknown): id is string => typeof id === 'string' && skillIds.has(id)) &&
+      new Set(value).size === value.length
+    )
+      return value;
+    err('book.yaml', `${label} must list distinct, declared skill ids`);
+  };
+
   let leveling: BookDef['leveling'];
   if (meta.leveling !== undefined) {
     const config = mapping('leveling');
@@ -391,7 +488,18 @@ export function compileBook(
       !Number.isSafeInteger(config.pointsPerLevel * (thresholds.length - 1))
     ) {
       err('book.yaml', 'leveling.pointsPerLevel must be a non-negative safe whole number');
-    } else leveling = { thresholds, pointsPerLevel: config.pointsPerLevel };
+    } else {
+      leveling = { thresholds, pointsPerLevel: config.pointsPerLevel };
+      for (const [minimum, value] of Object.entries(mapping('skills', config, 'leveling.skills'))) {
+        const level = Number(minimum);
+        if (!/^[1-9]\d*$/.test(minimum) || level > thresholds.length) {
+          err('book.yaml', `leveling.skills has invalid level '${minimum}'`);
+        } else {
+          const ids = skillGrants(value, `leveling.skills.${minimum}`);
+          if (ids) (leveling.skills ??= {})[level] = ids;
+        }
+      }
+    }
   }
 
   // Stats
@@ -714,6 +822,10 @@ export function compileBook(
       if (!itemIds.has(key) || !isNum(value) || !Number.isSafeInteger(value) || value < 0) {
         err('book.yaml', `Origin '${id}' needs a valid starting count for item '${key}'`);
       } else origin.inventory[key] = value;
+    }
+    if (def.skills !== undefined) {
+      const ids = skillGrants(def.skills, `origins.${id}.skills`);
+      if (ids) origin.skills = ids;
     }
     origins.push(origin);
   }
@@ -1059,6 +1171,7 @@ export function compileBook(
     player,
     stats,
     items,
+    ...(skills.length ? { skills } : {}),
     enemies,
     inventory,
     flags,

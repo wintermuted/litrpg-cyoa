@@ -4,6 +4,7 @@ import {
   effectiveStat,
   formatEnemyDamage,
   isEnemyLevel,
+  learnedSkills,
   MAX_ENEMY_LEVEL,
   newGame,
   randomSeed,
@@ -569,6 +570,7 @@ export function BattleSetup({
 }) {
   const book = useMemo(() => practiceBook(source, enemy.id, enemy), [source, enemy]);
   const preview = useMemo(() => newGame(book, 1, origin || undefined), [book, origin]);
+  const skills = learnedSkills(book, preview);
   const odds = useMemo(() => estimatePracticeOdds(book, origin || undefined), [book, origin]);
   const fightHref = stock
     ? stockFightHref(enemy.id, enemy.level ?? 1)
@@ -601,6 +603,9 @@ export function BattleSetup({
             .map((item) => `${item.name} (${preview.inventory[item.id]})`)
             .join(', ') || 'None'}
         </p>
+        {!!skills.length && (
+          <p className="muted">Starting skills: {skills.map(({ name }) => name).join(', ')}</p>
+        )}
       </section>
       <section className="battle-ready">
         <h3>Ready to face {enemy.name}?</h3>
@@ -664,8 +669,8 @@ function BattleOdds({
         </dl>
       </div>
       <p className="battle-odds-note muted">
-        Based on {PRACTICE_ODDS_RUNS} simulated fights, attacking every round without items or
-        fleeing. Fights still going at round {PRACTICE_ODDS_ROUND_LIMIT} count as unfinished.
+        Based on {PRACTICE_ODDS_RUNS} simulated fights, attacking every round without skills, items
+        or fleeing. Fights still going at round {PRACTICE_ODDS_ROUND_LIMIT} count as unfinished.
       </p>
     </>
   );

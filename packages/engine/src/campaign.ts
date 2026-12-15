@@ -236,7 +236,9 @@ export function compileCampaign(
       if (!book.items.some((item) => item.id === id))
         err(`Shared item '${id}' is missing from book '${book.slug}'`);
   }
-  const levelings = campaignBooks.map((book) => JSON.stringify(book.leveling ?? null));
+  const levelings = campaignBooks.map(({ leveling }) =>
+    leveling ? JSON.stringify([leveling.thresholds, leveling.pointsPerLevel]) : null,
+  );
   const leveling =
     campaignBooks.length > 0 &&
     !!campaignBooks[0].leveling &&

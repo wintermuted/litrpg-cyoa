@@ -67,6 +67,8 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   and Battler, and Battler results appear in a card on the battlefield.
   [Timed statuses](docs/story-format.md#timed-combat-statuses) such as poison, bleed, stun and weakened
   show their remaining rounds in combat; the Cave rat can poison on hit.
+  [Player skills](docs/story-format.md#player-skills) unlock through origins or leveling
+  and can add stronger strikes, temporary buffs or enemy debuffs, with cooldowns or per-fight limits.
 - **Battler** at `#/battler`: pick a story opponent and its book's character
   or origin, or choose a [stock enemy](docs/story-format.md#combat-encounters) at level 1–10
   with a default practice character who carries a Battle tonic. Preview estimated win/loss odds and average rounds

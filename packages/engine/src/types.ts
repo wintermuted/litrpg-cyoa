@@ -111,6 +111,7 @@ export interface CombatState extends Combat {
   log: string[];
   events?: CombatEvent[];
   statuses?: Record<CombatSide, CombatStatus[]>;
+  skillUses?: Record<string, { uses: number; lastRound: number }>;
   enemyAbilityState?: {
     windingUp?: true;
     enraged?: true;
@@ -128,7 +129,22 @@ export interface CombatReport {
   events: CombatEvent[];
 }
 
-export type CombatAction = { kind: 'attack' | 'defend' | 'flee' } | { kind: 'item'; item: string };
+export type CombatAction =
+  | { kind: 'attack' | 'defend' | 'flee' }
+  | { kind: 'item'; item: string }
+  | { kind: 'skill'; skill: string };
+
+export interface SkillDef {
+  id: string;
+  name: string;
+  description: string;
+  cooldown?: number;
+  usesPerFight?: number;
+  effect:
+    | { kind: 'strike'; attackBonus: number; damageBonus: number }
+    | { kind: 'buff'; status: CombatBuff }
+    | { kind: 'inflict'; status: CombatDebuff };
+}
 
 export type StoryNode =
   | { kind: 'text'; text: string }
@@ -193,6 +209,7 @@ export interface NpcDef {
 }
 
 export interface OriginDef {
+  skills?: string[];
   id: string;
   name: string;
   description: string;
@@ -265,7 +282,8 @@ export interface BookDef {
   enemies: EnemyDef[];
   merchants?: MerchantDef[];
   npcs?: NpcDef[];
-  leveling?: { thresholds: number[]; pointsPerLevel: number };
+  skills?: SkillDef[];
+  leveling?: { thresholds: number[]; pointsPerLevel: number; skills?: Record<number, string[]> };
   origins?: OriginDef[];
   endings?: EndingDef[];
   journal?: JournalDef;

@@ -132,6 +132,23 @@ const statuses = (save: CampaignSave) =>
   Object.fromEntries(Object.entries(save.adventures).map(([id, entry]) => [id, entry.status]));
 
 describe('campaign compiler', () => {
+  it('carries XP across matching leveling curves with different book-specific skill grants', () => {
+    const leveling = { thresholds: [0, 10], pointsPerLevel: 1 };
+    const skill = {
+      id: 'cleave',
+      name: 'Cleave',
+      description: 'A stronger attack.',
+      effect: { kind: 'strike', attackBonus: 0, damageBonus: 2 },
+    } as const;
+    const { campaign, warnings } = compileCampaign('test', CAMPAIGN, [
+      { ...heist, leveling: { ...leveling, skills: { 2: [skill.id] } }, skills: [skill] },
+      { ...trial, leveling },
+      { ...chase, leveling },
+    ]);
+    expect(campaign?.character.leveling).toBe(true);
+    expect(warnings.join('\n')).not.toContain('XP and levels are not carried over');
+  });
+
   it('compiles adventures, shared origins and the campaign-only book flag', () => {
     const campaign = compiled();
     expect(campaign.origins).toEqual(['thief', 'sage']);

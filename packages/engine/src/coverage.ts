@@ -9,6 +9,7 @@ import {
   consumeItem,
 } from './engine';
 import { storyMap } from './storyMap';
+import { combatSkillAvailability, learnedSkills } from './skills';
 import { combatItemUnavailableReason } from './statuses';
 import type { BookDef, CombatAction, GameState } from './types';
 
@@ -103,6 +104,12 @@ export function* coverageSteps(
           ? -1
           : stack.findIndex((entry) => !runPassages.has(entry.state.scene.passageId));
       const [{ state, moves }] = stack.splice(fresh < 0 ? stack.length - 1 : fresh, 1);
+      const skills = state.combat
+        ? learnedSkills(book, state).map((skill) => ({
+            id: skill.id,
+            ...combatSkillAvailability(skill, state),
+          }))
+        : [];
       // Rendering and logs do not affect future moves. RNG is deliberately sampled,
       // but gate snapshots must remain distinct after equipment/point refreshes.
       const key = JSON.stringify([
@@ -128,6 +135,10 @@ export function* coverageSteps(
           round: state.combat.round % (heavyIntervals.get(state.combat.enemy) ?? 1),
           log: [],
           events: undefined,
+          skillUses: skills.map(({ remaining, cooldown }) => [
+            remaining,
+            remaining === 0 ? 0 : cooldown,
+          ]),
         },
       ]);
       if (seen.has(key)) continue;
@@ -150,6 +161,10 @@ export function* coverageSteps(
         limited = true;
       } else if (state.combat) {
         const actions: CombatAction[] = [
+          // The deep-route stack pops from the end; keep base actions ahead of skill variations.
+          ...skills
+            .filter(({ reason }) => !reason)
+            .map(({ id: skill }): CombatAction => ({ kind: 'skill', skill })),
           { kind: 'attack' },
           { kind: 'defend' },
           ...(state.combat.flee ? [{ kind: 'flee' } as const] : []),
@@ -157,12 +172,15 @@ export function* coverageSteps(
             .filter((item) => !combatItemUnavailableReason(item, state))
             .map((item): CombatAction => ({ kind: 'item', item: item.id })),
         ];
-        for (const action of actions)
+        for (const action of actions) {
+          const detail =
+            action.kind === 'item' ? action.item : action.kind === 'skill' ? action.skill : '';
           for (const dice of ['max', 'min', undefined] as const)
             add(
               combatAction(book, state, action, dice),
-              `${id}: ${action.kind}${action.kind === 'item' ? ` ${action.item}` : ''} (${dice ?? 'seeded'})`,
+              `${id}: ${action.kind}${detail ? ` ${detail}` : ''} (${dice ?? 'seeded'})`,
             );
+        }
       } else {
         const merchant = book.merchants?.find((entry) => entry.id === state.scene.shop);
         if (merchant) {
