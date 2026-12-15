@@ -1786,6 +1786,15 @@ button.ghost,
   margin: 1rem 0 1.5rem;
 }
 
+.spell-slots li,
+.spell-bank li {
+  display: flex;
+}
+
+.spell-slot {
+  position: relative;
+}
+
 .spell-slot,
 .spell-tile {
   display: inline-flex;
@@ -1802,7 +1811,7 @@ button.ghost,
   text-transform: uppercase;
 }
 
-.spell-slot.empty {
+.spell-slot.vacant {
   border-style: dashed;
 }
 

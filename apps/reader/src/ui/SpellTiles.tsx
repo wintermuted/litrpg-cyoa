@@ -109,7 +109,7 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
                 {letter}
               </button>
             ) : (
-              <span className={`spell-slot ${shown ? 'filled shown' : 'empty'}`}>
+              <span className={`spell-slot ${shown ? 'filled shown' : 'vacant'}`}>
                 {letter ? (
                   <>
                     <span aria-hidden="true">{letter}</span>
