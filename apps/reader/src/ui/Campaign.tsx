@@ -135,6 +135,14 @@ export function CampaignHub({
   const current = save.current && adventureInfo(campaign, books, save.current.adventure);
   const finished = campaignFinished(save);
   const consequences = campaignConsequences(campaign, save);
+  const completed = campaign.adventures.flatMap(({ id, book: slug }) => {
+    const record = save.adventures[id];
+    if (record?.status !== 'completed') return [];
+    const book = books.find((entry) => entry.slug === slug);
+    return [
+      { id, title: book?.title ?? id, ending: endingTitle(book, record.ending), ...record.codex },
+    ];
+  });
 
   return (
     <main className="campaign">
@@ -233,6 +241,30 @@ export function CampaignHub({
           </ul>
         </section>
       )}
+
+      <section className="campaign-codex" aria-label="Campaign codex">
+        <h2>Campaign codex</h2>
+        {completed.length === 0 && (
+          <p>Finish an adventure to record its lore, people met, and ending here.</p>
+        )}
+        {completed.map(({ id, title, ending, lore, npcs }) => (
+          <div key={id}>
+            <h3>{title}</h3>
+            {lore && lore.length > 0 && (
+              <>
+                <h4>Lore</h4>
+                <ul>
+                  {lore.map((text, index) => (
+                    <li key={index}>{text}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {npcs && npcs.length > 0 && <p>People met: {npcs.join(', ')}</p>}
+            {ending && <p>Ending: {ending}</p>}
+          </div>
+        ))}
+      </section>
 
       {save.checkpoints.length > 0 && (
         <section className="campaign-story" aria-label="The story so far">
