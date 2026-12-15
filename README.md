@@ -105,6 +105,10 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   with alternate story enemy levels recorded separately from the authored level. Gauntlet tracks finished
   runs and your personal best. Battler records are stored in this browser and can be
   reset without affecting story or campaign saves.
+- **[Delve](docs/delve.md)** at `#/delve`: explore five seeded floors with branching
+  fights, treasure, camps, merchants, and a risky skill check. Carry health, items,
+  and gold to the guardian. Share a seed to replay the layout, or return to resume
+  your saved run. Delve progress and records are separate from story and Gauntlet saves.
 - **XP and leveling** from passage rewards and combat victories, with configurable thresholds and a level-up screen to spend stat points.
 - **Triggers** such as "if health drops to 0, go to the death passage".
 - **Autosave, undo, three save slots and export/import** of saves, all stored in `localStorage`. There is no backend.

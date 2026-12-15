@@ -6,6 +6,7 @@ import { CampaignView } from './ui/Campaign';
 import { Library } from './ui/Library';
 import { Reader } from './ui/Reader';
 import { BattlerPage } from './ui/BattlerPage';
+import { DelvePage } from './ui/DelvePage';
 import { EnemyEditor } from './ui/EnemyEditor';
 import { BalanceLab } from './ui/BalanceLab';
 import { ReadingSettings, useSystemPreferences } from './ui/ReaderPreferences';
@@ -89,7 +90,8 @@ export function App() {
   const editorRoute = /^#\/battler\/editor\/?(?:\?|$)/.test(hash);
   const debug = new URLSearchParams(window.location.search).has('debug');
   const inBattler = inBattle || labRoute || editorRoute || /^#\/battler\/?(?:\?|$)/.test(hash);
-  const inLibrary = !match && !campaignMatch && !inBattler;
+  const inDelve = /^#\/delve\/?(?:\?|$)/.test(hash);
+  const inLibrary = !match && !campaignMatch && !inBattler && !inDelve;
 
   useEffect(() => scrollContentToTop('instant'), [revision]);
 
@@ -131,6 +133,13 @@ export function App() {
           <EnemyEditor books={books} stockEnemies={stockEnemies} />
         ) : labRoute && debug ? (
           <BalanceLab books={books} stockEnemies={stockEnemies} />
+        ) : inDelve ? (
+          <DelvePage
+            key={revision}
+            stockEnemies={stockEnemies}
+            rawSeed={params.get('seed')}
+            audio={audio}
+          />
         ) : inBattler ? (
           <BattlerPage
             books={books}
