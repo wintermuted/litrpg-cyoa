@@ -743,7 +743,7 @@ export function compileBook(
   ]);
   for (const [id, def] of Object.entries(mapping('skills'))) {
     const where = `Skill '${id}'`;
-    if (!ID_RE.test(id)) {
+    if (!ID_RE.test(id) || ['__proto__', 'constructor', 'prototype'].includes(id)) {
       err('book.yaml', `Invalid skill id '${id}'`);
       continue;
     }
@@ -803,7 +803,7 @@ export function compileBook(
           if (key !== 'accuracy' && key !== 'damage')
             err('book.yaml', `${where} strike has unknown field '${key}'`);
         const bonus = (key: 'accuracy' | 'damage') => {
-          const value = raw[key] ?? 0;
+          const value = raw[key] === undefined ? 0 : raw[key];
           if (isNum(value) && Number.isSafeInteger(value) && value >= 0) return value;
           err('book.yaml', `${where} strike.${key} must be a non-negative whole number`);
           return 0;

@@ -214,6 +214,8 @@ describe('player skills', () => {
     ['{ strike: true, cooldown: 0 }', 'cooldown must be a positive whole number'],
     ['{ strike: true, uses: 1.5 }', 'uses must be a positive whole number'],
     ['{ strike: { accuracy: -1 } }', 'strike.accuracy must be a non-negative whole number'],
+    ['{ strike: { accuracy: null } }', 'strike.accuracy must be a non-negative whole number'],
+    ['{ strike: { damage: null } }', 'strike.damage must be a non-negative whole number'],
     ['{ strike: { speed: 1 } }', "strike has unknown field 'speed'"],
     ['{ strike: 2 }', 'strike must be true or a mapping'],
     ['{ strike: true, target: enemy }', "unknown field 'target'"],
@@ -226,6 +228,12 @@ describe('player skills', () => {
     const { book, errors } = skillStory(`  bad: ${def}`);
     expect(book).toBeUndefined();
     expect(errors.join('\n')).toContain(message);
+  });
+
+  it.each(['__proto__', 'constructor', 'prototype'])('rejects the skill id %s', (id) => {
+    const { book, errors } = skillStory(`  ${id}: { strike: true }`);
+    expect(book).toBeUndefined();
+    expect(errors.join('\n')).toContain(`Invalid skill id '${id}'`);
   });
 
   it('grants skills by origin and level and rejects unknown or unlearned skills', () => {
