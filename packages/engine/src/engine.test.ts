@@ -14,11 +14,13 @@ import {
   type PlaytestEdits,
 } from './engine';
 import { createRng } from './rng';
+import { combatSkillAvailability, learnedSkills } from './skills';
 import {
   combatBook,
   compileFixture,
   COMBAT_YAML,
   COMBAT_MD,
+  SKILLS_YAML,
   TEST_MD,
   TEST_YAML,
   testBook,
@@ -34,6 +36,75 @@ const choiceId = (s: GameState, text: string) => {
 const checkId = (s: GameState, label: string) => s.scene.checks.find((c) => c.label === label)!.id;
 
 describe('engine', () => {
+  it('uses the regular attack rules for strikes and persists cooldowns and charges', () => {
+    const book = combatBook(COMBAT_YAML + SKILLS_YAML);
+    const skill = { kind: 'skill', skill: 'cleave' } as const;
+    const start = newGame(book, 42, 'guard');
+    const used = combatAction(book, start, skill, 'min');
+    expect(used.combat?.log).toContain('Round 1: Attack 5 vs 10: fumble, missed.');
+    expect(start.combat?.skillUses).toEqual({});
+    expect(used.combat?.skillUses?.cleave).toEqual({ lastRound: 1, uses: 1 });
+    const loaded = checkSave(book, JSON.parse(JSON.stringify(used)));
+    if (!loaded.ok) throw new Error(loaded.reason);
+    expect(() => combatAction(book, loaded.state, skill)).toThrow('Ready in 1 round');
+    const waited = combatAction(book, loaded.state, { kind: 'defend' }, 'min');
+    const finished = combatAction(book, waited, skill, 'max');
+    expect(finished.combat?.events).toContainEqual({
+      kind: 'attack',
+      attacker: 'player',
+      roll: 20,
+      damage: 17,
+    });
+    expect(combatAction(book, waited, skill, 'max')).toEqual(finished);
+    const replay = checkSave(book, waited);
+    if (!replay.ok) throw new Error(replay.reason);
+    expect(combatAction(book, replay.state, skill)).toEqual(combatAction(book, waited, skill));
+    expect(() => combatAction(book, finished, skill)).toThrow('No uses left this fight');
+    expect(enterPassage(book, finished, 'fight').combat?.skillUses).toEqual({});
+
+    const legacy = structuredClone(start);
+    delete legacy.combat?.skillUses;
+    expect(checkSave(book, legacy)).toMatchObject({
+      ok: true,
+      state: { combat: { skillUses: {} } },
+    });
+    const damaged = structuredClone(used);
+    damaged.combat!.skillUses!.cleave.lastRound = 2;
+    expect(checkSave(book, damaged)).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining('skill data'),
+    });
+  });
+
+  it('learns skills from origins and levels, respects stun, and applies statuses next round', () => {
+    const book = combatBook(COMBAT_YAML + SKILLS_YAML);
+    const daze = { kind: 'skill', skill: 'daze' } as const;
+    const start = newGame(book, 42, 'guard');
+    expect(learnedSkills(book, start).map(({ id }) => id)).toEqual(['cleave', 'brace']);
+    expect(learnedSkills(book, newGame(book, 42))).toEqual([]);
+    expect(() => combatAction(book, start, daze)).toThrow('Skill not learned');
+
+    const trained = { ...start, xp: 10, level: 2 };
+    expect(learnedSkills(book, trained).map(({ id }) => id)).toEqual(['cleave', 'brace', 'daze']);
+    const debuffed = combatAction(book, trained, daze, 'min');
+    expect(debuffed.combat?.log).toContain('Round 1: Goblin attack 1 vs 13: fumble, missed.');
+    expect(debuffed.combat?.statuses?.enemy).toEqual([{ kind: 'stun', rounds: 1 }]);
+    const buffed = combatAction(book, debuffed, { kind: 'skill', skill: 'brace' }, 'min');
+    expect(buffed.combat?.log).toContain(
+      'Round 2: Status: Goblin is stunned and skips its action.',
+    );
+    expect(buffed.combat?.statuses?.player).toEqual([{ kind: 'fortified', rounds: 2, amount: 3 }]);
+    const fortified = combatAction(book, buffed, { kind: 'defend' }, 'min');
+    expect(fortified.combat?.log).toContain('Round 3: Goblin attack 1 vs 21: fumble, missed.');
+
+    fortified.combat!.statuses!.player.push({ kind: 'stun', rounds: 1 });
+    expect(combatSkillAvailability(learnedSkills(book, trained)[2], fortified).reason).toContain(
+      'Stunned',
+    );
+    expect(() => combatAction(book, fortified, daze)).toThrow('Stunned');
+    expect(fortified.combat?.skillUses?.daze).toEqual({ lastRound: 1, uses: 1 });
+  });
+
   it('keeps the original run seed through moves, undo snapshots and save restoration', () => {
     const start = newGame(book, 0);
     const next = rollCheck(book, start, checkId(start, 'Leap the gap'));

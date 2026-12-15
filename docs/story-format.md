@@ -304,7 +304,7 @@ Defend), or `regen` to restore `amount` HP each round up to maximum health.
 Using an item spends one copy and takes your combat turn. Items can combine healing,
 cures, infliction, and a buff. Outside combat, only the healing component is usable;
 combat statuses do not persist after a fight. The Battler and Balance Lab odds
-simulate attacking every round and never choose items, including buff items.
+simulate attacking every round without skills, items or fleeing.
 
 Enemy `hp` is required; other defaults are `attack: 0`, `defense: 10`, `damage: 2`, `fleeDc: 10`.
 Health, fixed damage and item healing must be positive whole numbers; other enemy stats must be non-negative whole numbers.
@@ -411,6 +411,47 @@ and `clearStatus(combat, side, kind)` mutate an active combat draft; `side` is
 `player` or `enemy` (buffs require `player`). Use `{ kind, rounds, amount }`,
 omitting `amount` for stun.
 
+### Player skills
+
+Declare a skill with a unique ID, `name`, `description`, and one `effect` in
+`book.yaml`. Grant it in `origins.<id>.skills`, in `leveling.skills` at a reachable
+level, or both. A level grant stays learned at higher levels. Grants are
+book-specific, even when a campaign carries the character's XP forward.
+
+```yaml
+skills:
+  cleave:
+    name: Cleave
+    description: Strike with +1 attack and +3 damage.
+    cooldown: 1
+    usesPerFight: 2
+    effect: { kind: strike, attackBonus: 1, damageBonus: 3 }
+origins:
+  guard:
+    name: Guard
+    description: Trained at the gate.
+    skills: [cleave]
+leveling:
+  thresholds: [0, 25, 75]
+  pointsPerLevel: 2
+  skills: { 3: [cleave] }
+```
+
+| Effect    | Fields and behavior                                                                                                                                                                                                                                 |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `strike`  | `attackBonus` and `damageBonus` are non-negative whole numbers, default to zero, and at least one must be positive. The strike uses the normal seeded attack roll, critical and fumble rules. Flat bonuses apply only once, even on a critical hit. |
+| `buff`    | `status` is `strengthened`, `fortified`, or `regen`. Supply positive whole `rounds` and `amount`. Applies to the player from the next round.                                                                                                        |
+| `inflict` | `status` is `poison`, `bleed`, `weakened`, or `stun`. Supply positive whole `rounds` and `amount` (omit `amount` for stun). Applies to the enemy from the next round without a separate hit roll.                                                   |
+
+Using a skill takes one combat action, even if a strike misses. `cooldown` and
+`usesPerFight`, if present, are positive whole numbers. With `cooldown: 1`, you
+must take one intervening round before you can use the skill again. Without a
+cooldown you can use it on consecutive rounds; without `usesPerFight` there is
+no per-fight use limit. Stunned players cannot use skills. The reader shows
+learned skills and why they are unavailable. Cooldowns and uses survive saving
+and undo during the fight; both reset for the next encounter. Older saves with no
+skill usage history start with all learned skills ready.
+
 ### Combat passages
 
 ```markdown
@@ -433,7 +474,7 @@ Attack rolls for both sides use the natural (unmodified) d20: a natural 20 is a 
 Ties hit or escape. Zero enemy health routes to victory immediately; zero player health routes to defeat before global passage triggers run.
 
 The reader displays both sides' active statuses and a round-by-round dice log, including the final outcome after leaving combat.
-Re-entering the encounter starts a fresh fight. Saves and undo retain enemy health, round, log, ability state, statuses and RNG without replaying passage effects; loading or undoing and repeating an action produces the same dice. Older saves without statuses load with neither side affected.
+Re-entering the encounter starts a fresh fight. Saves and undo retain enemy health, round, log, ability state, statuses, skill usage and RNG without replaying passage effects; loading or undoing and repeating an action produces the same dice. Older saves without statuses load with neither side affected.
 
 ## Music and sound
 

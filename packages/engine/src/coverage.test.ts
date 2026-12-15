@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { checkCoverage } from './coverage';
 import { newGame } from './engine';
 import { applyStatus } from './statuses';
-import { combatBook, compileFixture } from './testFixtures';
+import { combatBook, compileFixture, COMBAT_MD, COMBAT_YAML, SKILLS_YAML } from './testFixtures';
 
 function book(yaml: string, md: string) {
   const result = compileFixture(yaml, md);
@@ -11,6 +11,17 @@ function book(yaml: string, md: string) {
 }
 
 describe('coverage checker', () => {
+  it('explores learned skills when a normal attack cannot reach victory in time', () => {
+    const fight = combatBook(
+      COMBAT_YAML.replace('hp: 20, attack', 'hp: 17, attack') +
+        SKILLS_YAML +
+        '\nendings: { win: Victory }',
+      COMBAT_MD,
+    );
+    const report = checkCoverage(fight, { seeds: [1], maxDepth: 1 });
+    expect(report.reachedEndings).toContain('win');
+  });
+
   it('explores heavy wind-ups even when health and other combat state have not changed', () => {
     const report = checkCoverage(
       book(

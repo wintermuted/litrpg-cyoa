@@ -15,16 +15,37 @@ origins:
     description: You know the chapel's old contraband route and bring a lockpick.
     stats: { str: 2, dex: 4, wits: 1 }
     inventory: { lockpick: 1 }
+    skills: [cheap_shot]
   scholar:
     name: Scholar
     description: You can read the Tidewardens' charter and know what authority its seal carries.
     stats: { str: 2, dex: 2, wits: 4 }
     inventory: { charter: 1 }
+    skills: [warden_stance]
   delver:
     name: Delver
     description: You climb better with a rope than most people do with stairs.
     stats: { str: 4, dex: 2, wits: 1 }
     inventory: { rope: 1 }
+    skills: [overhand]
+
+skills:
+  cheap_shot:
+    name: Cheap shot
+    description: Weaken the enemy by 2 for the next two rounds.
+    usesPerFight: 1
+    effect: { kind: inflict, status: weakened, rounds: 2, amount: 2 }
+  warden_stance:
+    name: Warden stance
+    description: Gain +3 defense for the next two rounds.
+    cooldown: 2
+    effect: { kind: buff, status: fortified, rounds: 2, amount: 3 }
+  overhand:
+    name: Overhand swing
+    description: Strike with +1 attack and +3 damage.
+    cooldown: 1
+    usesPerFight: 2
+    effect: { kind: strike, attackBonus: 1, damageBonus: 3 }
 
 endings:
   escape: Vaultbreaker

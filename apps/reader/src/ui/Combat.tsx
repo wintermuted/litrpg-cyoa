@@ -3,9 +3,11 @@ import { Footprints, Shield, Sword } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import {
   combatItemUnavailableReason,
+  combatSkillAvailability,
   formatEnemyDamage,
   isBuffKind,
   isCombatItem,
+  learnedSkills,
   statusNames,
   type BookDef,
   type CombatAction,
@@ -307,6 +309,7 @@ export function CombatEncounter({
   const enemy = book.enemies.find((entry) => entry.id === combat?.enemy);
   if (!combat || !enemy) return null;
   const combatItems = book.items.filter(isCombatItem);
+  const skills = learnedSkills(book, state);
 
   return (
     <section
@@ -396,6 +399,29 @@ export function CombatEncounter({
               Flee
             </button>
           </div>
+          {!!skills.length && (
+            <fieldset aria-label="Skills">
+              <legend>Skills</legend>
+              {skills.map((skill) => {
+                const { remaining, reason } = combatSkillAvailability(skill, state);
+                return (
+                  <button
+                    key={skill.id}
+                    disabled={ended || !!reason}
+                    onClick={() => onAction({ kind: 'skill', skill: skill.id })}
+                  >
+                    <span>{skill.name}</span>
+                    <small>
+                      {skill.description}
+                      {remaining !== undefined &&
+                        ` · ${remaining} ${remaining === 1 ? 'use' : 'uses'} left`}
+                      {reason && ` · ${reason}`}
+                    </small>
+                  </button>
+                );
+              })}
+            </fieldset>
+          )}
           <fieldset>
             <legend>Use item</legend>
             {combatItems.map((item) => {
@@ -488,7 +514,8 @@ const toastTone = (text: string) =>
     ? ' combat-toast-critical'
     : text.includes(': fumble, ')
       ? ' combat-toast-fumble'
-      : /^Round \d+: Status: /.test(text) || enemyAbilityMessage(text.replace(/^Round \d+: /, ''))
+      : /^Round \d+: (Status|Skill): /.test(text) ||
+          enemyAbilityMessage(text.replace(/^Round \d+: /, ''))
         ? ' combat-toast-ability'
         : '';
 

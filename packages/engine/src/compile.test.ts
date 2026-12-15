@@ -1,10 +1,41 @@
 import { describe, expect, it } from 'vitest';
 import { newGame } from './engine';
-import { compileFixture, COMBAT_MD, COMBAT_YAML, TEST_MD, TEST_YAML } from './testFixtures';
+import {
+  compileFixture,
+  COMBAT_MD,
+  COMBAT_YAML,
+  SKILLS_YAML,
+  TEST_MD,
+  TEST_YAML,
+} from './testFixtures';
 
 const errorsFor = (md: string, yaml = TEST_YAML) => compileFixture(yaml, md).errors.join('\n');
 
 describe('book compiler', () => {
+  it('compiles skill effects and rejects invalid skill settings or grants', () => {
+    const yaml = COMBAT_YAML + SKILLS_YAML;
+    const { book, errors } = compileFixture(yaml, COMBAT_MD);
+    expect(errors).toEqual([]);
+    expect(book?.skills?.map(({ effect }) => effect)).toEqual([
+      { kind: 'strike', attackBonus: 2, damageBonus: 3 },
+      { kind: 'buff', status: { kind: 'fortified', rounds: 2, amount: 3 } },
+      { kind: 'inflict', status: { kind: 'stun', rounds: 1 } },
+    ]);
+    expect(book?.origins?.[0].skills).toEqual(['cleave', 'brace']);
+    expect(book?.leveling?.skills).toEqual({ 2: ['daze', 'cleave'] });
+    for (const [from, to, error] of [
+      ['cooldown: 1', 'cooldown: 0', '.cooldown'],
+      ['usesPerFight: 2', 'usesPerFight: 0.5', '.usesPerFight'],
+      ['damageBonus: 3', 'damageBonus: -3', 'non-negative whole bonuses'],
+      ['kind: inflict, status: stun', 'kind: inflict, status: fortified', 'timed enemy debuff'],
+      ['status: stun, rounds: 1', 'status: stun, rounds: 1, amount: 2', "unknown field 'amount'"],
+      ['[cleave, brace]', '[cleave, missing]', 'origins.guard.skills'],
+      ['[cleave, brace]', '[cleave, cleave]', 'origins.guard.skills'],
+      ['{ 2: [daze, cleave] }', '{ 4: [daze, cleave] }', 'invalid level'],
+    ])
+      expect(errorsFor(COMBAT_MD, yaml.replace(from, to))).toContain(error);
+  });
+
   it('compiles merchants and validates prices, currency, stock and passage shop directives', () => {
     const merchants = `
 merchants:

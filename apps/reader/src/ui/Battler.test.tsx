@@ -54,6 +54,14 @@ origins:
     description: Stronger than most.
     stats: { str: 4 }
     inventory: { potion: 2 }
+    skills: [heavy_swing]
+skills:
+  heavy_swing:
+    name: Heavy swing
+    description: Strike for +2 damage.
+    cooldown: 1
+    usesPerFight: 2
+    effect: { kind: strike, damageBonus: 2 }
 enemies:
   rat: { name: Giant rat, hp: 6, attack: 2, defense: 1, damage: 20, fleeDc: 1, xp: 10 }
 triggers:
@@ -430,6 +438,41 @@ describe('battler and shared combat controls', () => {
     expect(healthSteps(4, healing, 10)).toEqual([7]);
   });
 
+  it('shows origin skills in setup and dispatches only an available skill in combat', () => {
+    const enemy = source.enemies[0];
+    expect(
+      renderBattleMarkup(
+        <BattleSetup source={source} enemy={enemy} origin="fighter" stock={false} />,
+      ),
+    ).toContain('Starting skills: Heavy swing');
+    const book = practiceBook(source, enemy.id);
+    const start = newGame(book, 1, 'fighter');
+    const used = combatAction(book, start, { kind: 'skill', skill: 'heavy_swing' }, 'min');
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const onAction = vi.fn();
+    const render = (state: typeof start) =>
+      act(() => root.render(<CombatEncounter book={book} state={state} onAction={onAction} />));
+    const button = () =>
+      container.querySelector<HTMLButtonElement>('fieldset[aria-label="Skills"] button')!;
+    try {
+      render(start);
+      expect(button().textContent).toContain('2 uses left');
+      act(() => button().click());
+      expect(onAction).toHaveBeenCalledExactlyOnceWith({ kind: 'skill', skill: 'heavy_swing' });
+      render(used);
+      expect(button().textContent).toContain('1 use left · Ready in 1 round');
+      expect(button().disabled).toBe(true);
+      act(() => button().click());
+      expect(onAction).toHaveBeenCalledTimes(1);
+      expect(used.combat?.log).toContain('Round 1: Skill: Used Heavy swing.');
+    } finally {
+      act(() => root.unmount());
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('offers stock battles even with no books and applies the chosen level in the arena', () => {
     const home = renderToStaticMarkup(<BattlerPage books={[]} stockEnemies={stockEnemies} />);
     expect(home).toContain('Opponent level');
@@ -461,7 +504,7 @@ describe('battler and shared combat controls', () => {
     const lowLevel = renderSetup(1);
     const highLevel = renderSetup(4);
     expect(lowLevel).toContain('Average rounds');
-    expect(lowLevel).toContain('without items or fleeing');
+    expect(lowLevel).toContain('without skills, items or fleeing');
     expect(winPercent(lowLevel)).toBeGreaterThan(winPercent(highLevel));
   });
 

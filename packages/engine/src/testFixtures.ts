@@ -99,3 +99,30 @@ export function combatBook(yaml = COMBAT_YAML, md = COMBAT_MD): BookDef {
   if (!out.book) throw new Error(out.errors.join('\n'));
   return out.book;
 }
+
+export const SKILLS_YAML = `
+skills:
+  cleave:
+    name: Cleave
+    description: A committed swing.
+    cooldown: 1
+    usesPerFight: 2
+    effect: { kind: strike, attackBonus: 2, damageBonus: 3 }
+  brace:
+    name: Brace
+    description: Raise your defenses.
+    effect: { kind: buff, status: fortified, rounds: 2, amount: 3 }
+  daze:
+    name: Daze
+    description: Stun the enemy.
+    effect: { kind: inflict, status: stun, rounds: 1 }
+origins:
+  guard:
+    name: Guard
+    description: Trained at the gate.
+    skills: [cleave, brace]
+leveling:
+  thresholds: [0, 10, 30]
+  pointsPerLevel: 0
+  skills: { 2: [daze, cleave] }
+`;
