@@ -144,7 +144,7 @@ export function readSave(slug: string, slot: string): SaveEnvelope | null {
 export function readLibraryProgress(book: BookDef) {
   const runs: { slot: string; state: GameState; savedAt: string }[] = [];
   let unavailableSave = false;
-  for (const slot of [AUTOSAVE, ...SLOTS]) {
+  for (const slot of book.audience === 'kids' ? [AUTOSAVE] : [AUTOSAVE, ...SLOTS]) {
     const save = readSave(book.slug, slot);
     if (!save) continue;
     try {
@@ -162,12 +162,18 @@ export function readLibraryProgress(book: BookDef) {
   const resume =
     runs.find((run) => run.slot === AUTOSAVE) ??
     runs.sort((a, b) => (Date.parse(b.savedAt) || 0) - (Date.parse(a.savedAt) || 0))[0];
-  const endings = book.endings?.length ? readEndings(book.slug) : { ids: [] };
+  const endings =
+    book.audience !== 'kids' && book.endings?.length ? readEndings(book.slug) : { ids: [] };
+  const total = book.audience === 'kids' ? 0 : (book.endings?.length ?? 0);
+  const found =
+    book.audience === 'kids'
+      ? 0
+      : (book.endings?.filter((ending) => endings.ids.includes(ending.passage)).length ?? 0);
   return {
     resume,
     unavailableSave,
-    found: book.endings?.filter((ending) => endings.ids.includes(ending.passage)).length ?? 0,
-    total: book.endings?.length ?? 0,
+    found,
+    total,
     error: endings.error,
   };
 }

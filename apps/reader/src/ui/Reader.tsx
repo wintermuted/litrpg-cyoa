@@ -32,6 +32,10 @@ import type { AudioPlayer } from '../audio/player';
 import { deriveCues, musicFor, type Move } from '../audio/cues';
 import { scrollContentToTop } from './layout';
 import {
+  DEFAULT_KIDS_SKILL_LEVEL,
+  type KidsSkillLevel,
+} from './kidsSettings';
+import {
   AUTOSAVE,
   AUTOSAVE_BACKUP,
   boundUndo,
@@ -57,7 +61,8 @@ function initialState(
 } {
   const start = () =>
     book.origins?.length ? { state: null, choosingOrigin: true } : { state: newGame(book) };
-  const slot = resumeSlot && SLOTS.includes(resumeSlot) ? resumeSlot : AUTOSAVE;
+  const kids = book.audience === 'kids';
+  const slot = kids || !resumeSlot || !SLOTS.includes(resumeSlot) ? AUTOSAVE : resumeSlot;
   let saved: ReturnType<typeof readSave> = null;
   try {
     if (startNew) return start();
@@ -74,14 +79,14 @@ function initialState(
         notice: result.warning,
         history: slot === AUTOSAVE ? restoreUndo(book, saved.undo) : [],
       };
-    writeSave(book.slug, AUTOSAVE_BACKUP, saved.state);
+    if (!kids) writeSave(book.slug, AUTOSAVE_BACKUP, saved.state);
     return {
       ...start(),
       preserveAutosave: true,
       notice: `Your previous run couldn't be restored. Its save is preserved as a backup until you make a move. ${result.reason}`,
     };
   } catch (error) {
-    if (saved) writeSave(book.slug, AUTOSAVE_BACKUP, saved.state);
+    if (saved && !kids) writeSave(book.slug, AUTOSAVE_BACKUP, saved.state);
     return {
       state: null,
       preserveAutosave: true,
@@ -111,6 +116,7 @@ export function Reader({
   audio,
   footerSlot,
   campaign,
+  skillLevel = DEFAULT_KIDS_SKILL_LEVEL,
 }: {
   book: BookDef;
   resumeSlot?: string;
@@ -121,6 +127,8 @@ export function Reader({
   footerSlot?: HTMLElement | null;
   /** Present when the book is played as part of a campaign. */
   campaign?: CampaignPlay;
+  /** Current adult-selected level for kids content; it is not part of the saved run. */
+  skillLevel?: KidsSkillLevel;
 }) {
   const kids = book.audience === 'kids';
   const debug = !kids && new URLSearchParams(window.location.search).has('debug');
@@ -170,12 +178,12 @@ export function Reader({
     const reached = next?.scene.ending
       ? book.endings?.find((entry) => entry.passage === next.scene.passageId)
       : undefined;
-    return reached && !debug && !known.includes(reached.passage)
+    return reached && !kids && !debug && !known.includes(reached.passage)
       ? recordEnding(book.slug, reached.passage, known)
       : undefined;
   };
   const [collection, setCollection] = useState(() => {
-    const stored = book.endings?.length ? readEndings(book.slug) : { ids: [] };
+    const stored = book.endings?.length && !kids ? readEndings(book.slug) : { ids: [] };
     return collectEnding(initial.state, stored.ids) ?? stored;
   });
   const originHeading = useRef<HTMLHeadingElement>(null);
@@ -447,7 +455,10 @@ export function Reader({
 
   const { scene } = state;
   return (
-    <div className={kids ? 'reader kids-reader' : 'reader'}>
+    <div
+      className={kids ? 'reader kids-reader' : 'reader'}
+      data-skill-level={kids ? skillLevel : undefined}
+    >
       <main className="story">
         <div className="toolbar">
           <h1>{book.title}</h1>

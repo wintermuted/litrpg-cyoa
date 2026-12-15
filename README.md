@@ -31,6 +31,13 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
 - **Library progress** shows book run status, named endings found and a Continue or Start action.
   Progress stays in this browser; incompatible older saves are left intact, and books without
   named endings simply show their run status. The library only reads progress, including in `?debug`.
+- **Kids' Adventures** at `#/kids` is a separate shelf for books marked for kids. An adult chooses
+  Level 1 or Level 2; the app never asks for a child's age. Kids mode stores only the selected
+  skill level (`litrpg-cyoa:kids:skill-level`) and story progress (`litrpg-cyoa:<book-slug>:auto`)
+  in this browser. Progress includes the current story state and bounded Undo snapshots; entered
+  answers, accounts, child identifiers and analytics are not stored or collected. Reading-setting
+  changes made in Kids' Adventures apply for the visit and are not saved. There is no backend.
+  See the [Kids' Adventures roadmap](https://github.com/wintermuted/litrpg-cyoa/blob/5649874ab4b509dd607f3bf0d4b45b323a74e058/docs/kids-roadmap.md).
 - **Reading settings** for app-wide text size, line spacing, light/dark/sepia themes and reduced
   motion. Theme and motion follow your system preference by default and update when it changes.
   Open the keyboard-accessible Reading settings disclosure in the footer, which stays visible

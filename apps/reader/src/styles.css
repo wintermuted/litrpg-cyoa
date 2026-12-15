@@ -386,6 +386,24 @@ button.ghost,
   margin: 0 0 2rem;
 }
 
+.kids-skill-level {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  margin-bottom: 2rem;
+}
+
+.kids-skill-level h2,
+.kids-skill-level p {
+  margin: 0;
+}
+
+.kids-skill-level label {
+  display: grid;
+  gap: 0.25rem;
+  width: min(100%, 24rem);
+}
+
 .shelf {
   list-style: none;
   padding: 0;
@@ -796,6 +814,7 @@ button.ghost,
 .practice-editor input[type='number'],
 .battler-origin select,
 .bestiary-filters select,
+.kids-skill-level select,
 .enemy-editor :is(input:not([type='checkbox']), select, textarea) {
   width: 100%;
   min-height: 2.75rem;
