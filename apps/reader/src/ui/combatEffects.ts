@@ -1,6 +1,24 @@
 import { animate } from 'motion';
 import confetti from 'canvas-confetti';
-import { statusNames, type CombatSide, type EnemyAbility } from '@litrpg-cyoa/engine';
+import {
+  statusNames,
+  type CombatSide,
+  type ElementAffinity,
+  type EnemyAbility,
+} from '@litrpg-cyoa/engine';
+
+/** Matches a hit's damage, with an optional element and effectiveness note. */
+const DEALT = String.raw`dealt (\d+)(?: [a-z]+)? damage(?: \((super effective|resisted|immune)\))?\.$`;
+const affinityOf: Record<string, ElementAffinity> = {
+  'super effective': 'weak',
+  resisted: 'resist',
+  immune: 'immune',
+};
+export const affinityCallouts: Record<ElementAffinity, string> = {
+  weak: 'Super effective!',
+  resist: 'Resisted',
+  immune: 'Immune',
+};
 
 const enemyAbilityName: Record<Exclude<EnemyAbility['kind'], 'inflict'>, string> = {
   heavy: 'Heavy attack',
@@ -26,7 +44,7 @@ export function enemyAbilityMessage(text: string): string | undefined {
 }
 
 export type CombatEvent =
-  | { kind: 'enemy-hit'; amount: number; critical?: true }
+  | { kind: 'enemy-hit'; amount: number; critical?: true; affinity?: ElementAffinity }
   | { kind: 'player-miss'; fumble?: true }
   | { kind: 'player-hit'; amount: number; critical?: true }
   | { kind: 'dodge'; fumble?: true }
@@ -61,8 +79,13 @@ export function combatEvents(lines: readonly string[]): CombatEvent[] {
         amount: Number(match[2]),
         label: match[3] === 'poison' ? statusNames.poison : statusNames.bleed,
       });
-    else if ((match = /^Attack -?\d+ vs -?\d+: (critical hit, )?dealt (\d+) damage\.$/.exec(text)))
-      events.push({ kind: 'enemy-hit', amount: Number(match[2]), ...critical(match[1]) });
+    else if ((match = new RegExp(`^Attack -?\\d+ vs -?\\d+: (critical hit, )?${DEALT}`).exec(text)))
+      events.push({
+        kind: 'enemy-hit',
+        amount: Number(match[2]),
+        ...critical(match[1]),
+        ...(match[3] ? { affinity: affinityOf[match[3]] } : {}),
+      });
     else if ((match = /^Attack -?\d+ vs -?\d+: (fumble, )?missed\.$/.exec(text)))
       events.push({ kind: 'player-miss', ...fumble(match[1]) });
     else if ((match = / attack -?\d+ vs -?\d+: (critical hit, )?dealt (\d+) damage\.$/.exec(text)))
@@ -188,6 +211,14 @@ export function playCombatEffects(
         if (!enemySpot) break;
         burst(layer, 'combat-fx-slash', enemySpot, delay);
         float(layer, 'combat-fx-damage', enemySpot, `−${event.amount}`, delay + 80);
+        if (event.affinity)
+          float(
+            layer,
+            `combat-fx-affinity combat-fx-${event.affinity}`,
+            enemySpot,
+            affinityCallouts[event.affinity],
+            delay + (event.critical ? 320 : 200),
+          );
         if (event.critical) {
           flash(layer, 'combat-fx-critical-flash', delay);
           float(layer, 'combat-fx-critical', enemySpot, 'Critical!', delay + 200);

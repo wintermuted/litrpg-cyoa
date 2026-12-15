@@ -61,6 +61,11 @@ export interface Combat {
 
 export type EnemyDamage = number | { count: number; sides: number; modifier: number };
 
+/** Built-in damage types; attacks without one are physical. */
+export type DamageElement = 'physical' | 'fire' | 'frost' | 'lightning' | 'poison';
+
+export type ElementAffinity = 'weak' | 'resist' | 'immune';
+
 export type CombatDebuff =
   | { kind: 'poison' | 'bleed' | 'weakened'; rounds: number; amount: number }
   | { kind: 'stun'; rounds: number; amount?: never };
@@ -97,6 +102,10 @@ export interface EnemyDef {
   xp?: number;
   level?: number;
   abilities?: EnemyAbility[];
+  /** Disjoint lists of elements that deal extra, reduced or no damage to this enemy. */
+  weak?: DamageElement[];
+  resist?: DamageElement[];
+  immune?: DamageElement[];
 }
 
 export type EnemyStat = 'hp' | 'attack' | 'defense' | 'damage' | 'fleeDc';
@@ -120,7 +129,15 @@ export interface CombatState extends Combat {
 }
 
 export type CombatEvent =
-  | { kind: 'attack'; attacker: CombatSide; roll: number; damage?: number }
+  | {
+      kind: 'attack';
+      attacker: CombatSide;
+      roll: number;
+      damage?: number;
+      /** Player hits only, when not physical. */
+      element?: DamageElement;
+      affinity?: ElementAffinity;
+    }
   | { kind: 'healing-item' }
   | { kind: 'status-damage'; side: CombatSide; damage: number };
 
@@ -141,7 +158,7 @@ export interface SkillDef {
   cooldown?: number;
   usesPerFight?: number;
   effect:
-    | { kind: 'strike'; attackBonus: number; damageBonus: number }
+    | { kind: 'strike'; attackBonus: number; damageBonus: number; element?: DamageElement }
     | { kind: 'buff'; status: CombatBuff }
     | { kind: 'inflict'; status: CombatDebuff };
 }
@@ -183,6 +200,8 @@ export interface ItemDef {
   inflicts?: CombatDebuff;
   buffs?: CombatBuff;
   equip?: Record<string, number>;
+  /** Equipment only: the damage type of the player's attacks while it is equipped. */
+  element?: DamageElement;
 }
 
 export interface MerchantOffer {

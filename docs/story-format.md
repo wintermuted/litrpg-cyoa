@@ -112,7 +112,8 @@ items:
 Use signed, nonzero whole numbers for existing stats other than `hp`. Modifiers affect effective
 values used by checks, choices and combat, even beyond a stat's base bounds. Level-ups and stat
 effects still change the base value. Equipping refreshes choices without replaying passage effects
-or text. Losing the last copy of equipped gear removes it automatically.
+or text. Losing the last copy of equipped gear removes it automatically. Gear can also set an
+`element` for the player's attacks; see [Elemental damage](#elemental-damage).
 
 ## Shops and trading
 
@@ -437,11 +438,11 @@ leveling:
   skills: { 3: [cleave] }
 ```
 
-| Effect    | Fields and behavior                                                                                                                                                                                                                                 |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `strike`  | `attackBonus` and `damageBonus` are non-negative whole numbers, default to zero, and at least one must be positive. The strike uses the normal seeded attack roll, critical and fumble rules. Flat bonuses apply only once, even on a critical hit. |
-| `buff`    | `status` is `strengthened`, `fortified`, or `regen`. Supply positive whole `rounds` and `amount`. Applies to the player from the next round.                                                                                                        |
-| `inflict` | `status` is `poison`, `bleed`, `weakened`, or `stun`. Supply positive whole `rounds` and `amount` (omit `amount` for stun). Applies to the enemy from the next round without a separate hit roll.                                                   |
+| Effect    | Fields and behavior                                                                                                                                                                                                                                                                                                                       |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `strike`  | `attackBonus` and `damageBonus` are non-negative whole numbers, default to zero, and at least one must be positive unless `element` is set. The strike uses the normal seeded attack roll, critical and fumble rules. Flat bonuses apply only once, even on a critical hit. Optional `element` sets its [damage type](#elemental-damage). |
+| `buff`    | `status` is `strengthened`, `fortified`, or `regen`. Supply positive whole `rounds` and `amount`. Applies to the player from the next round.                                                                                                                                                                                              |
+| `inflict` | `status` is `poison`, `bleed`, `weakened`, or `stun`. Supply positive whole `rounds` and `amount` (omit `amount` for stun). Applies to the enemy from the next round without a separate hit roll.                                                                                                                                         |
 
 Using a skill takes one combat action, even if a strike misses. `cooldown` and
 `usesPerFight`, if present, are positive whole numbers. With `cooldown: 1`, you
@@ -451,6 +452,57 @@ no per-fight use limit. Stunned players cannot use skills. The reader shows
 learned skills and why they are unavailable. Cooldowns and uses survive saving
 and undo during the fight; both reset for the next encounter. Older saves with no
 skill usage history start with all learned skills ready.
+
+### Elemental damage
+
+Damage types are a fixed, built-in list: `physical`, `fire`, `frost`, `lightning`
+and `poison`. Player attacks are `physical` unless something sets an element:
+
+- A `strike` skill's `effect.element` applies to that strike. A strike with an
+  element may leave both bonuses at zero.
+- Otherwise, the equipped gear's `element` applies to Attack and to strikes
+  without their own element. `element` is allowed only on items with `equip`.
+
+```yaml
+items:
+  torch: { name: Torch, equip: { dex: -1 }, element: fire }
+skills:
+  frost_lance:
+    name: Frost lance
+    description: A freezing thrust.
+    effect: { kind: strike, damageBonus: 1, element: frost }
+```
+
+Inline enemies and bestiary templates can list elements under `weak`, `resist`
+and `immune`. Each list must be nonempty, contain only known elements without
+repeats, and no element may appear in more than one list. `physical` is allowed.
+Stock references inherit the template's lists unchanged at every level and cannot
+override them.
+
+```yaml
+enemies:
+  goblin: { stock: goblin } # bestiary template with weak: [fire]
+  wisp: { name: Marsh wisp, hp: 6, weak: [frost], resist: [physical], immune: [lightning] }
+```
+
+A hit first resolves as usual: the seeded d20, crit dice, flat strength, status
+and skill bonuses (added once), and the minimum of 1. The affinity then scales
+that total: **weak** deals ×1.5 rounded up (1 becomes 2), **resist** halves it
+rounded down with a minimum of 1, and **immune** deals 0. The hit and its dice
+are still rolled and logged, so seeds replay identically. The combat log and
+toasts read, for example, `dealt 23 fire damage (super effective).`, `dealt 3
+frost damage (resisted).` or `dealt 0 lightning damage (immune).`; untyped
+physical hits keep the plain `dealt N damage.` wording.
+
+Only player hits are typed. Enemy attacks, poison and bleed ticks, and
+item `inflicts` effects ignore affinities, and players have no resistances.
+Elements add no save data, so older saves load unchanged.
+
+The reader shows the current element on the Attack button, elemental strikes on
+skill buttons and elemental gear in the inventory. Battler setup and the
+bestiary show an opponent's affinities only after you have fought it, matching the
+unfought silhouettes; the Balance lab always lists them. Odds and the Balance lab
+use the practice character's equipped gear, which is none by default.
 
 ### Combat passages
 

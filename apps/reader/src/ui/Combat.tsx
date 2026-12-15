@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Footprints, Shield, Sword } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import {
+  attackElement,
   combatItemUnavailableReason,
   combatSkillAvailability,
+  elementNames,
   formatEnemyDamage,
   isBuffKind,
   isCombatItem,
@@ -310,6 +312,7 @@ export function CombatEncounter({
   if (!combat || !enemy) return null;
   const combatItems = book.items.filter(isCombatItem);
   const skills = learnedSkills(book, state);
+  const attackType = attackElement(book, state);
 
   return (
     <section
@@ -389,6 +392,7 @@ export function CombatEncounter({
             <button disabled={ended} onClick={() => onAction({ kind: 'attack' })}>
               <Sword aria-hidden="true" />
               Attack
+              {attackType !== 'physical' && <small> · {elementNames[attackType]}</small>}
             </button>
             <button disabled={ended} onClick={() => onAction({ kind: 'defend' })}>
               <Shield aria-hidden="true" />
@@ -404,6 +408,8 @@ export function CombatEncounter({
               <legend>Skills</legend>
               {skills.map((skill) => {
                 const { remaining, reason } = combatSkillAvailability(skill, state);
+                const element =
+                  skill.effect.kind === 'strike' ? attackElement(book, state, skill) : undefined;
                 return (
                   <button
                     key={skill.id}
@@ -413,6 +419,7 @@ export function CombatEncounter({
                     <span>{skill.name}</span>
                     <small>
                       {skill.description}
+                      {element && element !== 'physical' && ` · ${elementNames[element]} damage`}
                       {remaining !== undefined &&
                         ` · ${remaining} ${remaining === 1 ? 'use' : 'uses'} left`}
                       {reason && ` · ${reason}`}
@@ -510,14 +517,18 @@ function StatusBadges({ label, statuses }: { label: string; statuses?: CombatSta
 }
 
 const toastTone = (text: string) =>
-  text.includes(': critical hit, ')
-    ? ' combat-toast-critical'
-    : text.includes(': fumble, ')
-      ? ' combat-toast-fumble'
-      : /^Round \d+: (Status|Skill): /.test(text) ||
-          enemyAbilityMessage(text.replace(/^Round \d+: /, ''))
-        ? ' combat-toast-ability'
-        : '';
+  text.endsWith(' (super effective).')
+    ? ' combat-toast-weak'
+    : text.includes(': critical hit, ')
+      ? ' combat-toast-critical'
+      : / \((resisted|immune)\)\.$/.test(text)
+        ? ' combat-toast-resist'
+        : text.includes(': fumble, ')
+          ? ' combat-toast-fumble'
+          : /^Round \d+: (Status|Skill): /.test(text) ||
+              enemyAbilityMessage(text.replace(/^Round \d+: /, ''))
+            ? ' combat-toast-ability'
+            : '';
 
 /**
  * Shows new combat log lines as short-lived toasts at the top of the screen and plays

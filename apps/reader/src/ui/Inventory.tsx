@@ -1,4 +1,4 @@
-import type { BookDef, GameState, ItemDef } from '@litrpg-cyoa/engine';
+import { elementNames, type BookDef, type GameState, type ItemDef } from '@litrpg-cyoa/engine';
 
 interface Props {
   book: BookDef;
@@ -75,6 +75,9 @@ export function Inventory({ book, state, onEquipmentChange, onUseItem }: Props) 
                     text: `${mod > 0 ? '+' : ''}${mod} ${statName(id)}`,
                     positive: mod > 0,
                   })),
+                  ...(item.element && item.element !== 'physical'
+                    ? [{ text: `${elementNames[item.element]} attacks`, positive: true }]
+                    : []),
                 ];
                 return (
                   <li key={item.id} className={`item-card${equipped ? ' equipped' : ''}`}>

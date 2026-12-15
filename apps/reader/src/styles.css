@@ -614,6 +614,12 @@ button.ghost,
   text-align: left;
 }
 
+.balance-grid .balance-affinities {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
 .balance-grid td a {
   display: block;
   min-width: 5.8rem;
@@ -1110,6 +1116,16 @@ button.ghost,
   font-style: italic;
 }
 
+.combat-toast-weak {
+  border-color: #ffd166;
+  font-weight: 700;
+}
+
+.combat-toast-resist {
+  border-color: #9fb6c0;
+  color: #d7e3e8;
+}
+
 @keyframes combat-log-in {
   from {
     transform: translateX(-100%);
@@ -1172,6 +1188,21 @@ button.ghost,
 .combat-fx-guard {
   color: #9cc7ff;
   font-size: clamp(1.2rem, 3vw, 1.6rem);
+}
+
+.combat-fx-affinity {
+  font-size: clamp(1.1rem, 2.6vw, 1.4rem);
+  translate: -50% 120%;
+}
+
+.combat-fx-weak {
+  color: #ffd166;
+  text-transform: uppercase;
+}
+
+.combat-fx-resist,
+.combat-fx-immune {
+  color: #b8ccd4;
 }
 
 .combat-fx-xp {

@@ -5,6 +5,7 @@ import {
   formatEnemyDamage,
   isEnemyLevel,
   learnedSkills,
+  describeAffinities,
   MAX_ENEMY_LEVEL,
   newGame,
   randomSeed,
@@ -391,6 +392,9 @@ export function BattlerPage({
                                     {enemy.abilities.map(describeEnemyAbility).join(', ')}
                                   </span>
                                 )}
+                                {describeAffinities(enemy) && (
+                                  <span>{describeAffinities(enemy)}</span>
+                                )}
                                 <span className="muted">
                                   {record
                                     ? `${setup ? `${setup}: ` : ''}${practiceSummary(record)}`
@@ -452,6 +456,7 @@ export function BattlerPage({
                 enemy={setupEnemy}
                 origin={origin}
                 stock={!!entry.stock}
+                fought={opponents[selected].fights > 0}
                 record={
                   records.practice[
                     practiceRecordKey(
@@ -560,12 +565,15 @@ export function BattleSetup({
   enemy,
   origin,
   stock,
+  fought = false,
   record,
 }: {
   source: BookDef;
   enemy: EnemyDef;
   origin: string;
   stock: boolean;
+  /** Elemental weaknesses stay hidden until the opponent has been fought. */
+  fought?: boolean;
   record?: PracticeRecord;
 }) {
   const book = useMemo(() => practiceBook(source, enemy.id, enemy), [source, enemy]);
@@ -616,6 +624,9 @@ export function BattleSetup({
           {!!enemy.abilities?.length &&
             ` · Abilities: ${enemy.abilities.map(describeEnemyAbility).join(', ')}`}
         </p>
+        {fought && describeAffinities(enemy) && (
+          <p className="muted">Elements: {describeAffinities(enemy)}</p>
+        )}
         <a className="button" href={fightHref}>
           Battle {enemy.name}
         </a>

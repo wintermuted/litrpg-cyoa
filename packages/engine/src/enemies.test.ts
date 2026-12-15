@@ -9,6 +9,7 @@ import {
   consumeItem,
   createRng,
   formatEnemyDamage,
+  MAX_ENEMY_LEVEL,
   newGame,
   scaleEnemy,
 } from './index';
@@ -279,6 +280,65 @@ describe('stock enemies', () => {
   });
 });
 
+describe('elemental affinities', () => {
+  it('keeps affinities through stock growth and validates them in both sources', () => {
+    const elemental = compileBestiary(
+      yaml.replace('    growth:', '    weak: [fire]\n    resist: [frost, poison]\n    growth:'),
+    );
+    expect(elemental.errors).toEqual([]);
+    const affinities = { weak: ['fire'], resist: ['frost', 'poison'] };
+    expect(scaleEnemy(elemental.stockEnemies[0], MAX_ENEMY_LEVEL)).toMatchObject(affinities);
+    expect(
+      story('{ stock: goblin, level: 4 }', elemental.stockEnemies).book?.enemies[0],
+    ).toMatchObject(affinities);
+    expect(story('{ stock: goblin, weak: [frost] }').errors.join('\n')).toMatch(
+      /does not support 'weak'/,
+    );
+    for (const [fields, message] of [
+      ['weak: [ice]', /weak must be a nonempty list of distinct elements/],
+      ['resist: []', /resist must be/],
+      ['immune: [fire, fire]', /immune must be/],
+      ['weak: fire', /weak must be/],
+      ['weak: [fire], immune: [fire]', /lists 'fire' in more than one/],
+    ]) {
+      expect(story(`{ hp: 8, ${fields} }`).errors.join('\n')).toMatch(message);
+      const stock = compileBestiary(`enemies:\n  goblin: { name: Goblin, hp: 8, ${fields} }`);
+      expect(stock.stockEnemies).toEqual([]);
+      expect(stock.errors.join('\n')).toMatch(message);
+    }
+  });
+
+  it('accepts gear and strike elements and rejects unknown or non-gear elements', () => {
+    const elementBook = (item: string, effect = '{ kind: strike, element: lightning }') =>
+      compileBook(
+        'test',
+        `title: Test\nstart: arena\nstats: { hp: { default: 20, min: 0, max: 20 }, str: 1 }\nitems:\n  brand: ${item}\nskills:\n  zap: { name: Zap, description: Shock., effect: ${effect} }\nenemies:\n  guard: { hp: 8 }`,
+        [{ file: 'story.md', text: '## arena\n{combat: guard -> end | end}\n## end\nDone.' }],
+        stockEnemies,
+      );
+    const valid = elementBook('{ name: Brand, equip: { str: 1 }, element: fire }');
+    expect(valid.errors).toEqual([]);
+    expect(valid.book?.items[0].element).toBe('fire');
+    expect(valid.book?.skills?.[0].effect).toEqual({
+      kind: 'strike',
+      attackBonus: 0,
+      damageBonus: 0,
+      element: 'lightning',
+    });
+    for (const [item, effect, message] of [
+      ['{ name: Brand, element: fire }', undefined, /element requires equip/],
+      ['{ name: Brand, equip: { str: 1 }, element: ice }', undefined, /element must be one of/],
+      ['Brand', '{ kind: strike, element: ice }', /effect\.element must be one of/],
+      ['Brand', '{ kind: strike }', /at least one positive unless it sets an element/],
+      [
+        'Brand',
+        '{ kind: buff, status: regen, rounds: 1, amount: 1, element: fire }',
+        /unknown field 'element'/,
+      ],
+    ] as const)
+      expect(elementBook(item, effect).errors.join('\n')).toMatch(message);
+  });
+});
 describe('enemy abilities', () => {
   it.each([
     ['heavy', /abilities must be a list/],

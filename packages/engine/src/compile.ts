@@ -2,6 +2,7 @@ import { parse as parseYaml } from 'yaml';
 import { evaluate, FUNCTIONS, nameArg, parseExpr, splitRef, walkExpr } from './expr';
 import { parsePassages, walkNodes } from './passage';
 import { isBuffKind, isDebuffKind, positiveWhole } from './statuses';
+import { DAMAGE_ELEMENTS, ELEMENT_AFFINITIES, isDamageElement } from './elements';
 import {
   ENEMY_STATS,
   FIXED_ENEMY_STATS,
@@ -94,6 +95,7 @@ function fixedEnemy(id: string, def: Obj, error: (message: string) => void): Ene
   if (portrait) enemy.portrait = portrait;
   readEnemyNumbers(id, def, enemy, FIXED_ENEMY_STATS, error);
   if (def.abilities !== undefined) enemy.abilities = readEnemyAbilities(id, def.abilities, error);
+  readEnemyAffinities(id, def, enemy, error);
   const damage = def.damage;
   if (damage === undefined) return enemy;
   if (typeof damage === 'number' && Number.isSafeInteger(damage) && damage >= 1) {
@@ -117,6 +119,37 @@ function fixedEnemy(id: string, def: Obj, error: (message: string) => void): Ene
     error(`Enemy '${id}' damage exceeds the safe integer range`);
   else enemy.damage = { count, sides, modifier };
   return enemy;
+}
+
+function readEnemyAffinities(
+  id: string,
+  def: Obj,
+  enemy: EnemyDef,
+  error: (message: string) => void,
+): void {
+  const seen = new Set<string>();
+  for (const affinity of ELEMENT_AFFINITIES) {
+    const value = def[affinity];
+    if (value === undefined) continue;
+    if (
+      !Array.isArray(value) ||
+      !value.length ||
+      !value.every(isDamageElement) ||
+      new Set(value).size !== value.length
+    ) {
+      error(
+        `Enemy '${id}' ${affinity} must be a nonempty list of distinct elements (${DAMAGE_ELEMENTS.join(', ')})`,
+      );
+      continue;
+    }
+    const repeated = value.find((element) => seen.has(element));
+    if (repeated) {
+      error(`Enemy '${id}' lists '${repeated}' in more than one of weak, resist and immune`);
+      continue;
+    }
+    for (const element of value) seen.add(element);
+    enemy[affinity] = value;
+  }
 }
 
 function readEnemyAbilities(
@@ -227,7 +260,16 @@ export function compileBestiary(yamlText: string): {
     const before = errors.length;
     const error = (message: string) => errors.push(message);
     for (const key of Object.keys(def)) {
-      if (!['name', 'portrait', 'growth', 'abilities', ...ENEMY_STATS].includes(key))
+      if (
+        ![
+          'name',
+          'portrait',
+          'growth',
+          'abilities',
+          ...ELEMENT_AFFINITIES,
+          ...ENEMY_STATS,
+        ].includes(key)
+      )
         error(`Stock enemy '${id}' has unknown field '${key}'`);
     }
     if (typeof def.name !== 'string' || !def.name.trim()) error(`Stock enemy '${id}' needs a name`);
@@ -400,10 +442,10 @@ export function compileBook(
       err('book.yaml', `${label}.effect must be a mapping`);
       continue;
     }
-    const { kind, status, rounds, amount, attackBonus = 0, damageBonus = 0 } = effect;
+    const { kind, status, rounds, amount, attackBonus = 0, damageBonus = 0, element } = effect;
     const fields =
       kind === 'strike'
-        ? ['kind', 'attackBonus', 'damageBonus']
+        ? ['kind', 'attackBonus', 'damageBonus', 'element']
         : ['kind', 'status', 'rounds', ...(status === 'stun' ? [] : ['amount'])];
     for (const key of Object.keys(effect)) {
       if (!fields.includes(key)) err('book.yaml', `${label}.effect has unknown field '${key}'`);
@@ -413,15 +455,19 @@ export function compileBook(
       if (
         !(attackBonus === 0 || positiveWhole(attackBonus)) ||
         !(damageBonus === 0 || positiveWhole(damageBonus)) ||
-        (attackBonus === 0 && damageBonus === 0)
+        (attackBonus === 0 && damageBonus === 0 && element === undefined)
       ) {
         err(
           'book.yaml',
-          `${label} strike requires non-negative whole bonuses, at least one positive`,
+          `${label} strike requires non-negative whole bonuses, at least one positive unless it sets an element`,
         );
         continue;
       }
-      parsed = { kind, attackBonus, damageBonus };
+      if (element !== undefined && !isDamageElement(element)) {
+        err('book.yaml', `${label}.effect.element must be one of ${DAMAGE_ELEMENTS.join(', ')}`);
+        continue;
+      }
+      parsed = { kind, attackBonus, damageBonus, ...(element === undefined ? {} : { element }) };
     } else if (
       kind === 'buff' &&
       isBuffKind(status) &&
@@ -619,6 +665,13 @@ export function compileBook(
           } else equip[stat] = value;
         }
         item.equip = equip;
+      }
+      if (def.element !== undefined) {
+        if (!isDamageElement(def.element))
+          err('book.yaml', `Item '${id}' element must be one of ${DAMAGE_ELEMENTS.join(', ')}`);
+        else if (def.equip === undefined)
+          err('book.yaml', `Item '${id}' element requires equip; only gear sets attack elements`);
+        else item.element = def.element;
       }
       items.push(item);
     } else err('book.yaml', `Item '${id}' must be a name or a mapping`);

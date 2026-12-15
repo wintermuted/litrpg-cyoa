@@ -69,6 +69,9 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   show their remaining rounds in combat; the Cave rat can poison on hit.
   [Player skills](docs/story-format.md#player-skills) unlock through origins or leveling
   and can add stronger strikes, temporary buffs or enemy debuffs, with cooldowns or per-fight limits.
+  [Elemental damage](docs/story-format.md#elemental-damage) lets gear and strikes deal fire, frost,
+  lightning or poison damage; enemies can be weak to, resist or be immune to an element, and the log calls out
+  super-effective, resisted and immune hits. The Sunken Vault's torch is a fire weapon, and its goblin is weak to fire.
 - **Battler** at `#/battler`: pick a story opponent and its book's character
   or origin, or choose a [stock enemy](docs/story-format.md#combat-encounters) at level 1–10
   with a default practice character who carries a Battle tonic. Preview estimated win/loss odds and average rounds
@@ -89,7 +92,8 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   Filter the bestiary by source and fight status, or sort by name, starting HP or fight count.
   Undefeated means fought at least once with no losses across levels or origins.
   Unfought portraits are silhouettes and list stats stay unknown until your first fight;
-  battle setup always shows the full stats. Filters and sorting stay in place when you return
+  battle setup always shows the full stats, but elemental weaknesses and resistances appear only after
+  your first fight (the Balance lab always lists them). Filters and sorting stay in place when you return
   from a fight, and reset when you leave Battler or reload. The bestiary tracks practice results by opponent and setup, and Gauntlet tracks finished
   runs and your personal best. Battler records are stored in this browser and can be
   reset without affecting story or campaign saves.

@@ -13,6 +13,7 @@ import {
   consumeItem,
   type PlaytestEdits,
 } from './engine';
+import { applyAffinity } from './elements';
 import { createRng } from './rng';
 import { combatSkillAvailability, learnedSkills } from './skills';
 import {
@@ -25,7 +26,7 @@ import {
   TEST_YAML,
   testBook,
 } from './testFixtures';
-import type { GameState } from './types';
+import type { BookDef, GameState } from './types';
 
 const book = testBook();
 const choiceId = (s: GameState, text: string) => {
@@ -36,6 +37,89 @@ const choiceId = (s: GameState, text: string) => {
 const checkId = (s: GameState, label: string) => s.scene.checks.find((c) => c.label === label)!.id;
 
 describe('engine', () => {
+  it('scales hits by elemental affinity after crits and flat bonuses, and keeps saves valid', () => {
+    const elemental = (affinity: string) =>
+      combatBook(
+        COMBAT_YAML.replace(
+          '  potion: { name: Potion, heal: 4 }',
+          '  potion: { name: Potion, heal: 4 }\n  brand: { name: Brand, equip: { str: 1 }, element: fire }',
+        ).replace('hp: 20, attack: 0', `hp: 100, ${affinity}, attack: 0`) +
+          SKILLS_YAML.replace('damageBonus: 3 }', 'damageBonus: 3, element: frost }'),
+      );
+    const armed = (book: BookDef) => {
+      const start = newGame(book, 42, 'guard');
+      start.inventory.brand = 1;
+      start.equipment = 'brand';
+      return start;
+    };
+    const attack = { kind: 'attack' } as const;
+    const lastLine = (state: GameState) =>
+      state.combat?.log.find((line) => line.includes('Attack'));
+
+    const weakToFire = elemental('weak: [fire]');
+    const bare = combatAction(weakToFire, newGame(weakToFire, 42, 'guard'), attack, 'max');
+    expect(lastLine(bare)).toBe('Round 1: Attack 22 vs 10: critical hit, dealt 14 damage.');
+    const burned = combatAction(weakToFire, armed(weakToFire), attack, 'max');
+    // 2d6 crit (12) + STR 3 = 15, then ×1.5 rounded up.
+    expect(lastLine(burned)).toBe(
+      'Round 1: Attack 23 vs 10: critical hit, dealt 23 fire damage (super effective).',
+    );
+    expect(burned.combat?.hp).toBe(77);
+    expect(burned.combat?.events).toContainEqual({
+      kind: 'attack',
+      attacker: 'player',
+      roll: 20,
+      damage: 23,
+      element: 'fire',
+      affinity: 'weak',
+    });
+    const frostStrike = combatAction(
+      weakToFire,
+      armed(weakToFire),
+      { kind: 'skill', skill: 'cleave' },
+      'max',
+    );
+    expect(lastLine(frostStrike)).toBe(
+      'Round 1: Attack 25 vs 10: critical hit, dealt 18 frost damage.',
+    );
+
+    expect(
+      lastLine(
+        combatAction(
+          elemental('resist: [fire]'),
+          armed(elemental('resist: [fire]')),
+          attack,
+          'max',
+        ),
+      ),
+    ).toBe('Round 1: Attack 23 vs 10: critical hit, dealt 7 fire damage (resisted).');
+    const immune = elemental('immune: [fire]');
+    const shrugged = combatAction(immune, armed(immune), attack, 'max');
+    expect(lastLine(shrugged)).toBe(
+      'Round 1: Attack 23 vs 10: critical hit, dealt 0 fire damage (immune).',
+    );
+    expect(shrugged.combat?.hp).toBe(100);
+    const bludgeoned = elemental('weak: [physical]');
+    expect(lastLine(combatAction(bludgeoned, newGame(bludgeoned, 42), attack, 'max'))).toBe(
+      'Round 1: Attack 22 vs 10: critical hit, dealt 21 physical damage (super effective).',
+    );
+    expect([1, 5].map((damage) => applyAffinity(damage, 'resist'))).toEqual([1, 2]);
+    expect(applyAffinity(1, 'weak')).toBe(2);
+
+    const saved = checkSave(weakToFire, JSON.parse(JSON.stringify(burned)));
+    if (!saved.ok) throw new Error(saved.reason);
+    expect(combatAction(weakToFire, saved.state, attack)).toEqual(
+      combatAction(weakToFire, burned, attack),
+    );
+    const damaged = structuredClone(burned);
+    damaged.combat!.events!.push({
+      kind: 'attack',
+      attacker: 'player',
+      roll: 5,
+      element: 'ice' as never,
+    });
+    expect(checkSave(weakToFire, damaged).ok).toBe(false);
+  });
   it('uses the regular attack rules for strikes and persists cooldowns and charges', () => {
     const book = combatBook(COMBAT_YAML + SKILLS_YAML);
     const skill = { kind: 'skill', skill: 'cleave' } as const;
