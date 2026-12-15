@@ -53,6 +53,13 @@ describe('combat status items', () => {
     ['inflicts: { status: poison, rounds: 2 }', 'inflicts.amount'],
     ['inflicts: { status: stun, rounds: 1, amount: 1 }', "unknown field 'amount'"],
     ['inflicts: { status: stun, rounds: 1, chance: 1 }', "unknown field 'chance'"],
+    ['inflicts: { status: regen, rounds: 1, amount: 1 }', 'inflicts.status'],
+    ['cures: [strengthened]', 'cures must be'],
+    ['buffs: []', 'buffs must be a mapping'],
+    ['buffs: { status: poison, rounds: 1, amount: 1 }', 'buffs.status'],
+    ['buffs: { status: regen, rounds: 0, amount: 1 }', 'buffs.rounds'],
+    ['buffs: { status: regen, rounds: 2, amount: 1.5 }', 'buffs.amount'],
+    ['buffs: { status: fortified, rounds: 1, amount: 1, target: enemy }', "unknown field 'target'"],
   ])('rejects invalid item effects: %s', (effect, message) => {
     const { book, errors } = itemStory(`  item: { ${effect} }`);
     expect(book).toBeUndefined();
@@ -124,6 +131,66 @@ describe('combat status items', () => {
       stats: { hp: 9 },
       inventory: { tonic: 0, antidote: 1 },
     });
+  });
+
+  it('applies attack and defense buffs from the next round, through their final tick', () => {
+    const { book, errors } = story(
+      '{ name: Guard, hp: 20, attack: 7, defense: 5, damage: 1 }',
+      stockEnemies,
+      `items:
+    tonic: { buffs: { status: strengthened, rounds: 2, amount: 3 } }
+    ward: { buffs: { status: fortified, rounds: 1, amount: 2 } }
+inventory: { tonic: 1, ward: 1 }
+`,
+    );
+    if (!book) throw new Error(errors.join('\n'));
+    const start = newGame(book, 19);
+    const tonic = { kind: 'item', item: 'tonic' } as const;
+    expect(combatAction(book, start, tonic).rng).toBe(
+      combatAction(book, start, { kind: 'defend' }).rng,
+    );
+    const empowered = combatAction(book, start, tonic, 4);
+    const warded = combatAction(book, empowered, { kind: 'item', item: 'ward' }, 4);
+    expect(warded.stats.hp).toBe(18);
+    expect(warded.inventory).toMatchObject({ tonic: 0, ward: 0 });
+    if (!warded.combat) throw new Error('Expected combat');
+    applyStatus(warded.combat, 'player', { kind: 'strengthened', rounds: 1, amount: 1 });
+    applyStatus(warded.combat, 'player', { kind: 'weakened', rounds: 1, amount: 2 });
+    const restored = checkSave(book, JSON.parse(JSON.stringify(warded)));
+    if (!restored.ok) throw new Error(restored.reason);
+    const attack = { kind: 'attack' } as const;
+    const next = combatAction(book, restored.state, attack, 4);
+    expect(next).toEqual(combatAction(book, warded, attack, 4));
+    expect(next.combat?.log.slice(-2)).toEqual([
+      'Round 3: Attack 5 vs 5: dealt 5 damage.',
+      'Round 3: Guard attack 11 vs 12: missed.',
+    ]);
+    expect(next.combat?.statuses?.player).toEqual([]);
+  });
+
+  it('regenerates after damage without reviving and is not removed by cures: all', () => {
+    const { book, errors } = itemStory(
+      '  salve: { buffs: { status: regen, rounds: 2, amount: 5 } }\n  antidote: { cures: all }',
+      'inventory: { salve: 1, antidote: 1 }\n',
+    );
+    if (!book) throw new Error(errors.join('\n'));
+    const start = newGame(book, 1);
+    start.stats.hp = 18;
+    const active = combatAction(book, start, { kind: 'item', item: 'salve' }, 'min');
+    expect(active.stats.hp).toBe(18);
+    if (!active.combat) throw new Error('Expected combat');
+    applyStatus(active.combat, 'player', { kind: 'poison', rounds: 2, amount: 2 });
+    const next = combatAction(book, active, { kind: 'defend' }, 'min');
+    expect(next.stats.hp).toBe(20);
+    expect(next.combat?.log.slice(-4, -2)).toEqual([
+      'Round 2: Status: You take 2 poison damage.',
+      'Round 2: Status: Regeneration restored 4 health.',
+    ]);
+    next.stats.hp = 2;
+    expect(combatAction(book, next, { kind: 'defend' }, 'min').scene.passageId).toBe('lost');
+    const cured = combatAction(book, next, { kind: 'item', item: 'antidote' }, 'min');
+    expect(cured.stats.hp).toBe(7);
+    expect(cured.combat?.statuses?.player).toEqual([]);
   });
 });
 

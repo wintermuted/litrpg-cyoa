@@ -26,8 +26,13 @@ export const STOCK_CHARACTER: BookDef = {
   items: [
     { id: 'potion', name: 'Healing potion', heal: 4 },
     { id: 'antidote', name: 'Antidote', cures: ['poison'] },
+    {
+      id: 'battle-tonic',
+      name: 'Battle tonic',
+      buffs: { kind: 'strengthened', rounds: 2, amount: 2 },
+    },
   ],
-  inventory: { potion: 1, antidote: 1 },
+  inventory: { potion: 1, antidote: 1, 'battle-tonic': 1 },
   enemies: [],
   flags: {},
   triggers: [],

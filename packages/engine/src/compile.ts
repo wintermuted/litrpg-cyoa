@@ -1,7 +1,7 @@
 import { parse as parseYaml } from 'yaml';
 import { evaluate, FUNCTIONS, nameArg, parseExpr, splitRef, walkExpr } from './expr';
 import { parsePassages, walkNodes } from './passage';
-import { isStatusKind } from './statuses';
+import { isBuffKind, isDebuffKind, positiveWhole } from './statuses';
 import {
   ENEMY_STATS,
   FIXED_ENEMY_STATS,
@@ -170,7 +170,7 @@ function readEnemyAbilities(
     }
     if (kind === 'inflict') {
       const { status, chance } = entry;
-      if (!isStatusKind(status)) {
+      if (!isDebuffKind(status)) {
         error(`${where}.status must be 'poison', 'bleed', 'stun' or 'weakened'`);
         continue;
       }
@@ -449,7 +449,7 @@ export function compileBook(
         else if (
           Array.isArray(cures) &&
           cures.length > 0 &&
-          cures.every(isStatusKind) &&
+          cures.every(isDebuffKind) &&
           new Set(cures).size === cures.length
         )
           item.cures = cures;
@@ -465,13 +465,11 @@ export function compileBook(
         if (!isObj(inflicts)) err('book.yaml', `${where} must be a mapping`);
         else {
           const { status, rounds, amount } = inflicts;
-          const positiveWhole = (value: unknown): value is number =>
-            isNum(value) && Number.isSafeInteger(value) && value > 0;
           for (const key of Object.keys(inflicts)) {
             if (key !== 'status' && key !== 'rounds' && (key !== 'amount' || status === 'stun'))
               err('book.yaml', `${where} has unknown field '${key}'`);
           }
-          if (!isStatusKind(status))
+          if (!isDebuffKind(status))
             err('book.yaml', `${where}.status must be 'poison', 'bleed', 'stun' or 'weakened'`);
           else if (!positiveWhole(rounds))
             err('book.yaml', `${where}.rounds must be a positive whole number`);
@@ -479,6 +477,25 @@ export function compileBook(
           else if (!positiveWhole(amount))
             err('book.yaml', `${where}.amount must be a positive whole number`);
           else item.inflicts = { kind: status, rounds, amount };
+        }
+      }
+      if (def.buffs !== undefined) {
+        const where = `Item '${id}' buffs`;
+        const buffs = def.buffs;
+        if (!isObj(buffs)) err('book.yaml', `${where} must be a mapping`);
+        else {
+          const { status, rounds, amount } = buffs;
+          for (const key of Object.keys(buffs)) {
+            if (key !== 'status' && key !== 'rounds' && key !== 'amount')
+              err('book.yaml', `${where} has unknown field '${key}'`);
+          }
+          if (!isBuffKind(status))
+            err('book.yaml', `${where}.status must be 'strengthened', 'fortified' or 'regen'`);
+          else if (!positiveWhole(rounds))
+            err('book.yaml', `${where}.rounds must be a positive whole number`);
+          else if (!positiveWhole(amount))
+            err('book.yaml', `${where}.amount must be a positive whole number`);
+          else item.buffs = { kind: status, rounds, amount };
         }
       }
       if (def.equip !== undefined) {

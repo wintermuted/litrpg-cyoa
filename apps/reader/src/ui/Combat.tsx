@@ -4,6 +4,8 @@ import { createPortal } from 'react-dom';
 import {
   combatItemUnavailableReason,
   formatEnemyDamage,
+  isBuffKind,
+  isCombatItem,
   statusNames,
   type BookDef,
   type CombatAction,
@@ -27,13 +29,13 @@ const NO_STEPS: readonly number[] = [];
 /** How long a finished fight stays on the battlefield before the outcome appears. */
 export const FINALE_MS = 3000;
 
-function describeCombatItem({ heal, cures, inflicts }: ItemDef) {
+function describeCombatItem({ heal, cures, inflicts, buffs }: ItemDef) {
   const effects: string[] = [];
   if (heal) effects.push(`Heals ${heal} HP`);
   if (cures)
     effects.push(
       cures === 'all'
-        ? 'Cures all statuses'
+        ? 'Cures all debuffs'
         : `Cures ${cures.map((kind) => statusNames[kind]).join(', ')}`,
     );
   if (inflicts) {
@@ -46,6 +48,18 @@ function describeCombatItem({ heal, cures, inflicts }: ItemDef) {
           : `, ${amount} damage/round`;
     effects.push(
       `Inflicts ${statusNames[kind]} on enemy (${rounds} ${rounds === 1 ? 'round' : 'rounds'}${detail})`,
+    );
+  }
+  if (buffs) {
+    const { kind, rounds, amount } = buffs;
+    const benefit =
+      kind === 'strengthened'
+        ? `+${amount} attack and damage`
+        : kind === 'fortified'
+          ? `+${amount} defense`
+          : `${amount} HP per round`;
+    effects.push(
+      `Grants ${statusNames[kind]} (${rounds} ${rounds === 1 ? 'round' : 'rounds'}, ${benefit})`,
     );
   }
   return effects.join(' · ');
@@ -292,7 +306,7 @@ export function CombatEncounter({
   const combat = state.combat;
   const enemy = book.enemies.find((entry) => entry.id === combat?.enemy);
   if (!combat || !enemy) return null;
-  const combatItems = book.items.filter((item) => item.heal || item.cures || item.inflicts);
+  const combatItems = book.items.filter(isCombatItem);
 
   return (
     <section
@@ -461,6 +475,7 @@ function StatusBadges({ label, statuses }: { label: string; statuses?: CombatSta
     <ul className="combat-statuses" aria-label={label}>
       {statuses.map(({ kind, rounds }) => (
         <li key={kind}>
+          {isBuffKind(kind) && 'Buff: '}
           {statusNames[kind]} · {rounds} {rounds === 1 ? 'round' : 'rounds'}
         </li>
       ))}
