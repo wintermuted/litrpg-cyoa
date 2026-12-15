@@ -188,7 +188,7 @@ export function App() {
             </main>
           )
         ) : (
-          <Library books={books} campaigns={campaigns} />
+          <Library books={books} campaigns={campaigns} stockEnemies={stockEnemies} />
         )}
       </div>
       {!inBattle && (

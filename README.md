@@ -24,8 +24,11 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   unrelated URL parameters.
 - **Equippable gear** with stat bonuses and penalties that affect choices, checks and combat.
 - **Ending collections** that remember discovered endings across runs without spoiling the rest.
-- **Library progress** with active-run status, named endings found and a Continue or Start action.
-  Continue resumes the autosave, or the newest active save slot if there is no active autosave.
+- **Continue playing** gathers active book, campaign and Delve runs above the existing shelves.
+  Book cards resume the active autosave or the newest active manual slot. Campaign cards open the
+  current adventure, and the Delve card opens the saved seed. The shelf is hidden when there is
+  nothing to resume.
+- **Library progress** shows book run status, named endings found and a Continue or Start action.
   Progress stays in this browser; incompatible older saves are left intact, and books without
   named endings simply show their run status. The library only reads progress, including in `?debug`.
 - **Reading settings** for app-wide text size, line spacing, light/dark/sepia themes and reduced
