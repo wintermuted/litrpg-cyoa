@@ -834,7 +834,7 @@ describe("The Tidewardens' Chalice campaign", () => {
       title: 'Claimed by the Deep',
       from: 'plinth' as const,
       finish: (game: GameState) => fight(path(game, 'nessa', 'nessa_fight'), 'defend'),
-      consequence: undefined,
+      consequence: 'You never came back up. Beneath the chapel, the bell tolls on.',
     },
   ])(
     'reaches $title and records it on the hub',
@@ -848,7 +848,7 @@ describe("The Tidewardens' Chalice campaign", () => {
       expect(done.adventures.bell).toEqual({ status: 'completed', ending });
       expect(campaignFinished(done)).toBe(true);
       const lines = campaignConsequences(campaign, done);
-      if (consequence) expect(lines).toContain(consequence);
+      expect(lines).toContain(consequence);
       expect(lines).not.toContain('The Chalice of the Tide is in your pack. It hums like the sea.');
     },
   );

@@ -56,3 +56,7 @@ consequences:
       if: ending(bell) == "sold",
       text: Magister Orlo sailed away with the chalice. Saltmere is underwater.,
     }
+  - {
+      if: ending(bell) == "drowned",
+      text: 'You never came back up. Beneath the chapel, the bell tolls on.',
+    }
