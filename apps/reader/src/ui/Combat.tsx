@@ -10,12 +10,16 @@ import {
   isBuffKind,
   isCombatItem,
   learnedSkills,
+  skillEffects,
   statusNames,
   type BookDef,
   type CombatAction,
+  type CombatBuff,
+  type CombatDebuff,
   type CombatStatus,
   type GameState,
   type ItemDef,
+  type SkillDef,
 } from '@litrpg-cyoa/engine';
 import {
   centerOf,
@@ -33,6 +37,26 @@ const NO_STEPS: readonly number[] = [];
 /** How long a finished fight stays on the battlefield before the outcome appears. */
 export const FINALE_MS = 3000;
 
+function describeInflict({ kind, rounds, amount }: CombatDebuff, onHit = false) {
+  const detail =
+    kind === 'stun'
+      ? ''
+      : kind === 'weakened'
+        ? `, −${amount} to attack`
+        : `, ${amount} damage/round`;
+  return `${onHit ? 'On hit: ' : ''}Inflicts ${statusNames[kind]} on enemy (${rounds} ${rounds === 1 ? 'round' : 'rounds'}${detail})`;
+}
+
+function describeBuff({ kind, rounds, amount }: CombatBuff) {
+  const benefit =
+    kind === 'strengthened'
+      ? `+${amount} attack and damage`
+      : kind === 'fortified'
+        ? `+${amount} defense`
+        : `${amount} HP per round`;
+  return `Grants ${statusNames[kind]} (${rounds} ${rounds === 1 ? 'round' : 'rounds'}, ${benefit})`;
+}
+
 function describeCombatItem({ heal, cures, inflicts, buffs }: ItemDef) {
   const effects: string[] = [];
   if (heal) effects.push(`Heals ${heal} HP`);
@@ -42,31 +66,35 @@ function describeCombatItem({ heal, cures, inflicts, buffs }: ItemDef) {
         ? 'Cures all debuffs'
         : `Cures ${cures.map((kind) => statusNames[kind]).join(', ')}`,
     );
-  if (inflicts) {
-    const { kind, rounds, amount } = inflicts;
-    const detail =
-      kind === 'stun'
-        ? ''
-        : kind === 'weakened'
-          ? `, −${amount} to attack`
-          : `, ${amount} damage/round`;
-    effects.push(
-      `Inflicts ${statusNames[kind]} on enemy (${rounds} ${rounds === 1 ? 'round' : 'rounds'}${detail})`,
-    );
-  }
-  if (buffs) {
-    const { kind, rounds, amount } = buffs;
-    const benefit =
-      kind === 'strengthened'
-        ? `+${amount} attack and damage`
-        : kind === 'fortified'
-          ? `+${amount} defense`
-          : `${amount} HP per round`;
-    effects.push(
-      `Grants ${statusNames[kind]} (${rounds} ${rounds === 1 ? 'round' : 'rounds'}, ${benefit})`,
-    );
-  }
+  if (inflicts) effects.push(describeInflict(inflicts));
+  if (buffs) effects.push(describeBuff(buffs));
   return effects.join(' · ');
+}
+
+function describeSkill(book: BookDef, state: GameState, skill: SkillDef) {
+  const effects = skillEffects(skill);
+  const strikes = effects.some(({ kind }) => kind === 'strike');
+  return effects
+    .map((effect) => {
+      switch (effect.kind) {
+        case 'heal':
+          return `Heals ${effect.amount} HP`;
+        case 'buff':
+          return describeBuff(effect.status);
+        case 'strike': {
+          const element = attackElement(book, state, skill);
+          const bonuses = [
+            effect.attackBonus ? `+${effect.attackBonus} attack` : '',
+            effect.damageBonus ? `+${effect.damageBonus} damage` : '',
+          ].filter(Boolean);
+          const damage = `${elementNames[element]} damage`;
+          return bonuses.length ? `Strike: ${bonuses.join(', ')} (${damage})` : `Strike: ${damage}`;
+        }
+        case 'inflict':
+          return describeInflict(effect.status, strikes);
+      }
+    })
+    .join(' · ');
 }
 
 function maxHealthOf(book: BookDef, state: GameState) {
@@ -408,8 +436,6 @@ export function CombatEncounter({
               <legend>Skills</legend>
               {skills.map((skill) => {
                 const { remaining, reason } = combatSkillAvailability(skill, state);
-                const element =
-                  skill.effect.kind === 'strike' ? attackElement(book, state, skill) : undefined;
                 return (
                   <button
                     key={skill.id}
@@ -417,9 +443,9 @@ export function CombatEncounter({
                     onClick={() => onAction({ kind: 'skill', skill: skill.id })}
                   >
                     <span>{skill.name}</span>
+                    <small>{skill.description}</small>
                     <small>
-                      {skill.description}
-                      {element && element !== 'physical' && ` · ${elementNames[element]} damage`}
+                      {describeSkill(book, state, skill)}
                       {remaining !== undefined &&
                         ` · ${remaining} ${remaining === 1 ? 'use' : 'uses'} left`}
                       {reason && ` · ${reason}`}

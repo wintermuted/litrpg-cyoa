@@ -36,6 +36,47 @@ describe('book compiler', () => {
       expect(errorsFor(COMBAT_MD, yaml.replace(from, to))).toContain(error);
   });
 
+  it('accepts a heal or a non-empty effect list and rejects ambiguous or invalid effects', () => {
+    const yaml = COMBAT_YAML + SKILLS_YAML;
+    const strike = 'effect: { kind: strike, attackBonus: 2, damageBonus: 3 }';
+    const heal = '{ kind: heal, amount: 4 }';
+    const combo = `effects: [${heal}, { kind: strike, element: frost }]`;
+    expect(
+      compileFixture(yaml.replace(strike, `effect: ${heal}`), COMBAT_MD).book?.skills?.[0],
+    ).toMatchObject({ effect: { kind: 'heal', amount: 4 } });
+    expect(compileFixture(yaml.replace(strike, combo), COMBAT_MD).book?.skills?.[0]).toMatchObject({
+      effects: [
+        { kind: 'heal', amount: 4 },
+        { kind: 'strike', attackBonus: 0, damageBonus: 0, element: 'frost' },
+      ],
+    });
+
+    for (const [invalid, error] of [
+      ['', 'exactly one of effect or effects'],
+      [`${strike}\n    ${combo}`, 'exactly one of effect or effects'],
+      ['effects: []', 'non-empty list'],
+      ['effects: null', 'non-empty list'],
+      ['effects: [null]', '.effects[0] must be a mapping'],
+      ['effect: { kind: heal, amount: 0 }', '.amount must be a positive whole number'],
+      [
+        'effects: [{ kind: strike, damageBonus: 1 }, { kind: strike, element: frost }]',
+        'one strike',
+      ],
+      ['effect: { kind: strike, damageBonus: null, element: frost }', 'non-negative whole bonuses'],
+      [
+        'effects: [{ kind: strike, attackBonus: "2", damageBonus: 3 }]',
+        'non-negative whole bonuses',
+      ],
+    ])
+      expect(errorsFor(COMBAT_MD, yaml.replace(strike, invalid))).toContain(error);
+
+    for (const id of ['__proto__', 'constructor', 'prototype']) {
+      expect(errorsFor(COMBAT_MD, yaml.replace('  cleave:', `  ${id}:`))).toContain(
+        `Invalid skill id '${id}'`,
+      );
+    }
+  });
+
   it('compiles merchants and validates prices, currency, stock and passage shop directives', () => {
     const merchants = `
 merchants:

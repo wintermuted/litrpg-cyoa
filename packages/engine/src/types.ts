@@ -101,6 +101,7 @@ export interface EnemyDef {
   fleeDc: number;
   xp?: number;
   level?: number;
+  stockId?: string;
   abilities?: EnemyAbility[];
   /** Disjoint lists of elements that deal extra, reduced or no damage to this enemy. */
   weak?: DamageElement[];
@@ -110,7 +111,7 @@ export interface EnemyDef {
 
 export type EnemyStat = 'hp' | 'attack' | 'defense' | 'damage' | 'fleeDc';
 
-export interface StockEnemy extends Omit<EnemyDef, 'level' | 'xp'> {
+export interface StockEnemy extends Omit<EnemyDef, 'level' | 'xp' | 'stockId'> {
   growth: Partial<Record<EnemyStat, number>>;
 }
 
@@ -151,17 +152,19 @@ export type CombatAction =
   | { kind: 'item'; item: string }
   | { kind: 'skill'; skill: string };
 
-export interface SkillDef {
+export type SkillEffect =
+  | { kind: 'heal'; amount: number }
+  | { kind: 'buff'; status: CombatBuff }
+  | { kind: 'strike'; attackBonus: number; damageBonus: number; element?: DamageElement }
+  | { kind: 'inflict'; status: CombatDebuff };
+
+export type SkillDef = {
   id: string;
   name: string;
   description: string;
   cooldown?: number;
   usesPerFight?: number;
-  effect:
-    | { kind: 'strike'; attackBonus: number; damageBonus: number; element?: DamageElement }
-    | { kind: 'buff'; status: CombatBuff }
-    | { kind: 'inflict'; status: CombatDebuff };
-}
+} & ({ effect: SkillEffect; effects?: never } | { effects: SkillEffect[]; effect?: never });
 
 export type StoryNode =
   | { kind: 'text'; text: string }
@@ -447,6 +450,17 @@ export interface CampaignAdventureDef {
   imports: CampaignImport[];
 }
 
+/** Literal text or a `{{campaign expression}}` in a consequence line. */
+export type ConsequencePart = { text: string } | { expr: Expr; source: string };
+
+/** A line shown on the campaign hub while its condition holds. */
+export interface CampaignConsequence {
+  if?: CampaignCondition;
+  /** Source text, including any `{{interpolation}}`. */
+  text: string;
+  parts: ConsequencePart[];
+}
+
 export interface CampaignDef {
   slug: string;
   title: string;
@@ -462,6 +476,8 @@ export interface CampaignDef {
   origins: string[];
   state: Record<string, Value>;
   adventures: CampaignAdventureDef[];
+  /** Hub lines describing what has carried over, in file order. */
+  consequences: CampaignConsequence[];
   version: string;
 }
 

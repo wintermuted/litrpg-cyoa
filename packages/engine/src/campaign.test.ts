@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   abandonAdventure,
+  campaignConsequences,
   campaignFinished,
   checkCampaignSave,
   commitAdventure,
@@ -307,6 +308,71 @@ describe('campaign play', () => {
     expect(rewound.checkpoints).toHaveLength(1);
     const start = rewindCampaign(campaign, save, 0);
     expect(start).toEqual(newCampaign(campaign, books));
+  });
+});
+
+describe('campaign consequences', () => {
+  const withConsequences = (consequences: string) =>
+    compileCampaign('test', `${CAMPAIGN}\nconsequences:\n${consequences}`, books);
+
+  it('shows lines whose conditions hold, with campaign state interpolated', () => {
+    const { campaign, errors } = withConsequences(`
+  - { if: path == "greedy", text: You kept the whole take. }
+  - { if: trust >= 2, text: 'Your ally trusts you ({{trust}}).' }
+  - { if: 'completed(heist) && player.origin == "sage"', text: The sage remembers. }
+  - text: 'Path: {{path}}'
+`);
+    expect(errors).toEqual([]);
+    const fresh = newCampaign(campaign!, books, 'sage');
+    expect(campaignConsequences(campaign!, fresh)).toEqual(['Path: none']);
+    const honest = commitAdventure(campaign!, books, playHeist(fresh, 'honest'));
+    expect(campaignConsequences(campaign!, honest)).toEqual([
+      'Your ally trusts you (2).',
+      'The sage remembers.',
+      'Path: honest',
+    ]);
+    const greedy = commitAdventure(campaign!, books, playHeist(fresh, 'greedy'));
+    expect(campaignConsequences(campaign!, greedy)).toEqual([
+      'You kept the whole take.',
+      'The sage remembers.',
+      'Path: greedy',
+    ]);
+  });
+
+  it('keeps the campaign version when only consequences change', () => {
+    expect(withConsequences('  - text: Anything.').campaign!.version).toBe(compiled().version);
+    expect(compiled().consequences).toEqual([]);
+  });
+
+  it('rejects unknown state, adventures, keys and malformed entries', () => {
+    const { campaign, errors } = withConsequences(`
+  - { if: mystery > 1, text: Unknown state. }
+  - { if: completed(ghost), text: Unknown adventure. }
+  - { if: 'path ==', text: Bad expression. }
+  - { if: path == "x", text: 'Rolled {{1d6}}' }
+  - { if: path == "x", text: 'Unclosed {{path' }
+  - { if: path == "x", txt: Typo. }
+  - { if: path == "x", text: '' }
+  - Just a string.
+`);
+    expect(campaign).toBeUndefined();
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("consequences[0].if: unknown campaign state 'mystery'"),
+        expect.stringContaining(
+          "consequences[1].if: completed() needs an adventure id, not 'ghost'",
+        ),
+        expect.stringContaining('consequences[2].if:'),
+        expect.stringContaining('consequences[3].text: dice rolls are not allowed'),
+        expect.stringContaining('consequences[4].text: unclosed interpolation'),
+        expect.stringContaining("consequences[5]: unknown key 'txt'"),
+        expect.stringContaining('consequences[6].text must be non-empty text'),
+        expect.stringContaining('consequences[7] must be a mapping'),
+      ]),
+    );
+    expect(
+      compileCampaign('test', `${CAMPAIGN}\nconsequences: { text: Nope }`, books).errors,
+    ).toEqual([expect.stringContaining("'consequences' must be a list")]);
   });
 });
 

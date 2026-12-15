@@ -1,3 +1,4 @@
+import { skillEffects } from './skills';
 import type {
   BookDef,
   DamageElement,
@@ -50,7 +51,8 @@ export function attackElement(
   state: Pick<GameState, 'equipment'>,
   skill?: SkillDef,
 ): DamageElement {
-  if (skill?.effect.kind === 'strike' && skill.effect.element) return skill.effect.element;
+  const strike = skill && skillEffects(skill).find((effect) => effect.kind === 'strike');
+  if (strike?.element) return strike.element;
   const gear = state.equipment ? book.items.find((item) => item.id === state.equipment) : undefined;
   return gear?.element ?? 'physical';
 }

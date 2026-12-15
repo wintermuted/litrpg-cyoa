@@ -1,0 +1,75 @@
+title: The Sergeant's Debts
+author: wintermuted
+description: A lead for The Orrery Job. A sergeant of the Spire Guard owes money to the wrong people. Help her or squeeze her.
+campaignOnly: true
+cover:
+  emoji: "🍺"
+  color: "#5c3b2e"
+start: tavern
+player:
+  name: Kestrel Ashby
+
+origins:
+  cutpurse:
+    name: Cutpurse
+    description: Light fingers, quick feet and a purse that is mostly other people's.
+    stats: { str: 2, dex: 4, wits: 2 }
+    inventory: { crowns: 6 }
+  prizefighter:
+    name: Prizefighter
+    description: You paid for your first set of picks with your fists, and you still prefer the fists.
+    stats: { str: 4, dex: 2, wits: 1 }
+    inventory: { crowns: 3 }
+  forger:
+    name: Forger
+    description: Seals, signatures and letters of passage, made to order.
+    stats: { str: 1, dex: 2, wits: 4 }
+    inventory: { crowns: 4 }
+
+endings:
+  turned: A Friend on the Inside
+  squeezed: A Debt Called In
+  rebuffed: No Friend at the Spire
+
+stats:
+  hp: { name: Health, default: 10, min: 0, max: 10 }
+  str: { name: Strength, default: 2, min: 0, max: 5 }
+  dex: { name: Dexterity, default: 3, min: 0, max: 5 }
+  wits: { name: Wits, default: 2, min: 0, max: 5 }
+
+items:
+  crowns: Silver crowns
+  tonic: { name: Willowbark tonic, description: Restores 4 health., heal: 4 }
+  floorplan:
+    name: Spire floor plans
+    description: Every stair, flue and skylight in the Brass Spire, in the architect's own hand.
+  invitation: { name: Gala invitation, description: Gilt-edged and made out to a minor baroness. }
+  glasscutter: { name: Diamond glasscutter, description: It scores glass without a sound. }
+  marker: { name: Venn's marker, description: Her IOU to Gorse, stamped paid for the week. }
+
+inventory:
+  crowns: 4
+  tonic: 1
+
+merchants:
+  runner:
+    name: Gorse's runner
+    currency: crowns
+    inventory:
+      marker: { price: 5, stock: 1 }
+
+npcs:
+  venn:
+    name: Sergeant Oda Venn
+    standing: 0
+
+journal:
+  decisions:
+    squeezed:
+      text: You squeezed Venn over her debts. She agreed, but she won't forget it.
+      if: visited(squeezed)
+  leads:
+    win_venn:
+      text: Win over Sergeant Venn before she goes on duty at the gala.
+      if: visited(tavern)
+      until: visited(turned) || visited(squeezed)

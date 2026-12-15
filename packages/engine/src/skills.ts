@@ -1,4 +1,12 @@
-import type { BookDef, GameState, SkillDef } from './types';
+import type { BookDef, GameState, SkillDef, SkillEffect } from './types';
+
+const effectOrder = { heal: 0, buff: 1, strike: 2, inflict: 3 } as const;
+
+export function skillEffects(skill: SkillDef): SkillEffect[] {
+  return skill.effect
+    ? [skill.effect]
+    : [...skill.effects].sort((a, b) => effectOrder[a.kind] - effectOrder[b.kind]);
+}
 
 export function learnedSkills(
   book: BookDef,

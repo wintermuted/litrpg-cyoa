@@ -28,7 +28,7 @@ export {
 } from './engine';
 export { journalView, type JournalView, type JournalLead } from './journal';
 export { npcStanding, knownNpcs } from './standing';
-export { combatSkillAvailability, learnedSkills } from './skills';
+export { combatSkillAvailability, learnedSkills, skillEffects } from './skills';
 export {
   affinityPhrases,
   applyAffinity,
@@ -40,8 +40,22 @@ export {
   isDamageElement,
 } from './elements';
 export { storyMap, type StoryMap, type MapNode, type MapEdge, type MapEdgeKind } from './storyMap';
-export { compileBook, compileBestiary, type CompileOutput, type SourceFile } from './compile';
-export { formatEnemyDamage, isEnemyLevel, MAX_ENEMY_LEVEL, scaleEnemy } from './enemies';
+export {
+  compileBook,
+  compileBestiary,
+  enemyDefinitionYaml,
+  validateEnemyDefinition,
+  type CompileOutput,
+  type SourceFile,
+} from './compile';
+export {
+  formatEnemyDamage,
+  ENEMY_STATS,
+  isEnemyLevel,
+  MAX_ENEMY_LEVEL,
+  scaleEnemy,
+  scaleStoryEnemy,
+} from './enemies';
 export {
   applyStatus,
   clearStatus,
@@ -53,6 +67,7 @@ export {
 export {
   CAMPAIGN_FUNCTIONS,
   abandonAdventure,
+  campaignConsequences,
   campaignFinished,
   checkCampaignSave,
   commitAdventure,

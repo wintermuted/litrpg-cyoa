@@ -11,10 +11,13 @@ function book(yaml: string, md: string) {
 }
 
 describe('coverage checker', () => {
-  it('explores learned skills when a normal attack cannot reach victory in time', () => {
+  it('explores learned multi-effect skills when a normal attack cannot reach victory in time', () => {
     const fight = combatBook(
       COMBAT_YAML.replace('hp: 20, attack', 'hp: 17, attack') +
-        SKILLS_YAML +
+        SKILLS_YAML.replace(
+          'effect: { kind: strike, attackBonus: 2, damageBonus: 3 }',
+          'effects: [{ kind: heal, amount: 4 }, { kind: strike, attackBonus: 2, damageBonus: 3 }]',
+        ) +
         '\nendings: { win: Victory }',
       COMBAT_MD,
     );

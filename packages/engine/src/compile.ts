@@ -1,4 +1,4 @@
-import { parse as parseYaml } from 'yaml';
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { evaluate, FUNCTIONS, nameArg, parseExpr, splitRef, walkExpr } from './expr';
 import { parsePassages, walkNodes } from './passage';
 import { isBuffKind, isDebuffKind, positiveWhole } from './statuses';
@@ -29,6 +29,7 @@ import {
   type OriginDef,
   type Passage,
   type SkillDef,
+  type SkillEffect,
   type StatDef,
   type StockEnemy,
   type Trigger,
@@ -237,6 +238,103 @@ function readEnemyAbilities(
   return abilities;
 }
 
+function validEnemyEntry(id: string, def: unknown, error: (message: string) => void): def is Obj {
+  if (ID_RE.test(id) && isObj(def)) return true;
+  error(`Enemy '${id}' must have a valid id and a stat mapping`);
+  return false;
+}
+
+function inlineEnemy(id: string, def: Obj, error: (message: string) => void): EnemyDef {
+  if (Object.hasOwn(def, 'level') || Object.hasOwn(def, 'growth'))
+    error(`Enemy '${id}' must reference a stock enemy to set level or growth`);
+  const enemy = fixedEnemy(id, def, error);
+  try {
+    validateEnemyAbilityTotals(enemy);
+  } catch (cause) {
+    error((cause as Error).message);
+  }
+  readEnemyNumbers(id, def, enemy, ['xp'], error);
+  return enemy;
+}
+
+function stockEnemy(id: string, def: Obj, errors: string[]): StockEnemy | undefined {
+  const before = errors.length;
+  const error = (message: string) => errors.push(message);
+  for (const key of Object.keys(def)) {
+    if (
+      !['name', 'portrait', 'growth', 'abilities', ...ELEMENT_AFFINITIES, ...ENEMY_STATS].includes(
+        key,
+      )
+    )
+      error(`Stock enemy '${id}' has unknown field '${key}'`);
+  }
+  if (typeof def.name !== 'string' || !def.name.trim()) error(`Stock enemy '${id}' needs a name`);
+  const stock: StockEnemy = { ...fixedEnemy(id, def, error), growth: {} };
+  if (def.growth !== undefined) {
+    if (!isObj(def.growth)) error(`Stock enemy '${id}' growth must be a stat mapping`);
+    else {
+      for (const key of Object.keys(def.growth)) {
+        if (!ENEMY_STATS.some((stat) => stat === key))
+          error(`Stock enemy '${id}' has unknown growth stat '${key}'`);
+      }
+      for (const stat of ENEMY_STATS) {
+        if (!Object.hasOwn(def.growth, stat)) continue;
+        const value = def.growth[stat];
+        if (!isNum(value) || !Number.isSafeInteger(value) || value < 0)
+          error(`Stock enemy '${id}' growth.${stat} must be a non-negative whole number`);
+        else stock.growth[stat] = value;
+      }
+    }
+  }
+  if (errors.length !== before) return undefined;
+  try {
+    scaleEnemy(stock, MAX_ENEMY_LEVEL);
+    return stock;
+  } catch (cause) {
+    error((cause as Error).message);
+    return undefined;
+  }
+}
+
+/** Validates one inline story enemy or level-1 stock template with the compiler's rules. */
+export function validateEnemyDefinition(
+  id: string,
+  def: unknown,
+  format: 'story',
+): {
+  enemy?: EnemyDef;
+  errors: string[];
+};
+export function validateEnemyDefinition(
+  id: string,
+  def: unknown,
+  format: 'stock',
+): {
+  enemy?: StockEnemy;
+  errors: string[];
+};
+export function validateEnemyDefinition(
+  id: string,
+  def: unknown,
+  format: 'story' | 'stock',
+): {
+  enemy?: EnemyDef | StockEnemy;
+  errors: string[];
+} {
+  const errors: string[] = [];
+  const error = (message: string) => errors.push(message);
+  if (!validEnemyEntry(id, def, error)) return { errors };
+  if (format === 'story' && Object.hasOwn(def, 'stock'))
+    return { errors: [`Enemy '${id}' must be an inline stat mapping`] };
+  const enemy = format === 'stock' ? stockEnemy(id, def, errors) : inlineEnemy(id, def, error);
+  return errors.length ? { errors } : { enemy, errors };
+}
+
+/** Serializes a validated enemy mapping as a snippet for an author's enemies section. */
+export function enemyDefinitionYaml(id: string, def: Obj): string {
+  return stringifyYaml({ enemies: { [id]: def } });
+}
+
 /** Compiles the shared, level-1 enemy templates without importing any story data. */
 export function compileBestiary(yamlText: string): {
   stockEnemies: StockEnemy[];
@@ -253,50 +351,9 @@ export function compileBestiary(yamlText: string): {
   if (!isObj(raw) || !isObj(raw.enemies))
     return { stockEnemies, errors: ["Expected an 'enemies' mapping"] };
   for (const [id, def] of Object.entries(raw.enemies)) {
-    if (!ID_RE.test(id) || !isObj(def)) {
-      errors.push(`Enemy '${id}' must have a valid id and a stat mapping`);
-      continue;
-    }
-    const before = errors.length;
-    const error = (message: string) => errors.push(message);
-    for (const key of Object.keys(def)) {
-      if (
-        ![
-          'name',
-          'portrait',
-          'growth',
-          'abilities',
-          ...ELEMENT_AFFINITIES,
-          ...ENEMY_STATS,
-        ].includes(key)
-      )
-        error(`Stock enemy '${id}' has unknown field '${key}'`);
-    }
-    if (typeof def.name !== 'string' || !def.name.trim()) error(`Stock enemy '${id}' needs a name`);
-    const stock: StockEnemy = { ...fixedEnemy(id, def, error), growth: {} };
-    if (def.growth !== undefined) {
-      if (!isObj(def.growth)) error(`Stock enemy '${id}' growth must be a stat mapping`);
-      else {
-        for (const key of Object.keys(def.growth)) {
-          if (!ENEMY_STATS.some((stat) => stat === key))
-            error(`Stock enemy '${id}' has unknown growth stat '${key}'`);
-        }
-        for (const stat of ENEMY_STATS) {
-          if (!Object.hasOwn(def.growth, stat)) continue;
-          const value = def.growth[stat];
-          if (!isNum(value) || !Number.isSafeInteger(value) || value < 0)
-            error(`Stock enemy '${id}' growth.${stat} must be a non-negative whole number`);
-          else stock.growth[stat] = value;
-        }
-      }
-    }
-    if (errors.length !== before) continue;
-    try {
-      scaleEnemy(stock, MAX_ENEMY_LEVEL);
-      stockEnemies.push(stock);
-    } catch (cause) {
-      error((cause as Error).message);
-    }
+    const { enemy, errors: enemyErrors } = validateEnemyDefinition(id, def, 'stock');
+    errors.push(...enemyErrors);
+    if (enemy) stockEnemies.push(enemy);
   }
   return { stockEnemies, errors };
 }
@@ -410,47 +467,21 @@ export function compileBook(
     name: typeof playerRaw.name === 'string' ? playerRaw.name : 'Adventurer',
     ...(playerPortrait ? { portrait: playerPortrait } : {}),
   };
-  const skills: SkillDef[] = [];
-  for (const [id, def] of Object.entries(mapping('skills'))) {
-    const label = `Skill '${id}'`;
-    if (
-      !ID_RE.test(id) ||
-      ['__proto__', 'constructor', 'prototype'].includes(id) ||
-      !isObj(def) ||
-      typeof def.name !== 'string' ||
-      !def.name.trim() ||
-      typeof def.description !== 'string' ||
-      !def.description.trim()
-    ) {
-      err('book.yaml', `${label} needs a valid id, name and description`);
-      continue;
-    }
-    const { name, description, cooldown, usesPerFight, effect } = def;
-    for (const key of Object.keys(def)) {
-      if (!['name', 'description', 'cooldown', 'usesPerFight', 'effect'].includes(key))
-        err('book.yaml', `${label} has unknown field '${key}'`);
-    }
-    if (cooldown !== undefined && !positiveWhole(cooldown)) {
-      err('book.yaml', `${label}.cooldown must be a positive whole number`);
-      continue;
-    }
-    if (usesPerFight !== undefined && !positiveWhole(usesPerFight)) {
-      err('book.yaml', `${label}.usesPerFight must be a positive whole number`);
-      continue;
-    }
+  const parseSkillEffect = (label: string, effect: unknown): SkillEffect | undefined => {
     if (!isObj(effect)) {
-      err('book.yaml', `${label}.effect must be a mapping`);
-      continue;
+      err('book.yaml', `${label} must be a mapping`);
+      return;
     }
     const { kind, status, rounds, amount, attackBonus = 0, damageBonus = 0, element } = effect;
     const fields =
       kind === 'strike'
         ? ['kind', 'attackBonus', 'damageBonus', 'element']
-        : ['kind', 'status', 'rounds', ...(status === 'stun' ? [] : ['amount'])];
+        : kind === 'heal'
+          ? ['kind', 'amount']
+          : ['kind', 'status', 'rounds', ...(status === 'stun' ? [] : ['amount'])];
     for (const key of Object.keys(effect)) {
-      if (!fields.includes(key)) err('book.yaml', `${label}.effect has unknown field '${key}'`);
+      if (!fields.includes(key)) err('book.yaml', `${label} has unknown field '${key}'`);
     }
-    let parsed: SkillDef['effect'];
     if (kind === 'strike') {
       if (
         !(attackBonus === 0 || positiveWhole(attackBonus)) ||
@@ -461,42 +492,92 @@ export function compileBook(
           'book.yaml',
           `${label} strike requires non-negative whole bonuses, at least one positive unless it sets an element`,
         );
-        continue;
+        return;
       }
       if (element !== undefined && !isDamageElement(element)) {
-        err('book.yaml', `${label}.effect.element must be one of ${DAMAGE_ELEMENTS.join(', ')}`);
-        continue;
+        err('book.yaml', `${label}.element must be one of ${DAMAGE_ELEMENTS.join(', ')}`);
+        return;
       }
-      parsed = { kind, attackBonus, damageBonus, ...(element === undefined ? {} : { element }) };
-    } else if (
-      kind === 'buff' &&
-      isBuffKind(status) &&
-      positiveWhole(rounds) &&
-      positiveWhole(amount)
-    ) {
-      parsed = { kind, status: { kind: status, rounds, amount } };
-    } else if (kind === 'inflict' && isDebuffKind(status) && positiveWhole(rounds)) {
-      if (status === 'stun') parsed = { kind, status: { kind: status, rounds } };
-      else if (positiveWhole(amount)) parsed = { kind, status: { kind: status, rounds, amount } };
-      else {
-        err('book.yaml', `${label}.effect.amount must be a positive whole number`);
-        continue;
-      }
-    } else {
-      err(
-        'book.yaml',
-        `${label}.effect must be a strike, a timed player buff or a timed enemy debuff`,
-      );
+      return { kind, attackBonus, damageBonus, ...(element === undefined ? {} : { element }) };
+    }
+    if (kind === 'heal') {
+      if (positiveWhole(amount)) return { kind, amount };
+      err('book.yaml', `${label}.amount must be a positive whole number`);
+      return;
+    }
+    if (kind === 'buff' && isBuffKind(status) && positiveWhole(rounds) && positiveWhole(amount))
+      return { kind, status: { kind: status, rounds, amount } };
+    if (kind === 'inflict' && isDebuffKind(status) && positiveWhole(rounds)) {
+      if (status === 'stun') return { kind, status: { kind: status, rounds } };
+      if (positiveWhole(amount)) return { kind, status: { kind: status, rounds, amount } };
+      err('book.yaml', `${label}.amount must be a positive whole number`);
+      return;
+    }
+    err(
+      'book.yaml',
+      `${label} must be a heal, a strike, a timed player buff or a timed enemy debuff`,
+    );
+  };
+  const skills: SkillDef[] = [];
+  for (const [id, def] of Object.entries(mapping('skills'))) {
+    const label = `Skill '${id}'`;
+    if (!ID_RE.test(id) || ['__proto__', 'constructor', 'prototype'].includes(id)) {
+      err('book.yaml', `Invalid skill id '${id}'`);
       continue;
     }
-    skills.push({
+    if (
+      !isObj(def) ||
+      typeof def.name !== 'string' ||
+      !def.name.trim() ||
+      typeof def.description !== 'string' ||
+      !def.description.trim()
+    ) {
+      err('book.yaml', `${label} needs a name and description`);
+      continue;
+    }
+    const { name, description, cooldown, usesPerFight, effect, effects } = def;
+    for (const key of Object.keys(def)) {
+      if (!['name', 'description', 'cooldown', 'usesPerFight', 'effect', 'effects'].includes(key))
+        err('book.yaml', `${label} has unknown field '${key}'`);
+    }
+    if (cooldown !== undefined && !positiveWhole(cooldown)) {
+      err('book.yaml', `${label}.cooldown must be a positive whole number`);
+      continue;
+    }
+    if (usesPerFight !== undefined && !positiveWhole(usesPerFight)) {
+      err('book.yaml', `${label}.usesPerFight must be a positive whole number`);
+      continue;
+    }
+    if ((effect === undefined) === (effects === undefined)) {
+      err('book.yaml', `${label} needs exactly one of effect or effects`);
+      continue;
+    }
+    const skill = {
       id,
       name,
       description,
-      effect: parsed,
       ...(cooldown === undefined ? {} : { cooldown }),
       ...(usesPerFight === undefined ? {} : { usesPerFight }),
-    });
+    };
+    if (effects === undefined) {
+      const parsed = parseSkillEffect(`${label}.effect`, effect);
+      if (parsed) skills.push({ ...skill, effect: parsed });
+    } else {
+      if (!Array.isArray(effects) || !effects.length) {
+        err('book.yaml', `${label}.effects must be a non-empty list`);
+        continue;
+      }
+      const entries: unknown[] = effects;
+      const parsed = entries
+        .map((entry, index) => parseSkillEffect(`${label}.effects[${index}]`, entry))
+        .filter((entry) => entry !== undefined);
+      if (parsed.length !== effects.length) continue;
+      if (parsed.filter((entry) => entry.kind === 'strike').length > 1) {
+        err('book.yaml', `${label}.effects may contain at most one strike`);
+        continue;
+      }
+      skills.push({ ...skill, effects: parsed });
+    }
   }
   const skillIds = new Set(skills.map(({ id }) => id));
   const skillGrants = (value: unknown, label: string): string[] | undefined => {
@@ -773,10 +854,7 @@ export function compileBook(
 
   const enemies: EnemyDef[] = [];
   for (const [id, def] of Object.entries(mapping('enemies'))) {
-    if (!ID_RE.test(id) || !isObj(def)) {
-      err('book.yaml', `Enemy '${id}' must have a valid id and a stat mapping`);
-      continue;
-    }
+    if (!validEnemyEntry(id, def, bookError)) continue;
     let enemy: EnemyDef;
     if (Object.hasOwn(def, 'stock')) {
       const stock = stockEnemies.find((entry) => entry.id === def.stock);
@@ -793,25 +871,16 @@ export function compileBook(
         if (!['stock', 'level', 'name', 'portrait', 'xp'].includes(key))
           bookError(`Stock enemy reference '${id}' does not support '${key}'`);
       }
-      enemy = { ...scaleEnemy(stock, level), id };
+      enemy = { ...scaleEnemy(stock, level), id, stockId: stock.id };
       if (typeof def.name === 'string') enemy.name = def.name;
       if (def.portrait !== undefined) {
         const portrait = portraitPath(def.portrait, `enemies.${id}`, bookError);
         if (portrait) enemy.portrait = portrait;
       }
+      readEnemyNumbers(id, def, enemy, ['xp'], bookError);
     } else {
-      if (Object.hasOwn(def, 'level') || Object.hasOwn(def, 'growth'))
-        bookError(`Enemy '${id}' must reference a stock enemy to set level or growth`);
-      enemy = fixedEnemy(id, def, bookError);
-      if (enemy.abilities?.length) {
-        try {
-          validateEnemyAbilityTotals(enemy);
-        } catch (cause) {
-          bookError((cause as Error).message);
-        }
-      }
+      enemy = inlineEnemy(id, def, bookError);
     }
-    readEnemyNumbers(id, def, enemy, ['xp'], bookError);
     enemies.push(enemy);
     if (def.xp !== undefined && !leveling)
       err('book.yaml', `Enemy '${id}' XP requires leveling settings`);

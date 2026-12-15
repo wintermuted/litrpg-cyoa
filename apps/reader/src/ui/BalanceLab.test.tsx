@@ -10,7 +10,7 @@ import { estimatePracticeOdds, practiceBook, STOCK_CHARACTER } from './practiceB
 
 const { stockEnemies } = compileBestiary(`
 enemies:
-  rat: { name: Cave rat, hp: 1, attack: 0, defense: 2, damage: 1 }
+  rat: { name: Cave rat, hp: 1, attack: 0, defense: 2, damage: 1, growth: { hp: 2 } }
 `);
 const story: BookDef = {
   ...STOCK_CHARACTER,
@@ -55,11 +55,18 @@ it('renders incremental results with links to the exact stock level and story or
   const node = document.createElement('div');
   const root = createRoot(node);
   try {
-    act(() => root.render(<BalanceLab books={[story]} stockEnemies={stockEnemies} />));
+    const template = {
+      ...scaleEnemy(stockEnemies[0], 3),
+      id: 'guard-rat',
+      name: 'Guard rat',
+      stockId: 'rat',
+    };
+    const books = [{ ...story, enemies: [...story.enemies, template] }];
+    act(() => root.render(<BalanceLab books={books} stockEnemies={stockEnemies} />));
     const stock = node.querySelector('[aria-label="Stock bestiary matchups"] table');
     const storyTable = node.querySelector('[aria-label="Rat stories matchups"] table');
     expect(stock?.querySelectorAll('td')).toHaveLength(MAX_ENEMY_LEVEL);
-    expect(storyTable?.querySelectorAll('td')).toHaveLength(2);
+    expect(storyTable?.querySelectorAll('td')).toHaveLength(4);
     expect(stock?.querySelector('td')?.textContent).toContain('Calculating');
 
     act(() => vi.advanceTimersToNextTimer());
@@ -74,6 +81,23 @@ it('renders incremental results with links to the exact stock level and story or
       expect(link?.textContent).toMatch(/\d+\.\d avg rounds/);
     }
     expect(stock?.textContent).toContain('Too easy');
+    expect(storyTable?.querySelector('a[href$="enemy=guard-rat&origin=guard"]')).not.toBeNull();
+    const select = node.querySelector('select')!;
+    expect(select.value).toBe('');
+    act(() => {
+      select.value = '6';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(storyTable?.textContent).toContain('Guard rat · Level 6');
+    expect(storyFight?.getAttribute('href')).toBe(
+      '#/battler/fight?book=story&enemy=rat&origin=guard',
+    );
+    const [scaled] = balanceGroups(books, stockEnemies, 6)[1].rows[1].matchups;
+    expect(scaled.enemy.hp).toBe(11);
+    act(() => vi.runAllTimers());
+    expect(
+      storyTable?.querySelector('a[href$="enemy=guard-rat&origin=scout&level=6"]')?.textContent,
+    ).toContain(`${measureMatchup(scaled).winPercent}% wins`);
   } finally {
     act(() => root.unmount());
     vi.useRealTimers();

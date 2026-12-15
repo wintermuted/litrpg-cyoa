@@ -189,6 +189,43 @@ describe('engine', () => {
     expect(fortified.combat?.skillUses?.daze).toEqual({ lastRound: 1, uses: 1 });
   });
 
+  it('resolves skill healing and buffs before an elemental strike and applies debuffs only on a hit', () => {
+    const book = combatBook(
+      COMBAT_YAML.replace('fleeDc: 10', 'fleeDc: 10, immune: [frost]') +
+        SKILLS_YAML.replace(
+          'effect: { kind: strike, attackBonus: 2, damageBonus: 3 }',
+          `effects:
+      - { kind: inflict, status: stun, rounds: 1 }
+      - { kind: strike, damageBonus: 3, element: frost }
+      - { kind: buff, status: fortified, rounds: 2, amount: 3 }
+      - { kind: heal, amount: 4 }`,
+        ),
+    );
+    const start = newGame(book, 42, 'guard');
+    start.stats.hp = 8;
+    const action = { kind: 'skill', skill: 'cleave' } as const;
+    const miss = combatAction(book, start, action, 'min');
+    expect(miss.stats.hp).toBe(10);
+    expect(miss.combat?.skillUses?.cleave).toEqual({ lastRound: 1, uses: 1 });
+    expect(miss.combat?.statuses?.enemy ?? []).toEqual([]);
+    expect(miss.combat?.log.slice(1, 5)).toEqual([
+      'Round 1: Skill: Cleave restored 2 health.',
+      'Round 1: Skill: Cleave applied Fortified to you (2 rounds remaining).',
+      'Round 1: Skill: Used Cleave.',
+      'Round 1: Attack 3 vs 10: fumble, missed.',
+    ]);
+
+    const hit = combatAction(book, start, action, 'max');
+    expect(hit.combat?.skillUses?.cleave).toEqual({ lastRound: 1, uses: 1 });
+    expect(hit.combat?.statuses?.enemy).toEqual([{ kind: 'stun', rounds: 1 }]);
+    expect(hit.combat?.log).toContain(
+      'Round 1: Attack 22 vs 10: critical hit, dealt 0 frost damage (immune).',
+    );
+    expect(hit.combat?.log).toContain(
+      'Round 1: Skill: Cleave applied Stun to Goblin (1 round remaining).',
+    );
+  });
+
   it('keeps the original run seed through moves, undo snapshots and save restoration', () => {
     const start = newGame(book, 0);
     const next = rollCheck(book, start, checkId(start, 'Leap the gap'));

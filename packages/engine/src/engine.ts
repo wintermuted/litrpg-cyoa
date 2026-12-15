@@ -10,7 +10,7 @@ import {
 } from './elements';
 import { createRng, randomSeed, type DiceOverride } from './rng';
 import { walkNodes } from './passage';
-import { combatSkillAvailability, learnedSkills } from './skills';
+import { combatSkillAvailability, learnedSkills, skillEffects } from './skills';
 import {
   applyStatus,
   clearStatus,
@@ -758,12 +758,14 @@ export function combatAction(
         ...(element === 'physical' ? {} : { element }),
         ...(affinity ? { affinity } : {}),
       });
-    } else
-      attackRoll(
-        'player',
-        natural,
-        `Attack ${hit} vs ${enemy.defense}: ${natural === 1 ? FUMBLE_PREFIX : ''}missed.`,
-      );
+      return true;
+    }
+    attackRoll(
+      'player',
+      natural,
+      `Attack ${hit} vs ${enemy.defense}: ${natural === 1 ? FUMBLE_PREFIX : ''}missed.`,
+    );
+    return false;
   };
   const playerAction = playerStatus.stunned ? undefined : action;
   if (!playerAction) log('Status: You are stunned and skip your action.');
@@ -777,21 +779,28 @@ export function combatAction(
       const usage = (combat.skillUses ??= {});
       const priorUses = Object.hasOwn(usage, skill.id) ? usage[skill.id].uses : 0;
       usage[skill.id] = { uses: priorUses + 1, lastRound: combat.round };
-      const effect = skill.effect;
-      if (effect.kind === 'strike') {
-        log(`Skill: Used ${skill.name}.`);
-        playerAttack(effect.attackBonus, effect.damageBonus, attackElement(book, next, skill));
-        if (combat.hp === 0) return victory(`Defeated ${enemy.name}`);
-      } else {
-        const active = applyStatus(
-          combat,
-          effect.kind === 'buff' ? 'player' : 'enemy',
-          effect.status,
-        );
-        const target = effect.kind === 'buff' ? 'you' : enemy.name;
-        log(
-          `Skill: ${skill.name} applied ${statusNames[active.kind]} to ${target} (${active.rounds} ${active.rounds === 1 ? 'round' : 'rounds'} remaining).`,
-        );
+      let landed = true;
+      for (const effect of skillEffects(skill)) {
+        if (effect.kind === 'heal') {
+          const before = next.stats.hp;
+          next.stats.hp = clampStat(book, 'hp', before + effect.amount);
+          log(`Skill: ${skill.name} restored ${next.stats.hp - before} health.`);
+        } else if (effect.kind === 'strike') {
+          log(`Skill: Used ${skill.name}.`);
+          landed = playerAttack(
+            effect.attackBonus,
+            effect.damageBonus,
+            attackElement(book, next, skill),
+          );
+          if (combat.hp === 0) return victory(`Defeated ${enemy.name}`);
+        } else if (effect.kind === 'buff' || landed) {
+          const side = effect.kind === 'buff' ? 'player' : 'enemy';
+          const active = applyStatus(combat, side, effect.status);
+          const target = side === 'player' ? 'you' : enemy.name;
+          log(
+            `Skill: ${skill.name} applied ${statusNames[active.kind]} to ${target} (${active.rounds} ${active.rounds === 1 ? 'round' : 'rounds'} remaining).`,
+          );
+        }
       }
       break;
     }

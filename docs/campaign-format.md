@@ -48,6 +48,11 @@ adventures:
     imports:
       vell_status: vell_status
       npc.dagny: dagny_trust
+
+consequences: # optional lines shown on the campaign hub while their condition holds
+  - { if: vell_status == "exposed", text: Vell's fraud is on the record. }
+  - { if: dagny_trust >= 3, text: Dagny Rusk will speak for you. }
+  - { if: dagny_trust < 0, text: Dagny Rusk won't forgive you. }
 ```
 
 Adventure ids and state keys use letters, digits and `_`.
@@ -71,7 +76,7 @@ campaign is finished when no adventure is available.
 
 ## Campaign expressions
 
-`available`, `closed`, export values and import sources use the normal
+`available`, `closed`, export values, import sources and consequence conditions use the normal
 [expression syntax](story-format.md#expressions), with these differences:
 
 - Names refer to campaign `state` keys, plus `player.name` and `player.origin`.
@@ -98,6 +103,28 @@ campaign expression or a literal. Imports are applied after the shared character
 first passage's effects run.
 
 Books should give imported flags sensible defaults so the book still plays on its own.
+
+## Consequences
+
+Campaign `state` drives what crosses between adventures, but players never see it directly.
+`consequences` turns it into lines of text on the campaign hub. Each entry has a `text` and an
+optional `if` campaign expression; the hub's **Consequences** section, next to the character,
+lists every line whose `if` is true (or that has no `if`), in file order. The section is hidden
+when no line matches.
+
+```yaml
+consequences:
+  - { if: vell_status == "bribed", text: Vell's silver is in your pocket. }
+  - if: vell_status == "wrongly_named"
+    text: "{{wrongly_accused}} paid for Vell's crime on your word."
+```
+
+`text` may interpolate campaign expressions with `{{...}}`, the same as passage text. Quote any
+text that starts with `{{` so YAML doesn't read it as a mapping. Each **The story so far** entry
+also lists the consequences that became visible or changed text after that adventure.
+
+Consequences are display-only: changing them doesn't affect play or mark existing saves as
+outdated.
 
 ## Shared character
 
@@ -138,7 +165,8 @@ is kept.
 
 The compiler rejects unknown keys, unknown books, unknown adventure ids in `completed`,
 `closed` and `ending`, unknown state keys, import targets that don't exist in the destination
-book and shared stats or items missing from any book. Export expressions are checked against
+book and shared stats or items missing from any book. Consequence conditions and
+interpolations are checked like `available` and `closed`. Export expressions are checked against
 the source book's stats, items, flags, NPCs and passages.
 
 ## Coverage

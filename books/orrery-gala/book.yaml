@@ -1,0 +1,94 @@
+title: The Archon's Gala
+author: wintermuted
+description: The finale of The Orrery Job. Everything you set up in the city comes down to one night at the top of the Brass Spire.
+campaignOnly: true
+cover:
+  emoji: "💎"
+  color: "#2e4a4a"
+start: gates
+player:
+  name: Kestrel Ashby
+
+origins:
+  cutpurse:
+    name: Cutpurse
+    description: Light fingers, quick feet and a purse that is mostly other people's.
+    stats: { str: 2, dex: 4, wits: 2 }
+    inventory: { crowns: 6 }
+  prizefighter:
+    name: Prizefighter
+    description: You paid for your first set of picks with your fists, and you still prefer the fists.
+    stats: { str: 4, dex: 2, wits: 1 }
+    inventory: { crowns: 3 }
+  forger:
+    name: Forger
+    description: Seals, signatures and letters of passage, made to order.
+    stats: { str: 1, dex: 2, wits: 4 }
+    inventory: { crowns: 4 }
+
+endings:
+  ghost: Not a Trace
+  escape: Over the Rooftops
+  betrayed: The Sergeant's Whistle
+  fled: The Long Way Down
+  caught: Irons at the Gala
+
+stats:
+  hp: { name: Health, default: 10, min: 0, max: 10 }
+  str: { name: Strength, default: 2, min: 0, max: 5 }
+  dex: { name: Dexterity, default: 3, min: 0, max: 5 }
+  wits: { name: Wits, default: 2, min: 0, max: 5 }
+  alarm: { name: Spire Guard alert, default: 0, min: 0, max: 3 }
+
+items:
+  crowns: Silver crowns
+  tonic: { name: Willowbark tonic, description: Restores 4 health., heal: 4 }
+  floorplan:
+    name: Spire floor plans
+    description: Every stair, flue and skylight in the Brass Spire, in the architect's own hand.
+  invitation: { name: Gala invitation, description: Gilt-edged and made out to a minor baroness. }
+  glasscutter: { name: Diamond glasscutter, description: It scores glass without a sound. }
+  orrery_heart: { name: The orrery's heart, description: A fist-sized gear of gold and sapphire. }
+
+inventory:
+  crowns: 4
+  tonic: 1
+
+# The campaign sets these from how each lead ended. The defaults only apply when the book is
+# opened on its own, where no lead has been played.
+flags:
+  plans_ending: ""
+  sergeant_ending: ""
+  market_ending: ""
+
+npcs:
+  venn:
+    name: Sergeant Oda Venn
+
+enemies:
+  warden: { name: Spire warden, hp: 8, attack: 2, defense: 11, damage: 2, fleeDc: 9 }
+  captain: { name: Captain of the Spire Guard, hp: 12, attack: 4, defense: 12, damage: 1d4+1, fleeDc: 12 }
+
+journal:
+  decisions:
+    plans_copied:
+      text: The architect never knew you copied her plans.
+      if: plans_ending == "copied"
+    plans_grabbed:
+      text: Your break-in at the architect's house put the Spire Guard on alert.
+      if: plans_ending == "grabbed"
+    venn_turned:
+      text: Sergeant Venn owes you for keeping Gorse away from her family.
+      if: sergeant_ending == "turned"
+    venn_squeezed:
+      text: You squeezed Sergeant Venn into opening the servants' gate.
+      if: sergeant_ending == "squeezed"
+  discoveries:
+    invitation: A dead baroness's invitation will get you through the front doors.
+    glasscutter: The diamond glasscutter can open the orrery's case without a sound.
+    floorplan: The architect's plans mark a maintenance skylight over the orrery hall.
+  leads:
+    take_heart:
+      text: Take the orrery's heart and get out of the Brass Spire.
+      if: visited(gates)
+      until: has(orrery_heart)

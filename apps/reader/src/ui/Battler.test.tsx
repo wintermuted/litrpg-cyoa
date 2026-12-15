@@ -473,6 +473,37 @@ describe('battler and shared combat controls', () => {
     }
   });
 
+  it('describes every skill effect in resolution order and animates skill healing', () => {
+    const book = practiceBook(source, source.enemies[0].id);
+    book.skills = [
+      {
+        id: 'heavy_swing',
+        name: 'Heavy swing',
+        description: 'Regain your footing, then swing.',
+        effects: [
+          { kind: 'inflict', status: { kind: 'stun', rounds: 1 } },
+          { kind: 'strike', attackBonus: 0, damageBonus: 2, element: 'frost' },
+          { kind: 'buff', status: { kind: 'fortified', rounds: 2, amount: 3 } },
+          { kind: 'heal', amount: 4 },
+        ],
+      },
+    ];
+    const start = newGame(book, 1, 'fighter');
+    start.stats.hp = 5;
+    const html = renderBattleMarkup(
+      <CombatEncounter book={book} state={start} onAction={() => undefined} />,
+    );
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    expect(container.querySelector('fieldset[aria-label="Skills"] button')?.textContent).toContain(
+      'Heals 4 HP · Grants Fortified (2 rounds, +3 defense) · Strike: +2 damage (Frost damage) · On hit: Inflicts Stun on enemy (1 round)',
+    );
+    const next = combatAction(book, start, { kind: 'skill', skill: 'heavy_swing' }, 'min');
+    const events = combatEvents(newCombatLines(start.combat?.log, next.combat?.log));
+    expect(healthSteps(start.stats.hp, events, 10)).toEqual([9]);
+    expect(next.combat?.events?.map(({ kind }) => kind)).toEqual(['attack', 'attack']);
+  });
+
   it('hides elemental weaknesses until fought and calls out super-effective and resisted hits', () => {
     const enemy = {
       id: 'imp',
@@ -570,6 +601,162 @@ describe('battler and shared combat controls', () => {
     expect(lowLevel).toContain('Average rounds');
     expect(lowLevel).toContain('without skills, items or fleeing');
     expect(winPercent(lowLevel)).toBeGreaterThan(winPercent(highLevel));
+  });
+
+  it('updates the odds and restores a customized stock character from its fight link', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    const originalUrl = window.location.href;
+    const render = (battleParams?: URLSearchParams) =>
+      act(() =>
+        root.render(
+          <BattlerPage books={[]} stockEnemies={stockEnemies} battleParams={battleParams} />,
+        ),
+      );
+    const winOdds = () =>
+      container.querySelector('.battle-odds dt')?.nextElementSibling?.textContent;
+    const fightLink = () =>
+      container.querySelector('.battle-ready a[href*="stock=wolf"]')?.getAttribute('href');
+    try {
+      render();
+      const defaultOdds = winOdds();
+      const input = container.querySelector<HTMLInputElement>(
+        '.practice-editor input[type="number"]',
+      )!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+          input,
+          '100',
+        );
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(winOdds()).not.toBe(defaultOdds);
+      expect(fightLink()).toBe('#/battler/fight?stock=wolf&level=1&pc=1.100.2.3.1.1.1.0.physical');
+      const customHref = fightLink()!;
+      const reset = container.querySelector<HTMLButtonElement>('.practice-editor button')!;
+      act(() => reset.click());
+      expect(input.value).toBe('10');
+      expect(fightLink()).toBe('#/battler/fight?stock=wolf&level=1');
+
+      render(new URLSearchParams(`${customHref.split('?')[1]}&seed=41`));
+      expect(container.querySelector('.combat-player-health')?.textContent).toContain('100 / 100');
+      expect(window.location.hash).toBe(`${customHref}&seed=41`);
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+      window.history.replaceState(null, '', originalUrl);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('uses the selected template-backed story level in previews, seeded links, and records', () => {
+    const { stockEnemies: templates, errors } = compileBestiary(`
+enemies:
+  rat: { name: Cave rat, hp: 2, attack: 0, defense: 1, damage: 1, fleeDc: 1, growth: { hp: 10, defense: 4 } }
+`);
+    expect(errors).toEqual([]);
+    const books = [
+      {
+        ...source,
+        enemies: [
+          { ...scaleEnemy(templates[0], 2), id: 'guard', name: 'Story guard', stockId: 'rat' },
+          source.enemies[0],
+        ],
+      },
+    ];
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const originalUrl = window.location.href;
+    const originalRecords = localStorage.getItem(BATTLER_RECORDS_KEY);
+    const render = (battleParams?: URLSearchParams) =>
+      act(() =>
+        root.render(
+          <BattlerPage books={books} stockEnemies={templates} battleParams={battleParams} />,
+        ),
+      );
+    const link = () =>
+      container.querySelector('.battle-ready a[href*="enemy=guard"]')?.getAttribute('href');
+    const odds = () => container.querySelector('.battle-odds dt')?.nextElementSibling?.textContent;
+    const authoredHref = '#/battler/fight?book=practice&enemy=guard';
+    try {
+      localStorage.removeItem(BATTLER_RECORDS_KEY);
+      render();
+      const authoredOdds = odds();
+      expect(link()).toBe(authoredHref);
+      expect(container.textContent).toContain('Level 2 · 12 HP');
+      const picker = [...container.querySelectorAll('select')].find((select) =>
+        select.closest('label')?.textContent?.startsWith('Opponent level'),
+      )!;
+      expect(picker.value).toBe('2');
+      act(() => {
+        picker.value = '5';
+        picker.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      expect(container.textContent).toContain('Level 5 · 42 HP');
+      expect(odds()).not.toBe(authoredOdds);
+      const alternateHref = `${authoredHref}&level=5`;
+      expect(link()).toBe(alternateHref);
+
+      for (const [input, canonical] of [
+        [alternateHref, alternateHref],
+        [`${authoredHref}&level=2`, authoredHref],
+      ]) {
+        render(new URLSearchParams(`${input.split('?')[1]}&seed=41`));
+        expect(window.location.hash).toBe(`${canonical}&seed=41`);
+        expect(container.textContent).toContain(input === alternateHref ? '42 / 42' : '12 / 12');
+        const flee = [...container.querySelectorAll('button')].find(
+          (button) => button.textContent === 'Flee',
+        )!;
+        act(() => flee.click());
+        expect(container.querySelector('.fight-stats')?.textContent).toContain('Fight stats');
+      }
+      expect(loadBattlerRecords().practice).toMatchObject({
+        '["book","practice","guard",""]': { fights: 1, escapes: 1 },
+        '["book","practice","guard","",5]': { fights: 1, escapes: 1 },
+      });
+      for (const level of ['0', '11', '2.5', '2&level=5']) {
+        render(new URLSearchParams(`book=practice&enemy=guard&level=${level}`));
+        expect(container.textContent).toContain('Battle not available');
+      }
+    } finally {
+      act(() => root.unmount());
+      window.history.replaceState(null, '', originalUrl);
+      if (originalRecords === null) localStorage.removeItem(BATTLER_RECORDS_KEY);
+      else localStorage.setItem(BATTLER_RECORDS_KEY, originalRecords);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps inline story enemies fixed and rejects explicit levels for them', () => {
+    const setup = renderToStaticMarkup(<BattlerPage books={[source]} />);
+    expect(setup).not.toContain('Opponent level');
+    expect(setup).toContain('fixed stats and no adjustable level');
+    expect(setup).toContain('href="#/battler/fight?book=practice&amp;enemy=rat"');
+    const html = renderToStaticMarkup(
+      <BattlerPage
+        books={[source]}
+        battleParams={new URLSearchParams('book=practice&enemy=rat&level=1')}
+      />,
+    );
+    expect(html).toContain('Battle not available');
+  });
+
+  it('rejects a malformed stock character without affecting story fight links', () => {
+    const stock = new URLSearchParams('stock=wolf&pc=invalid');
+    expect(
+      renderToStaticMarkup(
+        <BattlerPage books={[]} stockEnemies={stockEnemies} battleParams={stock} />,
+      ),
+    ).toContain('Battle not available');
+    const story = new URLSearchParams('book=practice&enemy=rat&pc=invalid');
+    expect(renderBattleMarkup(<BattlerPage books={[source]} battleParams={story} />)).toContain(
+      'aria-label="Combat encounter"',
+    );
   });
 
   it('rejects an unsupported stock battle level instead of starting another fight', () => {

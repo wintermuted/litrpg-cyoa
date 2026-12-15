@@ -1,0 +1,41 @@
+title: The Orrery Job
+author: wintermuted
+description: Three nights until the Archon's gala, and three leads worth chasing. Each one you follow closes another, so choose which to chase before you climb the Brass Spire to steal the orrery's heart.
+cover:
+  emoji: '🔭'
+  color: '#2e3f4a'
+# Every lead is available from the start. Finishing one closes another, so a crew can follow at
+# most two before the gala, and never the same two in a different order.
+start: [plans, sergeant, market]
+
+character:
+  stats: [hp, str, dex, wits]
+  items: [crowns, tonic, floorplan, invitation, glasscutter]
+
+state:
+  venn_trust: 0
+
+adventures:
+  plans:
+    book: orrery-plans
+    closed: completed(market) || completed(gala)
+    closedText: After your business at the Lantern Market, word reached the architect. Her plans are locked in the Spire vault now.
+  sergeant:
+    book: orrery-sergeant
+    closed: completed(plans) || completed(gala)
+    closedText: After the break-in at the architect's house, the Spire Guard confined its sergeants to barracks until the gala.
+    exports:
+      venn_trust: npc.venn
+  market:
+    book: orrery-market
+    closed: completed(sergeant) || completed(gala)
+    closedText: Venn's captain raided the Lantern Market on a tip about Gorse. Mother Sallow has gone to ground.
+  gala:
+    book: orrery-gala
+    available: completed(plans) || completed(sergeant) || completed(market)
+    lockedText: Follow at least one lead before the gala.
+    imports:
+      plans_ending: ending(plans)
+      sergeant_ending: ending(sergeant)
+      market_ending: ending(market)
+      npc.venn: venn_trust

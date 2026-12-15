@@ -68,13 +68,20 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   [Timed statuses](docs/story-format.md#timed-combat-statuses) such as poison, bleed, stun and weakened
   show their remaining rounds in combat; the Cave rat can poison on hit.
   [Player skills](docs/story-format.md#player-skills) unlock through origins or leveling
-  and can add stronger strikes, temporary buffs or enemy debuffs, with cooldowns or per-fight limits.
+  and can heal, strike, buff or debuff. Skills can combine effects in one action;
+  a skill that strikes only inflicts its debuffs on a hit. Cooldowns and per-fight limits are optional.
   [Elemental damage](docs/story-format.md#elemental-damage) lets gear and strikes deal fire, frost,
   lightning or poison damage; enemies can be weak to, resist or be immune to an element, and the log calls out
   super-effective, resisted and immune hits. The Sunken Vault's torch is a fire weapon, and its goblin is weak to fire.
 - **Battler** at `#/battler`: pick a story opponent and its book's character
-  or origin, or choose a [stock enemy](docs/story-format.md#combat-encounters) at level 1–10
-  with a default practice character who carries a Battle tonic. Preview estimated win/loss odds and average rounds
+  or origin. Story enemies based on [stock templates](docs/story-format.md#combat-encounters)
+  default to their authored level but can be practiced at levels 1–10; inline enemies have fixed stats.
+  Or choose a stock enemy at level 1–10
+  with a default practice character who carries a Battle tonic. For stock fights, customize
+  maximum health (1–100), strength and dexterity (0–20), starting item quantities (0–10),
+  skills, and weapon element. **Reset to default** restores the original loadout.
+  Custom setups travel with the fight link but do not count toward bestiary records.
+  Preview estimated win/loss odds and average rounds
   from seeded, attack-only practice fights (the simulation never uses items). Then enter a full-screen battlefield with
   the enemy on the field and your commands and health in a bottom panel.
   Copy a single fight's link to share its setup and seed. The same actions with the
@@ -94,9 +101,14 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   Unfought portraits are silhouettes and list stats stay unknown until your first fight;
   battle setup always shows the full stats, but elemental weaknesses and resistances appear only after
   your first fight (the Balance lab always lists them). Filters and sorting stay in place when you return
-  from a fight, and reset when you leave Battler or reload. The bestiary tracks practice results by opponent and setup, and Gauntlet tracks finished
+  from a fight, and reset when you leave Battler or reload. The bestiary tracks practice results by opponent and setup,
+  with alternate story enemy levels recorded separately from the authored level. Gauntlet tracks finished
   runs and your personal best. Battler records are stored in this browser and can be
   reset without affecting story or campaign saves.
+- **[Delve](docs/delve.md)** at `#/delve`: explore five seeded floors with branching
+  fights, treasure, camps, merchants, and a risky skill check. Carry health, items,
+  and gold to the guardian. Share a seed to replay the layout, or return to resume
+  your saved run. Delve progress and records are separate from story and Gauntlet saves.
 - **XP and leveling** from passage rewards and combat victories, with configurable thresholds and a level-up screen to spend stat points.
 - **Triggers** such as "if health drops to 0, go to the death passage".
 - **Autosave, undo, three save slots and export/import** of saves, all stored in `localStorage`. There is no backend.
@@ -123,7 +135,7 @@ A guard blocks the gate. You have {{gold}} gold.
 {check: dex + 2d6 >= 9 -> inside | caught | Sneak past}
 ```
 
-See [docs/story-format.md](docs/story-format.md) for the full syntax, [books/sunken-vault](books/sunken-vault) for a complete dungeon example and [books/gull-point-light](books/gull-point-light) for a short mystery driven by clues, favors and time instead of combat. Books can be chained into campaigns where decisions carry forward; see [docs/campaign-format.md](docs/campaign-format.md) and [campaigns/gull-point](campaigns/gull-point/campaign.yaml).
+See [docs/story-format.md](docs/story-format.md) for the full syntax, [books/sunken-vault](books/sunken-vault) for a complete dungeon example and [books/gull-point-light](books/gull-point-light) for a short mystery driven by clues, favors and time instead of combat. Books can be chained into campaigns where decisions carry forward; see [docs/campaign-format.md](docs/campaign-format.md) and [campaigns/gull-point](campaigns/gull-point/campaign.yaml). [campaigns/orrery-job](campaigns/orrery-job/campaign.yaml) is a branching heist where each lead you follow closes another.
 
 ## Playtesting
 
@@ -135,8 +147,12 @@ select a passage to jump there, or use **Test this fight** on a combat passage t
 open a fresh Battler fight in a new tab with your current origin, if known.
 With `?debug` on, open **Balance lab** from Battler (`/?debug#/battler/lab`)
 to compare seeded win rates and average rounds by stock enemy level and by story
-origin. Each cell links to its practice fight; the lab flags very easy and
-near-impossible matchups. Normal readers never see the panel, map, or lab.
+origin at authored levels or a selected level for template-backed enemies. Each cell links to its practice fight; the lab flags very easy and
+near-impossible matchups. Open **Live enemy editor** from either screen
+(`/?debug#/battler/editor`) to edit a stock, story, or blank enemy, preview its
+win odds against a chosen character, and copy YAML. Edited practice fights can
+be shared without `?debug` and do not count toward bestiary records. Normal
+readers never see the panel, map, lab, or editor.
 Debug sessions support in-memory undo but never overwrite autosave or its undo history.
 Remove `?debug` to return to normal rolls; forced dice settings are never saved.
 See [playtest details](docs/story-format.md#author-playtesting) for entry and dice rules.

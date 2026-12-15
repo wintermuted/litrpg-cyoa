@@ -93,7 +93,9 @@ export function combatEvents(lines: readonly string[]): CombatEvent[] {
     else if ((match = / attack -?\d+ vs -?\d+: (fumble, )?missed\.$/.exec(text)))
       events.push({ kind: 'dodge', ...fumble(match[1]) });
     else if (text.startsWith('Defended:')) events.push({ kind: 'defend' });
-    else if ((match = /^(?:Used .+:|Status: Regeneration) restored (\d+) health\.$/.exec(text)))
+    else if (
+      (match = /^(?:Used .+:|Status: Regeneration|Skill: .+) restored (\d+) health\.$/.exec(text))
+    )
       events.push({ kind: 'heal', amount: Number(match[1]) });
     else if (/^Flee \d+ vs \d+: failed\.$/.test(text)) events.push({ kind: 'flee-failed' });
     else if (/^Flee \d+ vs \d+: escaped\.$/.test(text)) events.push({ kind: 'fled' });
