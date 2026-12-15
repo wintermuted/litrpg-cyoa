@@ -584,9 +584,9 @@ describe('The Orrery Job campaign', () => {
       expect(result.scene.passageId).toBe(ending);
       const done = commitAdventure(campaign, books, updateAdventure(started, result));
       expect(done.adventures[closedByGala].status).toBe('closed');
-      expect(campaign.adventures.find((adventure) => adventure.id === closedByGala)?.closedText).toBe(
-        closedText,
-      );
+      expect(
+        campaign.adventures.find((adventure) => adventure.id === closedByGala)?.closedText,
+      ).toBe(closedText);
       expect(campaignFinished(done)).toBe(true);
     },
   );
