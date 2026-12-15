@@ -383,6 +383,14 @@ describe('battler and shared combat controls', () => {
       expect(names()).toEqual([]);
       choose('Fight status', 'all');
       expect(names()).toEqual(['Wolf']);
+
+      const fight = new URLSearchParams({ stock: stock[0].id, level: '1' });
+      act(() =>
+        root.render(<BattlerPage books={books} stockEnemies={stock} battleParams={fight} />),
+      );
+      expect(rows()).toEqual([]);
+      act(() => root.render(<BattlerPage books={books} stockEnemies={stock} />));
+      expect(names()).toEqual(['Wolf']);
     } finally {
       act(() => root.unmount());
       localStorage.removeItem(BATTLER_RECORDS_KEY);

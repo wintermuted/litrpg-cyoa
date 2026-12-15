@@ -82,8 +82,8 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   Filter the bestiary by source and fight status, or sort by name, starting HP or fight count.
   Undefeated means fought at least once with no losses across levels or origins.
   Unfought portraits are silhouettes and list stats stay unknown until your first fight;
-  battle setup always shows the full stats. Filters and sorting reset when you leave Battler
-  or reload. The bestiary tracks practice results by opponent and setup, and Gauntlet tracks finished
+  battle setup always shows the full stats. Filters and sorting stay in place when you return
+  from a fight, and reset when you leave Battler or reload. The bestiary tracks practice results by opponent and setup, and Gauntlet tracks finished
   runs and your personal best. Battler records are stored in this browser and can be
   reset without affecting story or campaign saves.
 - **XP and leveling** from passage rewards and combat victories, with configurable thresholds and a level-up screen to spend stat points.
