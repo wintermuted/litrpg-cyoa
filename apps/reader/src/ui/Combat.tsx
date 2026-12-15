@@ -1,17 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Footprints, Shield, Sword } from 'lucide-react';
+import { Footprints, Shield, Sparkles, Sword } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import {
   combatItemUnavailableReason,
   formatEnemyDamage,
   isBuffKind,
   isCombatItem,
+  knownSkills,
+  skillUnavailableReason,
+  skillUsesLeft,
   statusNames,
   type BookDef,
   type CombatAction,
   type CombatStatus,
   type GameState,
   type ItemDef,
+  type SkillDef,
 } from '@litrpg-cyoa/engine';
 import {
   centerOf,
@@ -29,6 +33,24 @@ const NO_STEPS: readonly number[] = [];
 /** How long a finished fight stays on the battlefield before the outcome appears. */
 export const FINALE_MS = 3000;
 
+const roundCount = (rounds: number) => `${rounds} ${rounds === 1 ? 'round' : 'rounds'}`;
+
+function describeInflicts({ kind, rounds, amount }: NonNullable<ItemDef['inflicts']>) {
+  const detail =
+    kind === 'stun' ? '' : kind === 'weakened' ? `, −${amount} to attack` : `, ${amount} damage/round`;
+  return `Inflicts ${statusNames[kind]} on enemy (${roundCount(rounds)}${detail})`;
+}
+
+function describeBuffs({ kind, rounds, amount }: NonNullable<ItemDef['buffs']>) {
+  const benefit =
+    kind === 'strengthened'
+      ? `+${amount} attack and damage`
+      : kind === 'fortified'
+        ? `+${amount} defense`
+        : `${amount} HP per round`;
+  return `Grants ${statusNames[kind]} (${roundCount(rounds)}, ${benefit})`;
+}
+
 function describeCombatItem({ heal, cures, inflicts, buffs }: ItemDef) {
   const effects: string[] = [];
   if (heal) effects.push(`Heals ${heal} HP`);
@@ -38,30 +60,26 @@ function describeCombatItem({ heal, cures, inflicts, buffs }: ItemDef) {
         ? 'Cures all debuffs'
         : `Cures ${cures.map((kind) => statusNames[kind]).join(', ')}`,
     );
-  if (inflicts) {
-    const { kind, rounds, amount } = inflicts;
-    const detail =
-      kind === 'stun'
-        ? ''
-        : kind === 'weakened'
-          ? `, −${amount} to attack`
-          : `, ${amount} damage/round`;
-    effects.push(
-      `Inflicts ${statusNames[kind]} on enemy (${rounds} ${rounds === 1 ? 'round' : 'rounds'}${detail})`,
-    );
+  if (inflicts) effects.push(describeInflicts(inflicts));
+  if (buffs) effects.push(describeBuffs(buffs));
+  return effects.join(' · ');
+}
+
+/** Effects in resolution order, then the skill's limits. */
+export function describeSkill({ heal, buffs, strike, inflicts, cooldown, uses }: SkillDef) {
+  const effects: string[] = [];
+  if (heal) effects.push(`Heals ${heal} HP`);
+  if (buffs) effects.push(describeBuffs(buffs));
+  if (strike) {
+    const bonuses = [
+      strike.accuracy && `+${strike.accuracy} to hit`,
+      strike.damage && `+${strike.damage} damage`,
+    ].filter(Boolean);
+    effects.push(bonuses.length ? `Attack (${bonuses.join(', ')})` : 'Attack');
   }
-  if (buffs) {
-    const { kind, rounds, amount } = buffs;
-    const benefit =
-      kind === 'strengthened'
-        ? `+${amount} attack and damage`
-        : kind === 'fortified'
-          ? `+${amount} defense`
-          : `${amount} HP per round`;
-    effects.push(
-      `Grants ${statusNames[kind]} (${rounds} ${rounds === 1 ? 'round' : 'rounds'}, ${benefit})`,
-    );
-  }
+  if (inflicts) effects.push(`${describeInflicts(inflicts)}${strike ? ' on hit' : ''}`);
+  if (cooldown) effects.push(`Cooldown ${roundCount(cooldown)}`);
+  if (uses) effects.push(`${uses} ${uses === 1 ? 'use' : 'uses'} per fight`);
   return effects.join(' · ');
 }
 
@@ -307,6 +325,7 @@ export function CombatEncounter({
   const enemy = book.enemies.find((entry) => entry.id === combat?.enemy);
   if (!combat || !enemy) return null;
   const combatItems = book.items.filter(isCombatItem);
+  const skills = knownSkills(book, state);
 
   return (
     <section
@@ -396,6 +415,34 @@ export function CombatEncounter({
               Flee
             </button>
           </div>
+          {skills.length > 0 && (
+            <fieldset className="combat-skills">
+              <legend>Skills</legend>
+              {skills.map((skill) => {
+                const reason = skillUnavailableReason(book, state, skill);
+                const usesLeft = skillUsesLeft(skill, state);
+                return (
+                  <button
+                    key={skill.id}
+                    disabled={ended || !!reason}
+                    title={reason}
+                    onClick={() => onAction({ kind: 'skill', skill: skill.id })}
+                  >
+                    <span>
+                      <Sparkles aria-hidden="true" />
+                      {skill.name}
+                      {usesLeft !== undefined && ` (${usesLeft}/${skill.uses} left)`}
+                    </span>
+                    <small>
+                      {skill.description && `${skill.description} · `}
+                      {describeSkill(skill)}
+                      {reason && ` · ${reason}`}
+                    </small>
+                  </button>
+                );
+              })}
+            </fieldset>
+          )}
           <fieldset>
             <legend>Use item</legend>
             {combatItems.map((item) => {
@@ -488,7 +535,7 @@ const toastTone = (text: string) =>
     ? ' combat-toast-critical'
     : text.includes(': fumble, ')
       ? ' combat-toast-fumble'
-      : /^Round \d+: Status: /.test(text) || enemyAbilityMessage(text.replace(/^Round \d+: /, ''))
+      : /^Round \d+: (Status|Skill): /.test(text) || enemyAbilityMessage(text.replace(/^Round \d+: /, ''))
         ? ' combat-toast-ability'
         : '';
 

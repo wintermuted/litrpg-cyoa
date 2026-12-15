@@ -10,6 +10,7 @@ import {
   statusNames,
   validCombatStatuses,
 } from './statuses';
+import { skillUnavailableReason, validSkillUsage } from './skills';
 import {
   ID_RE,
   type BookDef,
@@ -621,6 +622,12 @@ export function combatAction(
     const reason = item ? combatItemUnavailableReason(item, state) : 'Unknown item';
     if (reason) throw new Error(`That combat item is not available: ${reason}`);
   }
+  const skill =
+    action.kind === 'skill' ? book.skills?.find((s) => s.id === action.skill) : undefined;
+  if (action.kind === 'skill') {
+    const reason = skill ? skillUnavailableReason(book, state, skill) : 'Unknown skill';
+    if (reason) throw new Error(`That skill is not available: ${reason}`);
+  }
   const next = structuredClone(state);
   const combat = next.combat!;
   const rng = createRng(next.rng, override);
@@ -714,28 +721,35 @@ export function combatAction(
 
   const playerAction = playerStatus.stunned ? undefined : action;
   if (!playerAction) log('Status: You are stunned and skip your action.');
+  /** One player attack roll; attack and skill damage to the enemy are both computed here. */
+  const strike = (accuracy = 0, bonusDamage = 0) => {
+    const strength = effectiveStat(book, next, 'str') + playerStatus.strengthBonus;
+    const natural = roll(20);
+    const hit = natural + strength + accuracy - playerStatus.penalty;
+    const critical = natural === 20;
+    if (critical || (natural !== 1 && hit >= enemy.defense)) {
+      const dice = critical ? roll(6) + roll(6) : roll(6);
+      const damage = Math.max(1, dice + strength + bonusDamage - playerStatus.penalty);
+      combat.hp = Math.max(0, combat.hp - damage);
+      attackRoll(
+        'player',
+        natural,
+        `Attack ${hit} vs ${enemy.defense}: ${critical ? CRITICAL_PREFIX : ''}dealt ${damage} damage.`,
+        damage,
+      );
+      return true;
+    }
+    attackRoll(
+      'player',
+      natural,
+      `Attack ${hit} vs ${enemy.defense}: ${natural === 1 ? FUMBLE_PREFIX : ''}missed.`,
+    );
+    return false;
+  };
+  const rounds = (n: number) => `${n} ${n === 1 ? 'round' : 'rounds'} remaining`;
   switch (playerAction?.kind) {
     case 'attack': {
-      const strength = effectiveStat(book, next, 'str') + playerStatus.strengthBonus;
-      const natural = roll(20);
-      const hit = natural + strength - playerStatus.penalty;
-      const critical = natural === 20;
-      if (critical || (natural !== 1 && hit >= enemy.defense)) {
-        const dice = critical ? roll(6) + roll(6) : roll(6);
-        const damage = Math.max(1, dice + strength - playerStatus.penalty);
-        combat.hp = Math.max(0, combat.hp - damage);
-        attackRoll(
-          'player',
-          natural,
-          `Attack ${hit} vs ${enemy.defense}: ${critical ? CRITICAL_PREFIX : ''}dealt ${damage} damage.`,
-          damage,
-        );
-      } else
-        attackRoll(
-          'player',
-          natural,
-          `Attack ${hit} vs ${enemy.defense}: ${natural === 1 ? FUMBLE_PREFIX : ''}missed.`,
-        );
+      strike();
       if (combat.hp === 0) return victory(`Defeated ${enemy.name}`);
       break;
     }
@@ -761,6 +775,33 @@ export function combatAction(
         const active = applyStatus(combat, 'player', item.buffs);
         log(
           `Status: ${item.name} granted the ${statusNames[active.kind]} buff (${active.rounds} ${active.rounds === 1 ? 'round' : 'rounds'} remaining).`,
+        );
+      }
+      break;
+    }
+    case 'skill': {
+      if (!skill) throw new Error('Unknown skill');
+      const usage = ((combat.skills ??= {})[skill.id] ??= { used: 0 });
+      usage.used++;
+      if (skill.cooldown) usage.ready = combat.round + skill.cooldown + 1;
+      log(`Skill: ${skill.name}.`);
+      if (skill.heal) {
+        const before = next.stats.hp;
+        next.stats.hp = clampStat(book, 'hp', before + skill.heal);
+        log(`Skill: ${skill.name} restored ${next.stats.hp - before} health.`);
+      }
+      if (skill.buffs) {
+        const active = applyStatus(combat, 'player', skill.buffs);
+        log(
+          `Status: ${skill.name} granted the ${statusNames[active.kind]} buff (${rounds(active.rounds)}).`,
+        );
+      }
+      const landed = skill.strike ? strike(skill.strike.accuracy, skill.strike.damage) : true;
+      if (combat.hp === 0) return victory(`Defeated ${enemy.name}`);
+      if (skill.inflicts && landed) {
+        const active = applyStatus(combat, 'enemy', skill.inflicts);
+        log(
+          `Status: ${skill.name} inflicted ${statusNames[active.kind]} on ${enemy.name} (${rounds(active.rounds)}).`,
         );
       }
       break;
@@ -1107,6 +1148,16 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     if (c.statuses !== undefined && !validCombatStatuses(c.statuses))
       return { ok: false, reason: 'This save has damaged or incompatible combat status data.' };
     combat.statuses ??= { player: [], enemy: [] };
+    if (c.skills !== undefined) {
+      const declaredSkill = (id: string) => book.skills?.some((entry) => entry.id === id);
+      if (
+        !validSkillUsage(c.skills) ||
+        (!updated && !Object.keys(c.skills).every(declaredSkill))
+      )
+        return { ok: false, reason: 'This save has damaged or incompatible skill data.' };
+      for (const id of Object.keys(combat.skills!))
+        if (!declaredSkill(id)) delete combat.skills![id];
+    }
     const abilityState = c.enemyAbilityState;
     if (abilityState !== undefined) {
       const supported = {

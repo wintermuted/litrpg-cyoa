@@ -430,6 +430,31 @@ describe('battler and shared combat controls', () => {
     expect(healthSteps(4, healing, 10)).toEqual([7]);
   });
 
+  it('offers the stock power strike skill with its cooldown, then disables it with a reason', () => {
+    const enemy = { ...scaleEnemy(stockEnemies[0], 1), hp: 50, defense: 10, damage: 1 };
+    const book = practiceBook(STOCK_CHARACTER, enemy.id, enemy);
+    const start = newGame(book, 1);
+    const markup = (state: typeof start) =>
+      renderBattleMarkup(<CombatEncounter book={book} state={state} onAction={() => undefined} />);
+    expect(markup(start)).toContain('<legend>Skills</legend>');
+    const ready = combatItemButton(markup(start), 'Power strike');
+    expect(ready.hasAttribute('disabled')).toBe(false);
+    expect(ready.textContent).toContain(
+      'A committed two-handed swing. · Attack (+2 damage) · Cooldown 2 rounds',
+    );
+    const used = combatAction(book, start, { kind: 'skill', skill: 'power_strike' }, 'max');
+    expect(newCombatLines(start.combat?.log, used.combat?.log).slice(0, 2)).toEqual([
+      'Round 1: Skill: Power strike.',
+      'Round 1: Attack 22 vs 10: critical hit, dealt 16 damage.',
+    ]);
+    const cooling = combatItemButton(markup(used), 'Power strike');
+    expect(cooling.hasAttribute('disabled')).toBe(true);
+    expect(cooling.textContent).toContain('Ready in 2 rounds');
+    expect(combatEvents(['Round 2: Skill: Second wind restored 3 health.'])).toEqual([
+      { kind: 'heal', amount: 3 },
+    ]);
+  });
+
   it('offers stock battles even with no books and applies the chosen level in the arena', () => {
     const home = renderToStaticMarkup(<BattlerPage books={[]} stockEnemies={stockEnemies} />);
     expect(home).toContain('Opponent level');
@@ -461,7 +486,7 @@ describe('battler and shared combat controls', () => {
     const lowLevel = renderSetup(1);
     const highLevel = renderSetup(4);
     expect(lowLevel).toContain('Average rounds');
-    expect(lowLevel).toContain('without items or fleeing');
+    expect(lowLevel).toContain('without skills, items or fleeing');
     expect(winPercent(lowLevel)).toBeGreaterThan(winPercent(highLevel));
   });
 

@@ -63,14 +63,17 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   [canvas-confetti](https://github.com/catdad/canvas-confetti) (ISC) libraries; reduced-motion settings turn them
   off. Enemies can [telegraph heavy attacks, enrage, heal or retreat](docs/story-format.md#combat-encounters);
   Defend can help against an incoming heavy attack. Combat items can heal, cure statuses
-  such as poison, inflict statuses on an enemy, or grant temporary player buffs. The same screen is used in stories
+  such as poison, inflict statuses on an enemy, or grant temporary player buffs.
+  [Player skills](docs/story-format.md#player-skills) granted by origin or level add
+  power attacks, self-buffs, debuffs and heals with cooldowns and per-fight uses; in The
+  Sunken Vault each origin has its own skill. The same screen is used in stories
   and Battler, and Battler results appear in a card on the battlefield.
   [Timed statuses](docs/story-format.md#timed-combat-statuses) such as poison, bleed, stun and weakened
   show their remaining rounds in combat; the Cave rat can poison on hit.
 - **Battler** at `#/battler`: pick a story opponent and its book's character
   or origin, or choose a [stock enemy](docs/story-format.md#combat-encounters) at level 1–10
-  with a default practice character who carries a Battle tonic. Preview estimated win/loss odds and average rounds
-  from seeded, attack-only practice fights (the simulation never uses items). Then enter a full-screen battlefield with
+  with a default practice character who carries a Battle tonic and knows Power strike. Preview estimated win/loss odds and average rounds
+  from seeded, attack-only practice fights (the simulation never uses skills or items). Then enter a full-screen battlefield with
   the enemy on the field and your commands and health in a bottom panel.
   Copy a single fight's link to share its setup and seed. The same actions with the
   same seed produce the same rolls; choose **Rematch (same dice)** to replay or

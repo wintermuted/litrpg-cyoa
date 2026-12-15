@@ -304,7 +304,7 @@ Defend), or `regen` to restore `amount` HP each round up to maximum health.
 Using an item spends one copy and takes your combat turn. Items can combine healing,
 cures, infliction, and a buff. Outside combat, only the healing component is usable;
 combat statuses do not persist after a fight. The Battler and Balance Lab odds
-simulate attacking every round and never choose items, including buff items.
+simulate attacking every round and never choose skills or items, including buff items.
 
 Enemy `hp` is required; other defaults are `attack: 0`, `defense: 10`, `damage: 2`, `fleeDc: 10`.
 Health, fixed damage and item healing must be positive whole numbers; other enemy stats must be non-negative whole numbers.
@@ -411,6 +411,61 @@ and `clearStatus(combat, side, kind)` mutate an active combat draft; `side` is
 `player` or `enemy` (buffs require `player`). Use `{ kind, rounds, amount }`,
 omitting `amount` for stun.
 
+### Player skills
+
+Skills are reusable combat actions declared in `book.yaml`. Books without a
+`skills` mapping are unchanged.
+
+```yaml
+skills:
+  power_strike:
+    name: Power strike
+    description: A committed two-handed swing.
+    origins: [delver]          # optional; omit to grant to every character
+    level: 2                   # optional minimum level (default 1)
+    cooldown: 2                # optional rounds unavailable after use
+    uses: 1                    # optional uses per fight
+    strike: { accuracy: 1, damage: 2 }
+    inflicts: { status: weakened, rounds: 2, amount: 2 }
+  second_wind:
+    name: Second wind
+    uses: 1
+    heal: 3
+    buffs: { status: fortified, rounds: 2, amount: 2 }
+```
+
+A character knows a skill when their origin is listed (or `origins` is omitted)
+and their level is at least `level`. Knowledge is derived from origin and level,
+so it is never stored in saves and campaigns carry it over automatically. `level`
+above 1 requires leveling settings and must not exceed the highest level.
+
+Each skill needs at least one effect, and they resolve in this order:
+
+1. `heal` restores a positive whole amount of HP, clamped to maximum health.
+2. `buffs` grants a player buff with the same rules as buff items (starts next round).
+3. `strike` makes a normal attack roll, adding `accuracy` to the attack total and
+   `damage` to a hit's damage (both non-negative whole numbers, default 0; use
+   `strike: true` for a plain attack). Criticals, fumbles and statuses apply as
+   usual, and the bonus damage is added once on a critical hit.
+4. `inflicts` applies an enemy debuff with the same rules as items. With `strike`
+   it only lands on a hit; without `strike` it is automatic and rolls no dice.
+
+Using a skill takes the player's action for the round. `cooldown` makes the skill
+unavailable for that many following rounds; `uses` caps uses per fight. Both reset
+for every new fight. A stunned player cannot use skills. The combat panel lists
+known skills under **Skills** with their description, effects, limits, uses left
+and the reason a skill is unavailable. Unknown fields, unknown origins and invalid
+values are compile errors. Saves record each used skill's use count and ready
+round with the rest of combat state; older saves load with no skills used.
+
+In engine code, use `{ kind: 'skill', skill: id }` as a combat action.
+`knownSkills(book, state)`, `skillUnavailableReason(book, state, skill)`,
+`skillCooldownLeft(skill, state)` and `skillUsesLeft(skill, state)` describe
+availability. The coverage checker tries every available skill; Battler's
+win-odds and the Balance Lab stay attack-only so their estimates remain a
+consistent baseline. Battler's stock practice character knows **Power strike**
+(`+2` damage, two-round cooldown).
+
 ### Combat passages
 
 ```markdown
@@ -424,7 +479,7 @@ Targets are victory, defeat and optional successful fleeing, in that order. Enem
 Only one combat directive is allowed per passage, including conditional branches. Other passage choices and checks are unavailable during the fight.
 
 Each action takes one round. Attack rolls `1d20 + str` against enemy defense; a hit deals `max(1, 1d6 + str)` damage.
-Defend adds 5 to player defense for that round. Use item consumes one combat item and applies its effects; healing is clamped to the health maximum.
+Defend adds 5 to player defense for that round. Use item consumes one combat item and applies its effects; healing is clamped to the health maximum. Skills are described in [Player skills](#player-skills).
 Outside combat, the reader's inventory also lets the player use a healing item when below maximum health; this is an undoable move that consumes no dice and refreshes the current passage's requirements.
 Flee rolls `1d20 + dex` against `fleeDc`; without a flee target the action is disabled.
 Unless defeated or successfully escaped, the enemy rolls `1d20 + attack` against `10 + dex` (plus the Defend bonus).
@@ -552,7 +607,7 @@ seeded generator. This is an author convenience, not an access-control boundary.
   preview, with 100 seeds and a 40-round cap. The win rate is out of all 100
   fights; average rounds includes unfinished fights at the cap. A win rate of
   98% or higher is flagged **Too easy**, and 5% or lower **Near-impossible**.
-  These estimates don't account for items, fleeing, or story progression. Results
+  These estimates don't account for skills, items, fleeing, or story progression. Results
   fill in one matchup at a time; each cell opens the corresponding fresh practice
   battle without modifying story progress.
 - **Coverage checker:** expand **Soft-lock and coverage checker** and select **Check book
@@ -565,7 +620,8 @@ seeded generator. This is an author convenience, not an access-control boundary.
   Equipment changes and stat-point allocations are explored before calling a state
   trapped; available points defer the diagnosis until spent.
 
-The checker uses real engine moves, including triggers, entry effects, combat, gear
+The checker uses real engine moves, including triggers, entry effects, combat (every
+available attack, defend, flee, item and skill action), gear
 and level-up allocations. The default budget is at most 4,000 states, 60 moves per
 route, and seeds 1 and 42, divided across origins and seeds. Check/combat dice sample
 minimum, maximum and seeded rolls; passage-effect and gate dice remain seeded.

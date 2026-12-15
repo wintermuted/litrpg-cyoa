@@ -40,6 +40,12 @@ export {
   statusNames,
 } from './statuses';
 export {
+  knownSkills,
+  skillCooldownLeft,
+  skillUnavailableReason,
+  skillUsesLeft,
+} from './skills';
+export {
   CAMPAIGN_FUNCTIONS,
   abandonAdventure,
   campaignFinished,

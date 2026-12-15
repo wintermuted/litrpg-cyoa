@@ -64,10 +64,10 @@ export function BalanceLab({
           Compare fresh practice matchups. Open any result to try that exact opponent and character.
         </p>
         <p>
-          Each matchup uses {LAB_RUNS} seeded fights, attacking every round without items or
-          fleeing. Fights still going at {PRACTICE_ODDS_ROUND_LIMIT} rounds count toward average
-          rounds, but not as wins. Flags are estimates: too easy at {EASY_WIN_PERCENT}% wins or
-          more, near-impossible at {IMPOSSIBLE_WIN_PERCENT}% or less.
+          Each matchup uses {LAB_RUNS} seeded fights, attacking every round without skills, items
+          or fleeing. Fights still going at {PRACTICE_ODDS_ROUND_LIMIT} rounds count toward
+          average rounds, but not as wins. Flags are estimates: too easy at {EASY_WIN_PERCENT}%
+          wins or more, near-impossible at {IMPOSSIBLE_WIN_PERCENT}% or less.
         </p>
       </header>
       {groups.map((group) => (

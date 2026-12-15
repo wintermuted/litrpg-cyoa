@@ -59,6 +59,27 @@ items:
   chalice: { name: Chalice of the Tide }
   potion: { name: Healing potion, description: Restores 4 health., heal: 4 }
 
+skills:
+  heave:
+    name: Delver's heave
+    description: Put your climbing shoulders into one crushing blow.
+    origins: [delver]
+    cooldown: 2
+    strike: { damage: 2 }
+  low_blow:
+    name: Low blow
+    description: An old smuggler's trick that leaves the target reeling.
+    origins: [smuggler]
+    uses: 1
+    strike: { accuracy: 2 }
+    inflicts: { status: weakened, rounds: 2, amount: 2 }
+  tideward:
+    name: Tidewarden's ward
+    description: Recite the charter's ward and steady yourself behind it.
+    origins: [scholar]
+    uses: 1
+    buffs: { status: fortified, rounds: 3, amount: 2 }
+
 merchants:
   salvage:
     name: Nessa's salvage

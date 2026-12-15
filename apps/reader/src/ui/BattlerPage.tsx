@@ -664,8 +664,9 @@ function BattleOdds({
         </dl>
       </div>
       <p className="battle-odds-note muted">
-        Based on {PRACTICE_ODDS_RUNS} simulated fights, attacking every round without items or
-        fleeing. Fights still going at round {PRACTICE_ODDS_ROUND_LIMIT} count as unfinished.
+        Based on {PRACTICE_ODDS_RUNS} simulated fights, attacking every round without skills,
+        items or fleeing. Fights still going at round {PRACTICE_ODDS_ROUND_LIMIT} count as
+        unfinished.
       </p>
     </>
   );
