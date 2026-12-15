@@ -16,8 +16,15 @@ vi.mock('virtual:books', async () => {
         file: 'story.md',
         text: [
           '## start\nA bird calls.\n\n[[Follow the bird -> tree]]',
+          ...(audience === 'kids' ? ['[[Visit the stream -> stream]]'] : []),
           '## tree\nYou find its nest.\n\n[[Wave goodbye -> end]]',
           '## end\nThe bird sings goodbye.',
+          ...(audience === 'kids'
+            ? [
+                '## stream\nCount the shells.\n\n{math: 1 + 1 -> bank | objects: shells | max: 5 | hint: Count both shells. | reveal: The bird counts one, two.}',
+                '## bank\nYou cross the stream.\n\n[[Follow the bird -> tree]]',
+              ]
+            : []),
         ].join('\n'),
       },
     ]);
@@ -130,5 +137,31 @@ describe("Kids' Adventures", () => {
     click('Wave goodbye');
     navigate(container.querySelector('.ending a[href="#/kids"]'));
     expect(container.querySelector('main h1')?.textContent).toBe("Kids' Adventures");
+  });
+
+  it('lets kids try again in place and keep exploring after a demonstration', () => {
+    navigate(shelfLink());
+    navigate(bookLink());
+    click('Visit the stream');
+    expect(container.querySelector('.learning h2')?.textContent).toBe('Count and answer');
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const one = Array.from(container.querySelectorAll<HTMLButtonElement>('.number-pad button')).find(
+        (button) => button.textContent === '1',
+      );
+      if (!one) throw new Error('Missing number 1');
+      act(() => one.click());
+      click('Check my answer');
+      expect(passage()).toContain('Count the shells.');
+      if (attempt < 2) {
+        expect(container.querySelector('.learning-feedback')?.textContent).toContain(
+          'Count both shells.',
+        );
+      }
+    }
+    expect(container.querySelector('.learning-feedback')?.textContent).toContain('The bird counts one, two.');
+    click('Continue the story');
+    expect(passage()).toContain('You cross the stream.');
+    click('Follow the bird');
+    expect(passage()).toContain('You find its nest.');
   });
 });
