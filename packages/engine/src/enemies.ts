@@ -76,3 +76,14 @@ export function scaleEnemy(stock: StockEnemy, level: number): EnemyDef {
   validateEnemyAbilityTotals(enemy);
   return enemy;
 }
+
+/** Rebuild the scaling stats from the template, leaving the story enemy's other fields intact. */
+export function scaleStoryEnemy(enemy: EnemyDef, stock: StockEnemy, level: number): EnemyDef {
+  if (enemy.stockId !== stock.id || enemy.level === undefined)
+    throw new Error(`Enemy '${enemy.id}' does not reference stock template '${stock.id}'`);
+  if (level === enemy.level) return enemy;
+  const { hp, attack, defense, damage, fleeDc } = scaleEnemy(stock, level);
+  const scaled = { ...enemy, level, hp, attack, defense, damage, fleeDc };
+  validateEnemyAbilityTotals(scaled);
+  return scaled;
+}

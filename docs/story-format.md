@@ -342,8 +342,16 @@ Growth values are non-negative whole numbers. A reference can override the
 name or portrait. XP is a fixed reward set in the book, not a scaled stat, and
 requires the book's leveling settings. Inline enemies still use their declared
 stats and have no level. Battler lets players try stock templates at any supported
-level with a default practice character, or fight a story enemy at its authored
-stats with that book's character.
+level with a default practice character. Story fights use the book's character
+and default to the authored stats. For a story enemy that references a stock
+template, Battler can use any level from 1 through 10 while keeping the story
+enemy's name, portrait, abilities and affinities. Inline enemies have no growth
+template, so their stats cannot be adjusted.
+
+Story fight links include `level` only for an alternate level, so existing links
+and seeded fights keep their authored setup. Battler records keep the existing
+authored-level history and track alternate levels separately for each origin.
+Changing a practice level does not change the in-story encounter.
 
 Inline enemies and shared bestiary templates can declare `abilities`:
 
@@ -656,7 +664,9 @@ seeded generator. This is an author convenience, not an access-control boundary.
 - **Balance lab:** open **Balance lab** from Battler with `?debug`, or visit
   `/?debug#/battler/lab`. The stock grid compares every enemy level against the
   stock practice character. Each book gets a table of its enemies versus every
-  authored origin (or the default character for books without origins).
+  authored origin (or the default character for books without origins). The story
+  level selector changes only enemies that reference a stock template; inline enemies
+  always use their authored stats.
   Each cell uses the same deterministic, attack-only policy as Battler's win-odds
   preview, with 100 seeds and a 40-round cap. The win rate is out of all 100
   fights; average rounds includes unfinished fights at the cap. A win rate of

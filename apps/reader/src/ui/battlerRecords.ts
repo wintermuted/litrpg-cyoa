@@ -34,10 +34,12 @@ export function practiceRecordKey(
   enemyId: string,
   stockLevel: number | undefined,
   origin = '',
+  storyLevel?: number,
 ) {
   return JSON.stringify([
     ...practiceOpponentScope(bookSlug, enemyId, stockLevel !== undefined),
     stockLevel ?? origin,
+    ...(stockLevel === undefined && storyLevel !== undefined ? [storyLevel] : []),
   ]);
 }
 
