@@ -264,6 +264,15 @@ export function BattlerPage({
         </p>
       )}
       {stockEnemies.length > 0 && <GauntletEntry records={records.gauntlet} />}
+      {stockEnemies.length > 0 && (
+        <section className="gauntlet-entry battle-ready" aria-labelledby="delve-entry-title">
+          <h2 id="delve-entry-title">Delve</h2>
+          <p>Explore a seeded dungeon, choose your rooms, and defeat the guardian.</p>
+          <a className="button" href="#/delve">
+            Open Delve
+          </a>
+        </section>
+      )}
       {entries.length === 0 ? (
         <section className="empty">
           <h2>The bestiary is empty</h2>

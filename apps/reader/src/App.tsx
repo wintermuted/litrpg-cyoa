@@ -6,6 +6,7 @@ import { CampaignView } from './ui/Campaign';
 import { Library } from './ui/Library';
 import { Reader } from './ui/Reader';
 import { BattlerPage } from './ui/BattlerPage';
+import { DelvePage } from './ui/DelvePage';
 import { BalanceLab } from './ui/BalanceLab';
 import { ReadingSettings, useSystemPreferences } from './ui/ReaderPreferences';
 import { OfflineStatus } from './ui/OfflineStatus';
@@ -87,7 +88,8 @@ export function App() {
   const labRoute = /^#\/battler\/lab\/?(?:\?|$)/.test(hash);
   const debug = new URLSearchParams(window.location.search).has('debug');
   const inBattler = inBattle || labRoute || /^#\/battler\/?(?:\?|$)/.test(hash);
-  const inLibrary = !match && !campaignMatch && !inBattler;
+  const inDelve = /^#\/delve\/?(?:\?|$)/.test(hash);
+  const inLibrary = !match && !campaignMatch && !inBattler && !inDelve;
 
   useEffect(() => scrollContentToTop('instant'), [revision]);
 
@@ -127,6 +129,13 @@ export function App() {
         {!inBattle && <OfflineStatus />}
         {labRoute && debug ? (
           <BalanceLab books={books} stockEnemies={stockEnemies} />
+        ) : inDelve ? (
+          <DelvePage
+            key={revision}
+            stockEnemies={stockEnemies}
+            rawSeed={params.get('seed')}
+            audio={audio}
+          />
         ) : inBattler ? (
           <BattlerPage
             books={books}
