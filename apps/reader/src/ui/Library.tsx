@@ -19,25 +19,27 @@ export function Library({
   books: allBooks,
   campaigns = [],
   stockEnemies,
+  kids = false,
 }: {
   books: BookDef[];
   campaigns?: CampaignDef[];
   stockEnemies: readonly StockEnemy[];
+  kids?: boolean;
 }) {
   const books = allBooks
-    .filter((book) => !book.campaignOnly)
+    .filter((book) => !book.campaignOnly && (book.audience === 'kids') === kids)
     .map((book) => {
       const progress = readLibraryProgress(book);
       const { resume } = progress;
       const query = resume ? (resume.slot === AUTOSAVE ? '' : `?slot=${resume.slot}`) : '?new';
       return { book, progress, href: `#/book/${book.slug}${query}` };
     });
-  const campaignEntries = campaigns.map((campaign) => ({
+  const campaignEntries = (kids ? [] : campaigns).map((campaign) => ({
     campaign,
     progress: readCampaignProgress(campaign, allBooks),
   }));
   const continuing = books.flatMap(({ book, progress: { resume }, href }) =>
-    resume ? [{ title: book.title, detail: `Book · ${bookRunText(resume)}`, href }] : [],
+    !kids && resume ? [{ title: book.title, detail: `Book · ${bookRunText(resume)}`, href }] : [],
   );
   for (const {
     campaign,
@@ -54,7 +56,7 @@ export function Library({
       href: `#/campaign/${campaign.slug}/play`,
     });
   }
-  const delve = loadDelve(stockEnemies).run;
+  const delve = kids ? undefined : loadDelve(stockEnemies).run;
   const seed = delve?.state.runSeed;
   if (delve && !delve.state.scene.ending && seed !== undefined) {
     continuing.push({
@@ -66,11 +68,20 @@ export function Library({
   return (
     <main className="library">
       <section className="hero">
-        <h1>Choose your path. Roll your fate.</h1>
-        <p>
-          Short choose-your-own-adventure books with stats, inventory and dice. Your progress saves
-          in this browser.
-        </p>
+        <h1>{kids ? "Kids' Adventures" : 'Choose your path. Roll your fate.'}</h1>
+        {kids ? (
+          <p>Pick a story. Read a little, then choose what happens next.</p>
+        ) : (
+          <>
+            <p>
+              Short choose-your-own-adventure books with stats, inventory and dice. Your progress
+              saves in this browser.
+            </p>
+            <p>
+              <a href="#/kids">Explore Kids' Adventures</a>
+            </p>
+          </>
+        )}
       </section>
       {continuing.length > 0 && (
         <section aria-labelledby="continue-playing-heading">
@@ -121,10 +132,16 @@ export function Library({
           </ul>
         </section>
       )}
-      {campaigns.length > 0 && <h2>Books</h2>}
+      {campaignEntries.length > 0 && <h2>Books</h2>}
       {books.length === 0 ? (
         <p className="muted">
-          No books yet. Add one under <code>books/</code>.
+          {kids ? (
+            'There are no kids stories on the shelf yet.'
+          ) : (
+            <>
+              No books yet. Add one under <code>books/</code>.
+            </>
+          )}
         </p>
       ) : (
         <ul className="shelf">
@@ -141,8 +158,10 @@ export function Library({
                     {b.author && <p className="byline">by {b.author}</p>}
                     {b.description && <p>{b.description}</p>}
                     <div className="book-progress">
-                      <p>{run ? `Run in progress · ${bookRunText(run)}` : 'No run in progress'}</p>
-                      {progress.total > 0 && !progress.error && (
+                      {!kids && (
+                        <p>{run ? `Run in progress · ${bookRunText(run)}` : 'No run in progress'}</p>
+                      )}
+                      {!kids && progress.total > 0 && !progress.error && (
                         <p>
                           {progress.found} of {progress.total} endings found
                         </p>
@@ -160,13 +179,15 @@ export function Library({
           })}
         </ul>
       )}
-      <footer className="footnote">
-        Want to write one? See the{' '}
-        <a href="https://github.com/wintermuted/litrpg-cyoa/blob/main/docs/story-format.md">
-          story format guide
-        </a>
-        .
-      </footer>
+      {!kids && (
+        <footer className="footnote">
+          Want to write one? See the{' '}
+          <a href="https://github.com/wintermuted/litrpg-cyoa/blob/main/docs/story-format.md">
+            story format guide
+          </a>
+          .
+        </footer>
+      )}
     </main>
   );
 }

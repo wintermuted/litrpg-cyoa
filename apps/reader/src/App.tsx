@@ -22,6 +22,12 @@ import {
   type ReadingSettings as Settings,
 } from './ui/readingSettings';
 
+const generalBooks = books.filter((book) => book.audience !== 'kids');
+const kidsSlugs = new Set(books.filter((book) => book.audience === 'kids').map((book) => book.slug));
+const generalCampaigns = campaigns.filter(
+  (campaign) => !campaign.adventures.some((adventure) => kidsSlugs.has(adventure.book)),
+);
+
 function useHash() {
   // Start parameters are consumed with replaceState; revisiting the same link must still remount.
   const [route, setRoute] = useState({ hash: window.location.hash, revision: 0 });
@@ -79,9 +85,11 @@ export function App() {
   const { hash, revision } = useHash();
   const match = /^#\/book\/([\w-]+)/.exec(hash);
   const book = match ? books.find((b) => b.slug === match[1]) : undefined;
+  const kidsShelf = /^#\/kids\/?(?:\?|$)/.test(hash);
+  const inKids = kidsShelf || book?.audience === 'kids';
   const campaignMatch = /^#\/campaign\/([\w-]+)(\/play)?(?:[/?]|$)/.exec(hash);
   const campaign = campaignMatch
-    ? campaigns.find((entry) => entry.slug === campaignMatch[1])
+    ? generalCampaigns.find((entry) => entry.slug === campaignMatch[1])
     : undefined;
   const params = new URLSearchParams(hash.split('?')[1]);
 
@@ -92,13 +100,13 @@ export function App() {
   const inBattler = inBattle || labRoute || editorRoute || /^#\/battler\/?(?:\?|$)/.test(hash);
   const inDailyDelve = /^#\/delve\/daily\/?(?:\?|$)/.test(hash);
   const inDelve = inDailyDelve || /^#\/delve\/?(?:\?|$)/.test(hash);
-  const inLibrary = !match && !campaignMatch && !inBattler && !inDelve;
+  const inLibrary = !kidsShelf && !match && !campaignMatch && !inBattler && !inDelve;
 
   useEffect(() => scrollContentToTop('instant'), [revision]);
 
   useEffect(() => {
-    if (inLibrary) {
-      document.title = 'Lit RPG Adventures';
+    if (inLibrary || kidsShelf) {
+      document.title = kidsShelf ? "Kids' Adventures · Lit RPG Adventures" : 'Lit RPG Adventures';
       const url = new URL(window.location.href);
       if (url.searchParams.has('seed') || url.searchParams.has('origin')) {
         url.searchParams.delete('seed');
@@ -106,10 +114,10 @@ export function App() {
         window.history.replaceState(null, '', url.href);
       }
     }
-  }, [inLibrary]);
+  }, [inLibrary, kidsShelf]);
 
   return (
-    <div className="app">
+    <div className={inKids ? 'app kids-mode' : 'app'}>
       {!inBattle && (
         <header className="topbar">
           <a href="#/" className="brand">
@@ -119,12 +127,19 @@ export function App() {
             <a href="#/" aria-current={inLibrary ? 'page' : undefined}>
               Library
             </a>
-            <a href="#/battler" aria-current={inBattler ? 'page' : undefined}>
-              Battler
+            <a href="#/kids" aria-current={inKids ? 'page' : undefined}>
+              Kids' Adventures
             </a>
-            <a className="art-credits-link" href={`${import.meta.env.BASE_URL}art-credits.html`}>
-              Credits
-            </a>
+            {!inKids && (
+              <>
+                <a href="#/battler" aria-current={inBattler ? 'page' : undefined}>
+                  Battler
+                </a>
+                <a className="art-credits-link" href={`${import.meta.env.BASE_URL}art-credits.html`}>
+                  Credits
+                </a>
+              </>
+            )}
           </nav>
         </header>
       )}
@@ -144,7 +159,7 @@ export function App() {
           />
         ) : inBattler ? (
           <BattlerPage
-            books={books}
+            books={generalBooks}
             stockEnemies={stockEnemies}
             audio={audio}
             battleParams={inBattle ? params : undefined}
@@ -156,7 +171,7 @@ export function App() {
             <CampaignView
               key={campaign.slug}
               campaign={campaign}
-              books={books}
+              books={generalBooks}
               play={!!campaignMatch[2]}
               reducedMotion={reducedMotion}
               audio={audio}
@@ -190,7 +205,12 @@ export function App() {
             </main>
           )
         ) : (
-          <Library books={books} campaigns={campaigns} stockEnemies={stockEnemies} />
+          <Library
+            books={books}
+            campaigns={generalCampaigns}
+            stockEnemies={stockEnemies}
+            kids={kidsShelf}
+          />
         )}
       </div>
       {!inBattle && (
@@ -201,7 +221,9 @@ export function App() {
             error={preferences.error}
             onChange={changeSettings}
           />
-          <SoundSettings settings={sound.settings} error={sound.error} onChange={changeSound} />
+          {!inKids && (
+            <SoundSettings settings={sound.settings} error={sound.error} onChange={changeSound} />
+          )}
         </footer>
       )}
     </div>
