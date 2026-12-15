@@ -474,6 +474,27 @@ button.ghost,
   align-items: start;
 }
 
+.reader.kids-reader {
+  max-width: 46rem;
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline: clamp(1rem, 4vw, 2rem);
+}
+
+.kids-reader .passage {
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.kids-mode :is(button, .button, select) {
+  min-height: 48px;
+}
+
+.kids-reader .choice {
+  font-size: 1.125rem;
+  padding-block: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;

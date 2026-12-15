@@ -1,3 +1,6 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
@@ -20,6 +23,28 @@ import {
   type GameState,
 } from '@litrpg-cyoa/engine';
 import { compileBooks, compileCampaigns } from './compileBooks';
+
+it('preserves kids metadata and reports an invalid audience with its source location', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cyoa-audience-'));
+  try {
+    const bookDir = join(dir, 'little-trail');
+    mkdirSync(bookDir);
+    const metadata = join(bookDir, 'book.yaml');
+    writeFileSync(join(bookDir, 'story.md'), '## start\nYou found the trail.');
+    writeFileSync(metadata, 'title: Little Trail\nstart: start\naudience: kids\n');
+    expect(compileBooks(dir)).toMatchObject({
+      books: [{ slug: 'little-trail', audience: 'kids' }],
+      errors: [],
+    });
+    writeFileSync(metadata, 'title: Little Trail\nstart: start\naudience: anyone\n');
+    expect(compileBooks(dir)).toMatchObject({
+      books: [],
+      errors: ["little-trail/book.yaml:3: 'audience' must be 'general' or 'kids'"],
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 describe('bundled books', () => {
   const result = compileBooks(fileURLToPath(new URL('../../../../books', import.meta.url)));
