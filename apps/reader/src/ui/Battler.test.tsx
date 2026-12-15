@@ -412,6 +412,24 @@ describe('battler and shared combat controls', () => {
     });
   });
 
+  it('shows a stock buff item and labels its active duration and combat log entry', () => {
+    const enemy = scaleEnemy(stockEnemies[0], 1);
+    const book = practiceBook(STOCK_CHARACTER, enemy.id, enemy);
+    const start = newGame(book, 1);
+    const markup = (state: typeof start) =>
+      renderBattleMarkup(<CombatEncounter book={book} state={state} onAction={() => undefined} />);
+    const tonic = combatItemButton(markup(start), 'Battle tonic');
+    expect(tonic.hasAttribute('disabled')).toBe(false);
+    expect(tonic.textContent).toContain('Grants Strengthened (2 rounds, +2 attack and damage)');
+    const buffed = combatAction(book, start, { kind: 'item', item: 'battle-tonic' }, 'min');
+    expect(markup(buffed)).toContain('Buff: Strengthened · 2 rounds');
+    expect(newCombatLines(start.combat?.log, buffed.combat?.log)).toContain(
+      'Round 1: Status: Battle tonic granted the Strengthened buff (2 rounds remaining).',
+    );
+    const healing = combatEvents(['Round 2: Status: Regeneration restored 3 health.']);
+    expect(healthSteps(4, healing, 10)).toEqual([7]);
+  });
+
   it('offers stock battles even with no books and applies the chosen level in the arena', () => {
     const home = renderToStaticMarkup(<BattlerPage books={[]} stockEnemies={stockEnemies} />);
     expect(home).toContain('Opponent level');

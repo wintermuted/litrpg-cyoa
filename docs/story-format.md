@@ -283,10 +283,11 @@ items:
   tonic: { name: Restorative tonic, heal: 2, cures: all }
   venom: { name: Venom vial, inflicts: { status: poison, rounds: 2, amount: 1 } }
   bomb: { name: Stun bomb, inflicts: { status: stun, rounds: 1 } }
-inventory: { potion: 1, antidote: 1, venom: 1 }
+  battle-tonic: { name: Battle tonic, buffs: { status: strengthened, rounds: 2, amount: 2 } }
+inventory: { potion: 1, antidote: 1, venom: 1, battle-tonic: 1 }
 ```
 
-`cures` removes the listed statuses from the player, or every active status with `all`.
+`cures` removes the listed debuffs from the player, or every active debuff with `all`.
 Lists must be nonempty and contain no duplicates. Cure-only items are disabled if none
 of their statuses are active. Cures take effect before round-opening status damage;
 while stunned, only an item that cures stun can be used. `inflicts` applies one status
@@ -295,9 +296,15 @@ next round. Both fields support `poison`, `bleed`, `stun`, and `weakened`. Use a
 whole number for `rounds` and for `amount` (damage per round or attack penalty);
 omit `amount` for stun.
 
+`buffs` grants one beneficial status to the player only. It uses a positive whole
+`rounds` and `amount`, starts next round, and does not roll dice. Use `strengthened`
+for `+amount` to attack and damage, `fortified` for `+amount` defense (adds to
+Defend), or `regen` to restore `amount` HP each round up to maximum health.
+
 Using an item spends one copy and takes your combat turn. Items can combine healing,
-cures, and infliction. Outside combat, only the healing component is usable; combat
-statuses do not persist after a fight.
+cures, infliction, and a buff. Outside combat, only the healing component is usable;
+combat statuses do not persist after a fight. The Battler and Balance Lab odds
+simulate attacking every round and never choose items, including buff items.
 
 Enemy `hp` is required; other defaults are `attack: 0`, `defense: 10`, `damage: 2`, `fleeDc: 10`.
 Health, fixed damage and item healing must be positive whole numbers; other enemy stats must be non-negative whole numbers.
@@ -384,20 +391,25 @@ positive whole number. `stun` skips one action per affected round and takes no
 `amount`; use `rounds: 1` to skip only the next action. Rolls use the seed; a
 guaranteed infliction uses no extra roll.
 
-After any item cures, poison and bleed tick on the player first, then the
-enemy. If a tick defeats either side, combat ends immediately via its normal
-defeat or victory target (including XP on victory), before attacks, healing or enemy
-abilities. If both would die, the player is defeated first. Statuses present at
+After any item cures, poison and bleed tick on the player first. If the player
+survives, regeneration heals them, then poison and bleed tick on the enemy.
+Lethal status damage ends combat immediately via the normal defeat or victory
+target (including XP on victory); regeneration cannot prevent lethal damage.
+If both would die, the player is defeated first. Statuses present at
 round start count down once and apply through that round, including the last
 one; newly applied statuses start next round. A stunned player skips their action
 unless they use an item that cures their stun. A stunned enemy skips all
 abilities for the round, keeping any pending heavy attack for its next action.
 
-Each side can have one of each kind. Reapplying it keeps the longer remaining
-duration and stronger amount without adding them together. Statuses on both
+Each side can have one of each allowed kind. Reapplying it keeps the longer remaining
+duration and stronger amount without adding them together. Strengthened and
+weakened coexist; their modifiers offset each other, and damage on a player hit
+still has a minimum of 1. Strengthened adds its flat bonus only once on a
+critical hit. Statuses on both
 sides expire when combat ends. In engine code, `applyStatus(combat, side, status)`
 and `clearStatus(combat, side, kind)` mutate an active combat draft; `side` is
-`player` or `enemy`. Use `{ kind, rounds, amount }`, omitting `amount` for stun.
+`player` or `enemy` (buffs require `player`). Use `{ kind, rounds, amount }`,
+omitting `amount` for stun.
 
 ### Combat passages
 
@@ -412,7 +424,7 @@ Targets are victory, defeat and optional successful fleeing, in that order. Enem
 Only one combat directive is allowed per passage, including conditional branches. Other passage choices and checks are unavailable during the fight.
 
 Each action takes one round. Attack rolls `1d20 + str` against enemy defense; a hit deals `max(1, 1d6 + str)` damage.
-Defend adds 5 to player defense for that round. Use item consumes one healing item and restores its `heal` amount, clamped to the health maximum.
+Defend adds 5 to player defense for that round. Use item consumes one combat item and applies its effects; healing is clamped to the health maximum.
 Outside combat, the reader's inventory also lets the player use a healing item when below maximum health; this is an undoable move that consumes no dice and refreshes the current passage's requirements.
 Flee rolls `1d20 + dex` against `fleeDc`; without a flee target the action is disabled.
 Unless defeated or successfully escaped, the enemy rolls `1d20 + attack` against `10 + dex` (plus the Defend bonus).

@@ -61,9 +61,17 @@ export interface Combat {
 
 export type EnemyDamage = number | { count: number; sides: number; modifier: number };
 
-export type CombatStatus =
+export type CombatDebuff =
   | { kind: 'poison' | 'bleed' | 'weakened'; rounds: number; amount: number }
   | { kind: 'stun'; rounds: number; amount?: never };
+
+export type CombatBuff = {
+  kind: 'strengthened' | 'fortified' | 'regen';
+  rounds: number;
+  amount: number;
+};
+
+export type CombatStatus = CombatDebuff | CombatBuff;
 
 export type CombatSide = 'player' | 'enemy';
 
@@ -155,8 +163,9 @@ export interface ItemDef {
   name: string;
   description?: string;
   heal?: number;
-  cures?: 'all' | CombatStatus['kind'][];
-  inflicts?: CombatStatus;
+  cures?: 'all' | CombatDebuff['kind'][];
+  inflicts?: CombatDebuff;
+  buffs?: CombatBuff;
   equip?: Record<string, number>;
 }
 

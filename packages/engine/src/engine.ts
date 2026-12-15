@@ -674,6 +674,13 @@ export function combatAction(
       combat.events?.push({ kind: 'status-damage', side, damage });
       if ((player ? next.stats.hp : combat.hp) <= 0) break;
     }
+    const regen = statuses.find(({ kind }) => kind === 'regen')?.amount ?? 0;
+    if (side === 'player' && regen && next.stats.hp > 0) {
+      const before = next.stats.hp;
+      next.stats.hp = clampStat(book, 'hp', before + regen);
+      if (next.stats.hp > before)
+        log(`Status: ${statusNames.regen} restored ${next.stats.hp - before} health.`);
+    }
     if (combat.statuses)
       combat.statuses[side] = statuses
         .filter(({ rounds }) => rounds > 1)
@@ -681,6 +688,8 @@ export function combatAction(
     return {
       stunned: statuses.some(({ kind }) => kind === 'stun'),
       penalty: statuses.find(({ kind }) => kind === 'weakened')?.amount ?? 0,
+      strengthBonus: statuses.find(({ kind }) => kind === 'strengthened')?.amount ?? 0,
+      defenseBonus: statuses.find(({ kind }) => kind === 'fortified')?.amount ?? 0,
     };
   };
   const spendItem = (id: string) => {
@@ -707,7 +716,7 @@ export function combatAction(
   if (!playerAction) log('Status: You are stunned and skip your action.');
   switch (playerAction?.kind) {
     case 'attack': {
-      const strength = effectiveStat(book, next, 'str');
+      const strength = effectiveStat(book, next, 'str') + playerStatus.strengthBonus;
       const natural = roll(20);
       const hit = natural + strength - playerStatus.penalty;
       const critical = natural === 20;
@@ -746,6 +755,12 @@ export function combatAction(
         const active = applyStatus(combat, 'enemy', item.inflicts);
         log(
           `Status: ${item.name} inflicted ${statusNames[active.kind]} on ${enemy.name} (${active.rounds} ${active.rounds === 1 ? 'round' : 'rounds'} remaining).`,
+        );
+      }
+      if (item.buffs) {
+        const active = applyStatus(combat, 'player', item.buffs);
+        log(
+          `Status: ${item.name} granted the ${statusNames[active.kind]} buff (${active.rounds} ${active.rounds === 1 ? 'round' : 'rounds'} remaining).`,
         );
       }
       break;
@@ -798,7 +813,11 @@ export function combatAction(
       return next;
     }
   }
-  const defense = 10 + effectiveStat(book, next, 'dex') + (playerAction?.kind === 'defend' ? 5 : 0);
+  const defense =
+    10 +
+    effectiveStat(book, next, 'dex') +
+    playerStatus.defenseBonus +
+    (playerAction?.kind === 'defend' ? 5 : 0);
   const natural = roll(20);
   const hit = natural + enemy.attack + (enraged?.attackBonus ?? 0) - enemyStatus.penalty;
   const critical = natural === 20;
