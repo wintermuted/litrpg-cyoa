@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  campaignFinished,
   checkSave,
   checkCoverage,
   choose,
@@ -379,4 +380,178 @@ describe('The Gull Point Affair campaign', () => {
     expect(report.uncoveredEndings).toEqual([]);
     expect(report.uncoveredChoices).toEqual([]);
   }, 30000);
+});
+
+describe('The Orrery Job campaign', () => {
+  const result = compileBooks(fileURLToPath(new URL('../../../../books', import.meta.url)));
+  const compiled = compileCampaigns(
+    fileURLToPath(new URL('../../../../campaigns', import.meta.url)),
+    result.books,
+  );
+  const campaign = compiled.campaigns.find((entry) => entry.slug === 'orrery-job')!;
+  const { books } = result;
+  const bookOf = (state: GameState) => books.find((entry) => entry.slug === state.bookSlug)!;
+  const gala = books.find((entry) => entry.slug === 'orrery-gala')!;
+  const leadIds = ['plans', 'sergeant', 'market'];
+  const move = (state: GameState, target: string) => {
+    const choice = state.scene.choices.find((entry) => entry.target === target);
+    if (!choice || choice.locked)
+      throw new Error(`No open choice to '${target}' in '${state.scene.passageId}'`);
+    return choose(bookOf(state), state, choice.id);
+  };
+  const path = (state: GameState, ...targets: string[]) => targets.reduce(move, state);
+  const check = (state: GameState, force: 'min' | 'max') =>
+    rollCheck(bookOf(state), state, 0, force);
+  const fight = (state: GameState, kind: 'attack' | 'flee') => {
+    let next = state;
+    while (next.combat) next = combatAction(bookOf(next), next, { kind }, 'max');
+    return next;
+  };
+
+  // Scripted routes to every named ending of every lead. Some need a particular origin or purse,
+  // so a script throws when its route is locked for the current character.
+  const routes: Record<string, Record<string, (state: GameState) => GameState>> = {
+    plans: {
+      copied: (state) => move(check(state, 'max'), 'copied'),
+      grabbed: (state) => fight(move(state, 'back_door'), 'attack'),
+      driven_off: (state) => move(check(state, 'min'), 'driven_off'),
+    },
+    sergeant: {
+      turned: (state) => fight(path(state, 'listen', 'collector'), 'attack'),
+      paid: (state) => move(state, 'bought'),
+      squeezed: (state) => move(check(state, 'max'), 'bought'),
+      rebuffed: (state) => check(state, 'min'),
+    },
+    market: {
+      invited: (state) => move(state, 'invited'),
+      cutter: (state) => fight(move(state, 'rooks'), 'attack'),
+      fleeced: (state) => fight(move(state, 'rooks'), 'flee'),
+    },
+  };
+  const play = (save: CampaignSave, id: string, route: string): CampaignSave => {
+    const started = startAdventure(campaign, books, save, id, 1);
+    const game = routes[id][route](started.current!.game);
+    return commitAdventure(campaign, books, updateAdventure(started, game));
+  };
+  const available = (save: CampaignSave) =>
+    Object.keys(save.adventures).filter((id) => save.adventures[id].status === 'available');
+  const enter = (save: CampaignSave, seed = 1) =>
+    startAdventure(campaign, books, save, 'gala', seed).current!.game;
+
+  // Every reachable combination of lead outcomes: one lead, or a lead followed by the lead it
+  // leaves open. Each combination is played with the first origin whose purse and stats allow it.
+  const combos = new Map<string, CampaignSave>();
+  const tryPlay = (save: CampaignSave, id: string, route: string) => {
+    try {
+      return play(save, id, route);
+    } catch {
+      return undefined;
+    }
+  };
+  for (const origin of campaign.origins)
+    for (const first of leadIds)
+      for (const firstRoute of Object.keys(routes[first])) {
+        const one = tryPlay(newCampaign(campaign, books, origin), first, firstRoute);
+        if (!one) continue;
+        if (!combos.has(`${first}:${firstRoute}`)) combos.set(`${first}:${firstRoute}`, one);
+        const second = available(one).find((id) => id !== 'gala')!;
+        for (const secondRoute of Object.keys(routes[second])) {
+          const key = `${first}:${firstRoute} ${second}:${secondRoute}`;
+          if (combos.has(key)) continue;
+          const two = tryPlay(one, second, secondRoute);
+          if (two) combos.set(key, two);
+        }
+      }
+
+  it('compiles without errors or warnings, with every book campaign-only', () => {
+    expect(compiled.errors).toEqual([]);
+    expect(compiled.warnings).toEqual([]);
+    expect(campaign.start).toEqual(leadIds);
+    for (const adventure of campaign.adventures)
+      expect(books.find((book) => book.slug === adventure.book)?.campaignOnly).toBe(true);
+  });
+
+  it('covers every lead ending and choice from a fresh start', () => {
+    for (const slug of ['orrery-plans', 'orrery-sergeant', 'orrery-market']) {
+      const report = checkCoverage(books.find((book) => book.slug === slug)!);
+      expect(report.softLocks, slug).toEqual([]);
+      expect(report.uncoveredEndings, slug).toEqual([]);
+      expect(report.uncoveredChoices, slug).toEqual([]);
+    }
+  }, 30000);
+
+  it('closes one lead with each other lead, so only two can be followed', () => {
+    const fresh = newCampaign(campaign, books, 'cutpurse');
+    expect(available(fresh).sort()).toEqual([...leadIds].sort());
+    expect(fresh.adventures.gala.status).toBe('locked');
+    const closes = { plans: 'sergeant', sergeant: 'market', market: 'plans' };
+    for (const [first, closed] of Object.entries(closes)) {
+      const save = play(fresh, first, Object.keys(routes[first]).at(-1)!);
+      expect(save.adventures[closed].status, first).toBe('closed');
+      expect(available(save).sort(), first).toEqual(
+        ['gala', leadIds.find((id) => id !== first && id !== closed)!].sort(),
+      );
+    }
+    for (const [key, save] of combos) {
+      const closed = leadIds.filter((id) => save.adventures[id].status === 'closed');
+      expect(closed, key).toHaveLength(1);
+      expect(available(save).length, key).toBe(key.includes(' ') ? 1 : 2);
+      expect(available(save), key).toContain('gala');
+    }
+  });
+
+  it('reaches every combination of lead outcomes the cycle allows', () => {
+    // 10 single-lead outcomes, then plans -> market, sergeant -> plans and market -> sergeant.
+    // Nobody has 5 crowns left to pay Venn after buying the invitation or being robbed.
+    const unaffordable = ['market:invited sergeant:paid', 'market:fleeced sergeant:paid'];
+    expect(unaffordable.filter((key) => combos.has(key))).toEqual([]);
+    expect(combos.size).toBe(10 + 3 * 3 + 4 * 3 + 3 * 4 - unaffordable.length);
+  });
+
+  it('turns earlier outcomes into routes, alarms and standing at the gala', () => {
+    const grabbed = enter(combos.get('plans:grabbed')!);
+    expect(grabbed.stats.alarm).toBe(1);
+    expect(grabbed.inventory.floorplan).toBe(1);
+    expect(grabbed.flags.plans_ending).toBe('grabbed');
+    expect(grabbed.scene.choices.map((choice) => choice.target)).toContain('roof');
+
+    const copied = enter(combos.get('plans:copied')!);
+    expect(copied.stats.alarm).toBe(0);
+
+    const turned = path(enter(combos.get('sergeant:turned')!), 'servants');
+    expect(turned.standing?.venn).toBe(5);
+    expect(turned.scene.choices.map((choice) => choice.target)).toEqual(['hall']);
+
+    const squeezed = path(enter(combos.get('sergeant:squeezed')!), 'servants');
+    expect(squeezed.standing?.venn).toBe(-2);
+    expect(squeezed.scene.choices.map((choice) => choice.target)).toEqual(['betrayed', 'gates']);
+    expect(gala.endings?.find((ending) => ending.passage === 'betrayed')?.title).toBe(
+      "The Sergeant's Whistle",
+    );
+
+    const invited = enter(combos.get('market:invited')!);
+    expect(invited.scene.choices.map((choice) => choice.target)).toEqual(['ballroom']);
+    const cutter = path(enter(combos.get('plans:copied market:cutter')!), 'roof', 'hall');
+    const ghost = path(move(cutter, 'prize'), 'ghost');
+    expect(ghost.scene.ending).toBe(true);
+    expect(ghost.inventory.orrery_heart).toBe(1);
+  });
+
+  it('finishes the campaign after the gala and closes any lead left open', () => {
+    const one = combos.get('market:invited')!;
+    const started = startAdventure(campaign, books, one, 'gala', 1);
+    const caught = check(started.current!.game, 'min');
+    expect(caught.scene.passageId).toBe('caught');
+    const done = commitAdventure(campaign, books, updateAdventure(started, caught));
+    expect(done.adventures.sergeant.status).toBe('closed');
+    expect(campaignFinished(done)).toBe(true);
+  });
+
+  it('covers every gala ending and choice from every combination of lead outcomes', () => {
+    const starts = [...combos.values()].map((save) => enter(save));
+    const report = checkCoverage(gala, { starts, maxStates: 20000 });
+    expect(report.softLocks).toEqual([]);
+    expect(report.uncoveredEndings).toEqual([]);
+    expect(report.uncoveredChoices).toEqual([]);
+  }, 60000);
 });

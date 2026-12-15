@@ -1,0 +1,61 @@
+title: The Architect's Plans
+author: wintermuted
+description: A lead for The Orrery Job. The Brass Spire's architect keeps its floor plans in her drafting house. Copy them quietly, or take them and run.
+campaignOnly: true
+cover:
+  emoji: "📐"
+  color: "#3b4a5c"
+start: drafting_house
+player:
+  name: Kestrel Ashby
+
+origins:
+  cutpurse:
+    name: Cutpurse
+    description: Light fingers, quick feet and a purse that is mostly other people's.
+    stats: { str: 2, dex: 4, wits: 2 }
+    inventory: { crowns: 6 }
+  prizefighter:
+    name: Prizefighter
+    description: You paid for your first set of picks with your fists, and you still prefer the fists.
+    stats: { str: 4, dex: 2, wits: 1 }
+    inventory: { crowns: 3 }
+  forger:
+    name: Forger
+    description: Seals, signatures and letters of passage, made to order.
+    stats: { str: 1, dex: 2, wits: 4 }
+    inventory: { crowns: 4 }
+
+endings:
+  copied: A Perfect Copy
+  grabbed: Stolen Originals
+  driven_off: Nothing on Paper
+
+stats:
+  hp: { name: Health, default: 10, min: 0, max: 10 }
+  str: { name: Strength, default: 2, min: 0, max: 5 }
+  dex: { name: Dexterity, default: 3, min: 0, max: 5 }
+  wits: { name: Wits, default: 2, min: 0, max: 5 }
+
+items:
+  crowns: Silver crowns
+  tonic: { name: Willowbark tonic, description: Restores 4 health., heal: 4 }
+  floorplan:
+    name: Spire floor plans
+    description: Every stair, flue and skylight in the Brass Spire, in the architect's own hand.
+  invitation: { name: Gala invitation, description: Gilt-edged and made out to a minor baroness. }
+  glasscutter: { name: Diamond glasscutter, description: It scores glass without a sound. }
+
+inventory:
+  crowns: 4
+  tonic: 1
+
+enemies:
+  watchman: { name: Copper Ward watchman, hp: 6, attack: 1, defense: 10, damage: 2, fleeDc: 8 }
+
+journal:
+  leads:
+    get_plans:
+      text: Get a look at the Brass Spire's floor plans before the gala.
+      if: visited(drafting_house)
+      until: has(floorplan)
