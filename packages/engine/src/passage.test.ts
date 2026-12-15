@@ -67,6 +67,58 @@ describe('passage parser', () => {
     ).toEqual(['First line.\n', 'Second line.']);
   });
 
+  it('parses repeated spelling tiles, distractors and configurable math bounds', () => {
+    const { nodes, errors } = parseBody(
+      '{spell: Pop -> next | tiles: p p o | distractors: s | hint: It starts with P. | reveal: Mina shows you.}\n' +
+        '{math: 9 + 5 -> next | max: 20 | objects: shells | hint: Count on. | reveal: Mina counts.}',
+      4,
+    );
+    expect(errors).toEqual([]);
+    expect(nodes).toMatchObject([
+      {
+        kind: 'learning',
+        line: 4,
+        interaction: {
+          kind: 'spell',
+          solution: 'pop',
+          tiles: ['s', 'p', 'p', 'o'],
+          length: 3,
+          target: 'next',
+        },
+      },
+      {
+        kind: 'learning',
+        line: 5,
+        interaction: {
+          kind: 'math',
+          solution: 14,
+          left: 9,
+          operator: '+',
+          right: 5,
+          max: 20,
+          objects: 'shells',
+          target: 'next',
+        },
+      },
+    ]);
+  });
+
+  it.each([
+    ['{spell: -> next | tiles: c a t | hint: Listen. | reveal: Mina shows you.}', 'target word'],
+    ['{spell: pop -> next | tiles: p o | hint: Listen. | reveal: Mina shows you.}', 'word letters'],
+    ['{math: 8 + 3 -> next | objects: shells | hint: Count. | reveal: Mina counts.}', '0 to 10'],
+    ['{math: 2 - 3 -> next | objects: shells | hint: Count. | reveal: Mina counts.}', '0 to 10'],
+    [
+      '{math: 0 + 0 -> next | objects: shells | max: 0 | hint: Count. | reveal: Mina counts.}',
+      '1 to 100',
+    ],
+    ['{math: 2 + 3 -> next | objects: shells | reveal: Mina counts.}', 'needs one or two hints'],
+  ])('rejects malformed learning directive %s', (directive, message) => {
+    expect(parseBody(`Text.\n${directive}`, 4).errors).toEqual([
+      { line: 5, message: expect.stringContaining(message) },
+    ]);
+  });
+
   it('leaves ordinary braces alone', () => {
     const { nodes, errors } = parseBody('A {curly} aside.');
     expect(errors).toEqual([]);

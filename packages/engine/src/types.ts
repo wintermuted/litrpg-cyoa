@@ -166,6 +166,30 @@ export type SkillDef = {
   usesPerFight?: number;
 } & ({ effect: SkillEffect; effects?: never } | { effects: SkillEffect[]; effect?: never });
 
+type LearningPrompt =
+  | { kind: 'spell'; tiles: string[]; length: number }
+  | {
+      kind: 'math';
+      left: number;
+      operator: '+' | '-';
+      right: number;
+      objects: string;
+      max: number;
+    };
+
+export type LearningInteraction = LearningPrompt & {
+  solution: string | number;
+  target: string;
+  hints: string[];
+  demonstration: string;
+};
+
+export type SceneLearning = LearningPrompt & { attempts: number };
+
+export type LearningFeedback =
+  | { kind: 'hint'; text: string }
+  | { kind: 'reveal'; text: string; solution: string | number };
+
 export type StoryNode =
   | { kind: 'text'; text: string }
   | { kind: 'interp'; expr: Expr }
@@ -173,6 +197,7 @@ export type StoryNode =
   | { kind: 'effect'; effect: Effect }
   | { kind: 'choice'; choice: Choice }
   | { kind: 'shop'; merchant: string }
+  | { kind: 'learning'; interaction: LearningInteraction; line: number }
   | { kind: 'combat'; combat: Combat }
   | { kind: 'check'; check: Check };
 
@@ -362,6 +387,7 @@ export interface Scene {
   checks: SceneCheck[];
   ending: boolean;
   shop?: string;
+  learning?: SceneLearning;
   lastRoll?: RollResult;
   combatLog?: string[];
   combatReport?: CombatReport;

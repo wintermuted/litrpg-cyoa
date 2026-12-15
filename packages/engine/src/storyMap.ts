@@ -1,7 +1,14 @@
 import type { BookDef, StoryNode } from './types';
 import { walkNodes } from './passage';
 
-export type MapEdgeKind = 'choice' | 'success' | 'failure' | 'victory' | 'defeat' | 'flee';
+export type MapEdgeKind =
+  | 'choice'
+  | 'success'
+  | 'failure'
+  | 'victory'
+  | 'defeat'
+  | 'flee'
+  | 'learning';
 
 export interface MapEdge {
   from: string;
@@ -19,7 +26,7 @@ export interface MapNode {
   /** Shortest number of moves from the start (trigger-only passages follow the deepest column). */
   depth: number;
   start: boolean;
-  /** Has no choices, checks, combat or shop in any branch. */
+  /** Has no choices, checks, combat, shop or learning interaction in any branch. */
   terminal: boolean;
   endingTitle?: string;
   /** Enemy named by the passage's combat directive, including inside an `{if}` branch. */
@@ -69,6 +76,15 @@ function outgoing(id: string, nodes: StoryNode[], conditional: boolean, edges: M
         );
         break;
       }
+      case 'learning':
+        edges.push({
+          from: id,
+          to: n.interaction.target,
+          kind: 'learning',
+          label: n.interaction.kind === 'spell' ? 'Build a word' : 'Count and answer',
+          conditional,
+        });
+        break;
       case 'combat':
         edges.push(
           {

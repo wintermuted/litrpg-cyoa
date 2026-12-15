@@ -4,6 +4,8 @@ import {
   compileFixture,
   COMBAT_MD,
   COMBAT_YAML,
+  LEARNING_MD,
+  LEARNING_YAML,
   SKILLS_YAML,
   TEST_MD,
   TEST_YAML,
@@ -12,6 +14,38 @@ import {
 const errorsFor = (md: string, yaml = TEST_YAML) => compileFixture(yaml, md).errors.join('\n');
 
 describe('book compiler', () => {
+  it('reports exact learning directive locations for unknown targets and conflicting actions', () => {
+    expect(compileFixture(LEARNING_YAML, LEARNING_MD).errors).toEqual([]);
+    expect(errorsFor(LEARNING_MD.replace('-> garden', '-> nowhere'), LEARNING_YAML)).toContain(
+      "story.md:3 (start): Learning interaction goes to unknown passage 'nowhere'",
+    );
+    expect(errorsFor(LEARNING_MD.replace('spell: cat', 'spell:'), LEARNING_YAML)).toContain(
+      'story.md:3: Spell needs a target word',
+    );
+    expect(errorsFor(LEARNING_MD, `${LEARNING_YAML}  start: Starting Gate\n`)).toContain(
+      "story.md:3 (start): Ending 'start' cannot contain a learning interaction",
+    );
+    const spell = LEARNING_MD.split('\n')[2];
+    expect(
+      errorsFor(
+        LEARNING_MD.replace(spell, `${spell}\n{if: false}\n${spell}\n{/if}`),
+        LEARNING_YAML,
+      ),
+    ).toContain('story.md:5 (start): Only one learning interaction');
+    for (const action of [
+      '[[Walk -> garden]]',
+      '{check: true -> garden | shore}',
+      '{combat: guard -> garden | shore}',
+      '{shop: merchant}',
+    ])
+      expect(
+        errorsFor(
+          LEARNING_MD.replace(spell, `${spell}\n{if: false}\n${action}\n{/if}`),
+          LEARNING_YAML,
+        ),
+      ).toContain('story.md:3 (start): Learning interactions cannot share a passage');
+  });
+
   it('compiles skill effects and rejects invalid skill settings or grants', () => {
     const yaml = COMBAT_YAML + SKILLS_YAML;
     const { book, errors } = compileFixture(yaml, COMBAT_MD);
