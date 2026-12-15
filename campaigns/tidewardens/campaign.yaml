@@ -1,0 +1,58 @@
+title: The Tidewardens' Chalice
+author: wintermuted
+description: Two adventures, one delver. Crack the Sunken Vault, then face the drowned bell beneath the chapel a week later. Whether you took the chalice, left it or handed it over, and how you got past the chapel guard, decide how the sequel begins. Die in the vault and the bell tolls on without you.
+cover:
+  emoji: '🔔'
+  color: '#24435c'
+start: vault
+
+# Carried between adventures. Health is not: a week of rest heals what the vault did.
+character:
+  stats: [str, dex, wits]
+  items: [gold, torch, lockpick, charter, rope, gauntlet, sigil, chalice, potion]
+
+state:
+  chalice_fate: unknown # taken | returned | surrendered
+  maren_trust: 0
+
+adventures:
+  vault:
+    book: sunken-vault
+    exports:
+      chalice_fate:
+        - { if: visited(escape), value: taken }
+        - { if: visited(confronted), value: surrendered }
+        - { if: visited(return_chalice), value: returned }
+      maren_trust:
+        - { if: visited(charter_passage), value: 3 }
+        - { if: guard_bribed, value: 1 }
+        - { if: visited(confronted), value: 1 }
+        - { if: visited(escape), value: -2 }
+        - { value: 0 }
+  bell:
+    book: sunken-vault-bell
+    available: completed(vault)
+    closed: ending(vault) == "death"
+    lockedText: Finish The Sunken Vault first.
+    closedText: The undercroft kept what it took. Nobody went down to quiet the bell.
+    imports:
+      chalice_fate: chalice_fate
+      npc.maren: maren_trust
+
+# Shown on the campaign hub while each condition holds.
+consequences:
+  - if: chalice_fate == "taken" && !completed(bell)
+    text: The Chalice of the Tide is in your pack. It hums like the sea.
+  - {
+      if: chalice_fate == "returned",
+      text: You left the chalice on its plinth and the vault standing open.,
+    }
+  - { if: chalice_fate == "surrendered", text: The chapel guard took the chalice from your hands. }
+  - { if: maren_trust >= 3, text: The chapel guard saw the Tidewardens' seal in your hands. }
+  - { if: maren_trust < 0, text: The chapel guard knows you slipped past her with the chalice. }
+  - { if: ending(bell) == "bell_rung", text: 'The Tide Bell rang once, and the sea went out.' }
+  - { if: ending(bell) == "warden", text: Saltmere has a Tidewarden again. }
+  - {
+      if: ending(bell) == "sold",
+      text: Magister Orlo sailed away with the chalice. Saltmere is underwater.,
+    }
