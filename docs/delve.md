@@ -19,6 +19,18 @@ purchases). The records count finished and cleared runs and rank the best
 by clear, then depth, enemies defeated, and gold found. Delve uses separate
 storage from Battler records, book saves, and campaign progress.
 
+## Daily Delve
+
+Open **Daily Delve** from Battler. Everyone gets the same seed for a given UTC
+date, and the next challenge starts at midnight UTC. An unfinished run stays
+resumable after midnight under its original date and seed. After finishing,
+retry the same day's challenge or, if the date has changed, start today's.
+
+The browser keeps one Daily Delve save and a personal best for that challenge
+date, ranked the same way as ordinary Delve. Starting a new date replaces the
+previous daily save and best. Daily Delve never changes ordinary Delve progress
+or records.
+
 The reader generates a single `BookDef` from the seed in `delve.ts`. Rooms are
 passage templates, opponents come from the stock bestiary, and the engine
 handles combat, checks, shops, and effects. The generated dungeon and saved

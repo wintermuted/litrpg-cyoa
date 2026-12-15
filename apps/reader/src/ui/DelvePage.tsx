@@ -23,31 +23,43 @@ import {
   generateDelve,
   parseDelveSeed,
 } from './delve';
-import { delveSummary, loadDelve, recordDelve, saveDelve } from './delveStorage';
+import {
+  dailyDelveDate,
+  dailyDelveSeed,
+  delveSummary,
+  emptyDelveRecords,
+  loadDelve,
+  recordDelve,
+  saveDelve,
+} from './delveStorage';
 import { STOCK_CHARACTER } from './practiceBattle';
 
 export function DelvePage({
   stockEnemies,
   rawSeed,
   audio,
+  daily = false,
 }: {
   stockEnemies: readonly StockEnemy[];
   rawSeed: string | null;
   audio?: AudioPlayer;
+  daily?: boolean;
 }) {
-  const [session, setSession] = useState(() => loadDelve(stockEnemies));
+  const [session, setSession] = useState(() => loadDelve(stockEnemies, undefined, daily));
+  const [today, setToday] = useState(dailyDelveDate);
   const [nextSeed] = useState(randomSeed);
   const [error, setError] = useState<string>();
   const [copyNotice, setCopyNotice] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
-  const requestedSeed = rawSeed === null ? undefined : parseDelveSeed(rawSeed);
-  const invalidSeed = rawSeed !== null && requestedSeed === undefined;
+  const requestedSeed = daily || rawSeed === null ? undefined : parseDelveSeed(rawSeed);
+  const invalidSeed = !daily && rawSeed !== null && requestedSeed === undefined;
   const savedSeed = session.run?.state.runSeed;
   const run =
     !invalidSeed && (requestedSeed === undefined || requestedSeed === savedSeed)
       ? session.run
       : undefined;
-  const { book, state } = run ?? {};
+  const { book, state, challengeDate } = run ?? {};
+  const mode = daily ? 'Daily Delve' : 'Delve';
   const depth = state && delveDepth(state);
   const seed = state?.runSeed;
   const finale = useCombatFinale(book ?? STOCK_CHARACTER, state);
@@ -55,23 +67,39 @@ export function DelvePage({
   const passage = finale ? undefined : state?.scene.passageId;
 
   useEffect(() => {
-    document.title = 'Delve · Lit RPG Adventures';
-  }, []);
+    document.title = `${mode} · Lit RPG Adventures`;
+  }, [mode]);
+  useEffect(() => {
+    if (!daily) return;
+    const midnight = Date.parse(`${today}T00:00:00Z`) + 86_400_000;
+    const timeout = window.setTimeout(
+      () => setToday(dailyDelveDate()),
+      Math.max(1, midnight - Date.now()),
+    );
+    return () => window.clearTimeout(timeout);
+  }, [daily, today]);
   useEffect(() => {
     if (!finale) heading.current?.focus();
   }, [passage, finale]);
   useEffect(() => audio?.setMusic(track), [audio, track]);
   useEffect(() => () => audio?.setMusic(null), [audio]);
 
-  const start = (seed: number) => {
+  const start = (seed: number, date?: string) => {
     try {
       const book = generateDelve(stockEnemies, seed);
       const state = newGame(book, seed);
-      setSession({ records: session.records, run: { book, state } });
-      setError(saveDelve(state, session.records));
+      const records = date && date !== challengeDate ? emptyDelveRecords : session.records;
+      setSession({ records, run: { book, state, challengeDate: date } });
+      setError(saveDelve(state, records, undefined, date));
     } catch (error) {
       setError(error instanceof Error ? error.message : String(error));
     }
+  };
+
+  const startDaily = () => {
+    const date = dailyDelveDate();
+    setToday(date);
+    start(dailyDelveSeed(date), date);
   };
 
   const move = (action: () => GameState, cue?: Move) => {
@@ -81,8 +109,8 @@ export function DelvePage({
       const records = next.scene.ending
         ? recordDelve(session.records, delveSummary(next, seed))
         : session.records;
-      setSession({ records, run: { book, state: next } });
-      setError(saveDelve(next, records));
+      setSession({ records, run: { book, state: next, challengeDate } });
+      setError(saveDelve(next, records, undefined, challengeDate));
       if (cue) audio?.play(deriveCues(state, next, cue));
     } catch (error) {
       setError(error instanceof Error ? error.message : String(error));
@@ -112,13 +140,14 @@ export function DelvePage({
         <h1 ref={heading} tabIndex={-1}>
           {summary
             ? summary.cleared
-              ? 'Delve cleared'
-              : 'Delve ended in defeat'
+              ? `${mode} cleared`
+              : `${mode} ended in defeat`
             : depth
-              ? `Delve: Floor ${depth} of ${DELVE_FLOORS}`
-              : 'Delve'}
+              ? `${mode}: Floor ${depth} of ${DELVE_FLOORS}`
+              : mode}
         </h1>
-        {linkSeed !== undefined && (
+        {daily && <p>Challenge date: {challengeDate ?? today} (UTC)</p>}
+        {!daily && linkSeed !== undefined && (
           <div className="toolbar-actions">
             <a href={seedLink(linkSeed)}>Seed {linkSeed}</a>
             <button type="button" className="ghost" onClick={() => void copyLink(linkSeed)}>
@@ -147,7 +176,9 @@ export function DelvePage({
             </p>
           )}
           {!stockEnemies.length ? (
-            <p>Delve is unavailable without stock enemies.</p>
+            <p>{mode} is unavailable without stock enemies.</p>
+          ) : daily ? (
+            <button onClick={startDaily}>Start daily challenge</button>
           ) : !invalidSeed && requestedSeed !== undefined ? (
             <>
               {activeSave && <p>Starting this seed replaces the run saved in this browser.</p>}
@@ -162,7 +193,7 @@ export function DelvePage({
           )}
         </section>
       ) : (
-        <section className="battle-ready" aria-label="Delve run">
+        <section className="battle-ready" aria-label={`${mode} run`}>
           <p>
             Health: {state.stats.hp}/{DELVE_HEALTH} · Gold: {state.inventory.gold ?? 0} · Potions:{' '}
             {potions}
@@ -198,14 +229,22 @@ export function DelvePage({
                     Depth reached: {summary.depth} · Enemies defeated: {summary.enemies} · Gold
                     found: {summary.gold}
                   </p>
-                  <div className="toolbar-actions">
-                    <a className="button" href={seedLink(nextSeed)}>
-                      New random seed
-                    </a>
-                    <button className="ghost" onClick={() => start(summary.seed)}>
-                      Replay seed
+                  {daily ? (
+                    <button onClick={startDaily}>
+                      {challengeDate === today
+                        ? 'Retry daily challenge'
+                        : "Start today's challenge"}
                     </button>
-                  </div>
+                  ) : (
+                    <div className="toolbar-actions">
+                      <a className="button" href={seedLink(nextSeed)}>
+                        New random seed
+                      </a>
+                      <button className="ghost" onClick={() => start(summary.seed)}>
+                        Replay seed
+                      </button>
+                    </div>
+                  )}
                 </>
               ) : (
                 <>
@@ -254,25 +293,34 @@ export function DelvePage({
               )}
             </>
           )}
-          {!summary && !finale && (
+          {!daily && !summary && !finale && (
             <p>
               <a href={seedLink(nextSeed)}>Try a different seed</a>
             </p>
           )}
         </section>
       )}
-      <section aria-label="Delve records">
-        <h2>Delve records</h2>
-        <p>
-          {records.runs} finished · {records.cleared} cleared
-        </p>
-        {records.best && (
+      <section aria-label={daily ? 'Daily Delve personal best' : 'Delve records'}>
+        <h2>{daily ? 'Personal best' : 'Delve records'}</h2>
+        {!daily && (
           <p>
-            Best: Floor {records.best.depth} · {records.best.enemies} enemies defeated ·{' '}
-            {records.best.gold} gold found ·{' '}
-            <a href={seedLink(records.best.seed)}>Seed {records.best.seed}</a>
+            {records.runs} finished · {records.cleared} cleared
           </p>
         )}
+        {records.best ? (
+          <p>
+            Best: {daily && records.best.cleared ? 'Cleared · ' : ''}Floor {records.best.depth} ·{' '}
+            {records.best.enemies} enemies defeated · {records.best.gold} gold found
+            {!daily && (
+              <>
+                {' · '}
+                <a href={seedLink(records.best.seed)}>Seed {records.best.seed}</a>
+              </>
+            )}
+          </p>
+        ) : daily ? (
+          <p>No finished attempts for this challenge yet.</p>
+        ) : null}
       </section>
     </main>
   );

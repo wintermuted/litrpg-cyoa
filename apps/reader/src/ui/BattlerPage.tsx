@@ -362,6 +362,9 @@ export function BattlerPage({
           <a className="button" href="#/delve">
             Open Delve
           </a>
+          <a className="button" href="#/delve/daily">
+            Daily Delve
+          </a>
         </section>
       )}
       {entries.length === 0 ? (

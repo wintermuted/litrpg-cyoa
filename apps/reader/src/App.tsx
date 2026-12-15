@@ -90,7 +90,8 @@ export function App() {
   const editorRoute = /^#\/battler\/editor\/?(?:\?|$)/.test(hash);
   const debug = new URLSearchParams(window.location.search).has('debug');
   const inBattler = inBattle || labRoute || editorRoute || /^#\/battler\/?(?:\?|$)/.test(hash);
-  const inDelve = /^#\/delve\/?(?:\?|$)/.test(hash);
+  const inDailyDelve = /^#\/delve\/daily\/?(?:\?|$)/.test(hash);
+  const inDelve = inDailyDelve || /^#\/delve\/?(?:\?|$)/.test(hash);
   const inLibrary = !match && !campaignMatch && !inBattler && !inDelve;
 
   useEffect(() => scrollContentToTop('instant'), [revision]);
@@ -138,6 +139,7 @@ export function App() {
             key={revision}
             stockEnemies={stockEnemies}
             rawSeed={params.get('seed')}
+            daily={inDailyDelve}
             audio={audio}
           />
         ) : inBattler ? (
