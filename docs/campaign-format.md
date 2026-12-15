@@ -121,7 +121,7 @@ consequences:
 
 `text` may interpolate campaign expressions with `{{...}}`, the same as passage text. Quote any
 text that starts with `{{` so YAML doesn't read it as a mapping. Each **The story so far** entry
-also lists the consequence lines that first appeared after that adventure.
+also lists the consequences that became visible or changed text after that adventure.
 
 Consequences are display-only: changing them doesn't affect play or mark existing saves as
 outdated.

@@ -359,7 +359,9 @@ describe('campaign consequences', () => {
     expect(errors).toEqual(
       expect.arrayContaining([
         expect.stringContaining("consequences[0].if: unknown campaign state 'mystery'"),
-        expect.stringContaining("consequences[1].if: completed() needs an adventure id, not 'ghost'"),
+        expect.stringContaining(
+          "consequences[1].if: completed() needs an adventure id, not 'ghost'",
+        ),
         expect.stringContaining('consequences[2].if:'),
         expect.stringContaining('consequences[3].text: dice rolls are not allowed'),
         expect.stringContaining('consequences[4].text: unclosed interpolation'),

@@ -556,19 +556,25 @@ export function evaluateCampaign(expr: Expr, progress: CampaignProgress): Value 
   return evaluate(expr, campaignContext(progress));
 }
 
-/** The hub's consequence lines whose conditions hold, with interpolation applied. */
+/** Renders active consequences, or only newly active or changed entries given prior progress. */
 export function campaignConsequences(
   campaign: CampaignDef,
   progress: CampaignProgress,
+  previous?: CampaignProgress,
 ): string[] {
-  const ctx = campaignContext(progress);
-  return campaign.consequences
-    .filter((entry) => !entry.if || truthy(evaluate(entry.if.expr, ctx)))
-    .map((entry) =>
-      entry.parts
-        .map((part) => ('text' in part ? part.text : String(evaluate(part.expr, ctx))))
-        .join(''),
-    );
+  const after = campaignContext(progress);
+  const before = previous && campaignContext(previous);
+  const active = (entry: CampaignConsequence, ctx: EvalContext) =>
+    !entry.if || truthy(evaluate(entry.if.expr, ctx));
+  const render = (entry: CampaignConsequence, ctx: EvalContext) =>
+    entry.parts
+      .map((part) => ('text' in part ? part.text : String(evaluate(part.expr, ctx))))
+      .join('');
+  return campaign.consequences.flatMap((entry) => {
+    if (!active(entry, after)) return [];
+    const line = render(entry, after);
+    return before && active(entry, before) && render(entry, before) === line ? [] : [line];
+  });
 }
 
 /**

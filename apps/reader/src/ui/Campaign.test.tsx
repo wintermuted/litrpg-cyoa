@@ -31,9 +31,7 @@ const trial = book('trial', 'Trial', '## start\nDone.', 'items: { coin: Coin }')
 const chase = book('chase', 'The Chase', '## start\nGone.', 'items: { coin: Coin }');
 const secret = book('secret', 'Secret Door', '## start\nHidden.', 'items: { coin: Coin }');
 const books = [heist, trial, chase, secret];
-const out = compileCampaign(
-  'test',
-  `
+const campaignYaml = `
 title: Test Campaign
 start: heist
 character: { items: [coin] }
@@ -61,19 +59,23 @@ adventures:
 consequences:
   - { if: path == "greedy", text: 'You kept it all ({{path}}).' }
   - { if: path == "honest", text: Everyone got a fair share. }
-`,
-  books,
-);
-if (!out.campaign) throw new Error(out.errors.join('\n'));
-const campaign = out.campaign;
+`;
 
-function greedySave() {
-  const started = startAdventure(campaign, books, newCampaign(campaign, books), 'heist', 1);
+function compileTestCampaign(yaml = campaignYaml) {
+  const out = compileCampaign('test', yaml, books);
+  if (!out.campaign) throw new Error(out.errors.join('\n'));
+  return out.campaign;
+}
+
+const campaign = compileTestCampaign();
+
+function greedySave(definition = campaign) {
+  const started = startAdventure(definition, books, newCampaign(definition, books), 'heist', 1);
   const game = started.current!.game;
   return {
     started,
     done: commitAdventure(
-      campaign,
+      definition,
       books,
       updateAdventure(started, choose(heist, game, game.scene.choices[1].id)),
     ),
@@ -92,10 +94,10 @@ function stubStorage() {
 
 afterEach(() => vi.unstubAllGlobals());
 
-const hub = (save: ReturnType<typeof newCampaign> | null) =>
+const hub = (save: ReturnType<typeof newCampaign> | null, definition = campaign) =>
   renderToStaticMarkup(
     <CampaignHub
-      campaign={campaign}
+      campaign={definition}
       books={books}
       save={save}
       onBegin={() => {}}
@@ -137,6 +139,18 @@ describe('campaign hub', () => {
     expect(html).toMatch(
       /aria-label="Consequences of this adventure"><li>You kept it all \(greedy\)\.<\/li>/,
     );
+  });
+
+  it.each([
+    ['newly active', `  - { if: path == "greedy", text: 'Outcome: greedy' }`],
+    ['changed by interpolation', `  - { text: 'Outcome: {{path}}' }`],
+  ])('lists a consequence %s even if another entry already showed the same text', (_, entry) => {
+    const definition = compileTestCampaign(
+      `${campaignYaml}  - { text: 'Outcome: greedy' }\n${entry}`,
+    );
+    const html = hub(greedySave(definition).done, definition);
+    const changes = html.match(/aria-label="Consequences of this adventure">(.*?)<\/ul>/)?.[1];
+    expect(changes).toBe('<li>You kept it all (greedy).</li><li>Outcome: greedy</li>');
   });
 });
 

@@ -135,12 +135,6 @@ export function CampaignHub({
   const current = save.current && adventureInfo(campaign, books, save.current.adventure);
   const finished = campaignFinished(save);
   const consequences = campaignConsequences(campaign, save);
-  // Lines that first appear after each checkpoint's adventure.
-  const storyChanges = save.checkpoints.map((checkpoint, index) => {
-    const before = new Set(campaignConsequences(campaign, checkpoint.progress));
-    const after = campaignConsequences(campaign, save.checkpoints[index + 1]?.progress ?? save);
-    return after.filter((line) => !before.has(line));
-  });
 
   return (
     <main className="campaign">
@@ -247,6 +241,11 @@ export function CampaignHub({
             {save.checkpoints.map((checkpoint, index) => {
               const { book } = adventureInfo(campaign, books, checkpoint.adventure);
               const reached = save.adventures[checkpoint.adventure]?.ending;
+              const changes = campaignConsequences(
+                campaign,
+                save.checkpoints[index + 1]?.progress ?? save,
+                checkpoint.progress,
+              );
               return (
                 <li key={`${checkpoint.adventure}:${index}`}>
                   <span>
@@ -265,9 +264,9 @@ export function CampaignHub({
                   >
                     Rewind to before this
                   </button>
-                  {storyChanges[index].length > 0 && (
+                  {changes.length > 0 && (
                     <ul className="story-consequences" aria-label="Consequences of this adventure">
-                      {storyChanges[index].map((line, lineIndex) => (
+                      {changes.map((line, lineIndex) => (
                         <li key={lineIndex}>{line}</li>
                       ))}
                     </ul>
