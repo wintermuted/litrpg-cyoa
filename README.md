@@ -185,3 +185,5 @@ previously registered production workers on the same origin can still control th
 ## Roadmap
 
 - A visual node-graph editor that reads and writes the same file format.
+
+More ideas, including the current priorities, are collected in [docs/ideas.md](docs/ideas.md).
