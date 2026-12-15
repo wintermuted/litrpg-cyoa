@@ -48,6 +48,7 @@ import {
 import {
   emptyBattlerRecords,
   loadBattlerRecords,
+  practiceOpponentTotals,
   practiceRecordKey,
   recordGauntlet,
   recordPractice,
@@ -120,12 +121,45 @@ export function BattlerPage({
         ? Number(rawLevel)
         : NaN;
   const validLevel = battleEntry?.stock ? isEnemyLevel(battleLevel) : rawLevel == null;
-  const [selected, setSelected] = useState(() => Math.max(0, battleIndex));
-  const [origin, setOrigin] = useState(() => (validOrigin ? (battleOrigin ?? '') : ''));
-  const [level, setLevel] = useState(() => (battleEntry?.stock && validLevel ? battleLevel : 1));
+  const [selection, setSelection] = useState(() => ({
+    index: Math.max(0, battleIndex),
+    origin: validOrigin ? (battleOrigin ?? '') : '',
+    level: battleEntry?.stock && validLevel ? battleLevel : 1,
+  }));
+  const [sourceFilter, setSourceFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [sort, setSort] = useState('default');
   const [records, setRecords] = useState(loadBattlerRecords);
   const [recordsError, setRecordsError] = useState(false);
-  const entry = entries[selected];
+  const opponents = useMemo(
+    () =>
+      entries.map((entry, index) => ({
+        ...entry,
+        index,
+        ...practiceOpponentTotals(records.practice, entry.book.slug, entry.enemy.id, !!entry.stock),
+      })),
+    [entries, records.practice],
+  );
+  const visibleOpponents = opponents.filter(({ book, stock, fights, losses }) => {
+    const source = stock ? 'stock' : `book:${book.slug}`;
+    const matchesSource =
+      sourceFilter === 'all' || sourceFilter === source || (sourceFilter === 'books' && !stock);
+    if (!matchesSource) return false;
+    if (statusFilter === 'fought') return fights > 0;
+    if (statusFilter === 'unfought') return fights === 0;
+    if (statusFilter === 'undefeated') return fights > 0 && losses === 0;
+    return true;
+  });
+  const selected =
+    visibleOpponents.find(({ index }) => index === selection.index)?.index ??
+    visibleOpponents[0]?.index;
+  if (sort === 'name') visibleOpponents.sort((a, b) => a.enemy.name.localeCompare(b.enemy.name));
+  if (sort === 'difficulty') visibleOpponents.sort((a, b) => b.enemy.hp - a.enemy.hp);
+  if (sort === 'fights') visibleOpponents.sort((a, b) => b.fights - a.fights);
+
+  const entry = selected === undefined ? undefined : entries[selected];
+  const origin = selected === selection.index ? selection.origin : '';
+  const level = selected === selection.index ? selection.level : 1;
   const setupEnemy = useMemo(
     () => (entry?.stock && level !== 1 ? scaleEnemy(entry.stock, level) : entry?.enemy),
     [entry, level],
@@ -228,7 +262,7 @@ export function BattlerPage({
         </p>
       )}
       {stockEnemies.length > 0 && <GauntletEntry records={records.gauntlet} />}
-      {!entry || !setupEnemy ? (
+      {entries.length === 0 ? (
         <section className="empty">
           <h2>The bestiary is empty</h2>
           <p>Monsters will appear here when a book includes enemies.</p>
@@ -237,109 +271,199 @@ export function BattlerPage({
       ) : (
         <div className="battler-layout">
           <section className="bestiary" aria-labelledby="bestiary-heading">
-            <h2 id="bestiary-heading">
-              Bestiary <span className="muted">({entries.length})</span>
-            </h2>
+            <h2 id="bestiary-heading">Bestiary</h2>
             <p className="muted">
               Choose a story opponent or a stock enemy with an adjustable level.
             </p>
-            <fieldset>
-              <legend className="visually-hidden">Choose a monster</legend>
-              <ul className="bestiary-list">
-                {entries.map(({ book, enemy, stock }, index) => {
-                  const recordLevel = stock ? (selected === index ? level : 1) : undefined;
-                  const recordOrigin = book === entry.book ? origin : '';
-                  const key = practiceRecordKey(book.slug, enemy.id, recordLevel, recordOrigin);
-                  const setup = stock
-                    ? `Level ${recordLevel}`
-                    : (book.origins?.find((option) => option.id === recordOrigin)?.name ??
-                      (book.origins?.length ? 'Default character' : undefined));
-                  return (
-                    <li key={stock ? `stock:${stock.id}` : `book:${book.slug}:${enemy.id}`}>
-                      <button
-                        className="ghost bestiary-monster"
-                        aria-pressed={selected === index}
-                        onClick={() => {
-                          setSelected(index);
-                          if (book !== entry.book) setOrigin('');
-                          if (index !== selected) setLevel(1);
-                        }}
-                      >
-                        {enemy.portrait && (
-                          <img
-                            src={`${import.meta.env.BASE_URL}${enemy.portrait}`}
-                            alt=""
-                            width={64}
-                            height={64}
-                          />
-                        )}
-                        <span>
-                          <strong>{enemy.name}</strong>
-                          <span className="muted">{book.title}</span>
-                          <span>
-                            {stock
-                              ? `Levels 1–${MAX_ENEMY_LEVEL}`
-                              : `${enemy.level ? `Level ${enemy.level} · ` : ''}${enemy.hp} HP · ${enemy.attack} attack · ${enemy.defense} defense · ${formatEnemyDamage(enemy.damage)} damage`}
-                          </span>
-                          {enemy.abilities?.some(({ kind }) => kind === 'inflict') && (
-                            <span>{enemy.abilities.map(describeEnemyAbility).join(', ')}</span>
-                          )}
-                          <span className="muted">
-                            {setup && `${setup}: `}
-                            {practiceSummary(records.practice[key])}
-                          </span>
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+            <fieldset className="bestiary-filters">
+              <legend className="visually-hidden">Filter and sort the bestiary</legend>
+              <label>
+                Source
+                <select
+                  value={sourceFilter}
+                  onChange={(event) => setSourceFilter(event.target.value)}
+                >
+                  <option value="all">All sources</option>
+                  {stockEnemies.length > 0 && books.some((book) => book.enemies.length > 0) && (
+                    <option value="books">All books</option>
+                  )}
+                  {books
+                    .filter((book) => book.enemies.length > 0)
+                    .map((book) => (
+                      <option key={book.slug} value={`book:${book.slug}`}>
+                        {book.title}
+                      </option>
+                    ))}
+                  {stockEnemies.length > 0 && <option value="stock">Stock bestiary</option>}
+                </select>
+              </label>
+              <label>
+                Fight status
+                <select
+                  value={statusFilter}
+                  onChange={(event) => setStatusFilter(event.target.value)}
+                >
+                  <option value="all">All statuses</option>
+                  <option value="fought">Fought</option>
+                  <option value="unfought">Unfought</option>
+                  <option value="undefeated">Undefeated</option>
+                </select>
+              </label>
+              <label>
+                Sort by
+                <select value={sort} onChange={(event) => setSort(event.target.value)}>
+                  <option value="default">Default order</option>
+                  <option value="name">Name (A–Z)</option>
+                  <option value="difficulty">Starting HP (highest first)</option>
+                  <option value="fights">Most fought</option>
+                </select>
+              </label>
             </fieldset>
-          </section>
-          <section aria-labelledby="setup-heading">
-            <h2 id="setup-heading">Battle setup</h2>
-            {!!entry.book.origins?.length && (
-              <label className="battler-origin">
-                Character origin
-                <select value={origin} onChange={(event) => setOrigin(event.target.value)}>
-                  <option value="">Default character</option>
-                  {entry.book.origins.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            <p className="muted" role="status">
+              {visibleOpponents.length} of {entries.length} opponents
+              {visibleOpponents.length === 0 && ' — No opponents match these filters.'}
+            </p>
+            {visibleOpponents.length > 0 && (
+              <fieldset>
+                <legend className="visually-hidden">Choose a monster</legend>
+                <ul className="bestiary-list">
+                  {visibleOpponents.map(({ book, enemy, stock, index, fights }) => {
+                    const recordLevel = stock ? (selected === index ? level : 1) : undefined;
+                    const recordOrigin = book === entry?.book ? origin : '';
+                    const record =
+                      records.practice[
+                        practiceRecordKey(book.slug, enemy.id, recordLevel, recordOrigin)
+                      ];
+                    const setup = stock
+                      ? `Level ${recordLevel}`
+                      : (book.origins?.find((option) => option.id === recordOrigin)?.name ??
+                        (book.origins?.length ? 'Default character' : undefined));
+                    return (
+                      <li key={stock ? `stock:${stock.id}` : `book:${book.slug}:${enemy.id}`}>
+                        <button
+                          className="ghost bestiary-monster"
+                          aria-pressed={selected === index}
+                          onClick={() =>
+                            setSelection({
+                              index,
+                              origin: recordOrigin,
+                              level: recordLevel ?? 1,
+                            })
+                          }
+                        >
+                          {fights === 0 ? (
+                            <span className="bestiary-unknown-portrait" aria-hidden="true">
+                              {enemy.portrait && (
+                                <img
+                                  className="bestiary-silhouette"
+                                  src={`${import.meta.env.BASE_URL}${enemy.portrait}`}
+                                  alt=""
+                                  width={64}
+                                  height={64}
+                                />
+                              )}
+                            </span>
+                          ) : (
+                            enemy.portrait && (
+                              <img
+                                src={`${import.meta.env.BASE_URL}${enemy.portrait}`}
+                                alt=""
+                                width={64}
+                                height={64}
+                              />
+                            )
+                          )}
+                          <span className="bestiary-monster-details">
+                            <strong>{enemy.name}</strong>
+                            <span className="muted">{book.title}</span>
+                            {fights === 0 ? (
+                              <span className="muted">Unknown · Not yet fought</span>
+                            ) : (
+                              <>
+                                <span>
+                                  {stock
+                                    ? `Levels 1–${MAX_ENEMY_LEVEL}`
+                                    : `${enemy.level ? `Level ${enemy.level} · ` : ''}${enemy.hp} HP · ${enemy.attack} attack · ${enemy.defense} defense · ${formatEnemyDamage(enemy.damage)} damage`}
+                                </span>
+                                {enemy.abilities?.some(({ kind }) => kind === 'inflict') && (
+                                  <span>
+                                    {enemy.abilities.map(describeEnemyAbility).join(', ')}
+                                  </span>
+                                )}
+                                <span className="muted">
+                                  {record
+                                    ? `${setup ? `${setup}: ` : ''}${practiceSummary(record)}`
+                                    : `${fights} ${fights === 1 ? 'fight' : 'fights'} across setups`}
+                                </span>
+                              </>
+                            )}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </fieldset>
             )}
-            {entry.stock && (
-              <label className="battler-origin">
-                Opponent level
-                <select value={level} onChange={(event) => setLevel(Number(event.target.value))}>
-                  {Array.from({ length: MAX_ENEMY_LEVEL }, (_, index) => index + 1).map((value) => (
-                    <option key={value} value={value}>
-                      {value}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <BattleSetup
-              source={entry.book}
-              enemy={setupEnemy}
-              origin={origin}
-              stock={!!entry.stock}
-              record={
-                records.practice[
-                  practiceRecordKey(
-                    entry.book.slug,
-                    setupEnemy.id,
-                    entry.stock ? level : undefined,
-                    origin,
-                  )
-                ]
-              }
-            />
           </section>
+          {entry && setupEnemy && selected !== undefined && (
+            <section aria-labelledby="setup-heading">
+              <h2 id="setup-heading">Battle setup</h2>
+              {!!entry.book.origins?.length && (
+                <label className="battler-origin">
+                  Character origin
+                  <select
+                    value={origin}
+                    onChange={(event) =>
+                      setSelection({ index: selected, origin: event.target.value, level })
+                    }
+                  >
+                    <option value="">Default character</option>
+                    {entry.book.origins.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {entry.stock && (
+                <label className="battler-origin">
+                  Opponent level
+                  <select
+                    value={level}
+                    onChange={(event) =>
+                      setSelection({ index: selected, origin, level: Number(event.target.value) })
+                    }
+                  >
+                    {Array.from({ length: MAX_ENEMY_LEVEL }, (_, index) => index + 1).map(
+                      (value) => (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </label>
+              )}
+              <BattleSetup
+                source={entry.book}
+                enemy={setupEnemy}
+                origin={origin}
+                stock={!!entry.stock}
+                record={
+                  records.practice[
+                    practiceRecordKey(
+                      entry.book.slug,
+                      setupEnemy.id,
+                      entry.stock ? level : undefined,
+                      origin,
+                    )
+                  ]
+                }
+              />
+            </section>
+          )}
         </div>
       )}
       <p>
