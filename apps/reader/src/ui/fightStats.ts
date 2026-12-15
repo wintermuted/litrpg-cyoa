@@ -18,6 +18,9 @@ export function summarizeFight({ rounds, events }: CombatReport) {
   for (const event of events) {
     if (event.kind === 'healing-item') {
       stats.healingItemsUsed++;
+    } else if (event.kind === 'status-damage') {
+      if (event.side === 'enemy') stats.damageDealt += event.damage;
+      else stats.damageTaken += event.damage;
     } else if (event.attacker === 'player') {
       stats.attacks++;
       if (event.damage !== undefined) {

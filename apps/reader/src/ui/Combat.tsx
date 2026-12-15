@@ -3,13 +3,16 @@ import { Footprints, Shield, Sword } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import {
   formatEnemyDamage,
+  statusNames,
   type BookDef,
   type CombatAction,
+  type CombatStatus,
   type GameState,
 } from '@litrpg-cyoa/engine';
 import {
   centerOf,
   combatEvents,
+  enemyAbilityMessage,
   enemyElement,
   playCombatEffects,
   prefersReducedMotion,
@@ -33,7 +36,11 @@ export function healthSteps(start: number, events: readonly CombatEvent[], max: 
   let hp = start;
   for (const event of events) {
     if (event.kind === 'heal') hp = Math.min(max, hp + event.amount);
-    else if (event.kind === 'player-hit') hp = Math.max(0, hp - event.amount);
+    else if (
+      event.kind === 'player-hit' ||
+      (event.kind === 'status-damage' && event.side === 'player')
+    )
+      hp = Math.max(0, hp - event.amount);
     else continue;
     steps.push(hp);
   }
@@ -60,11 +67,16 @@ export function useCombatFinale(book: BookDef, state: GameState | undefined) {
     const lines = newCombatLines(last.combat.log, log);
     if (state && log && lines.length && lines.length < log.length && !prefersReducedMotion()) {
       const events = combatEvents(lines);
-      const won = events.some((event) => event.kind === 'victory');
+      const won = events.find((event) => event.kind === 'victory');
       const dealt = events.reduce(
-        (sum, event) => sum + (event.kind === 'enemy-hit' ? event.amount : 0),
+        (sum, event) =>
+          sum +
+          (event.kind === 'enemy-hit' || (event.kind === 'status-damage' && event.side === 'enemy')
+            ? event.amount
+            : 0),
         0,
       );
+      const enemyHp = Math.max(0, last.combat.hp - dealt);
       const hp =
         healthSteps(last.stats.hp, events, maxHealthOf(book, last)).at(-1) ?? last.stats.hp;
       setFinale({
@@ -73,7 +85,12 @@ export function useCombatFinale(book: BookDef, state: GameState | undefined) {
           ...last,
           stats: { ...last.stats, hp },
           inventory: state.inventory,
-          combat: { ...last.combat, hp: won ? 0 : Math.max(0, last.combat.hp - dealt), log },
+          combat: {
+            ...last.combat,
+            hp: won?.kind === 'victory' && !won.retreat ? 0 : enemyHp,
+            log,
+            statuses: { player: [], enemy: [] },
+          },
         },
       });
     }
@@ -287,6 +304,12 @@ export function CombatEncounter({
               Enemy health: {combat.hp} / {enemy.hp} · Round {combat.round + 1} · Damage{' '}
               {formatEnemyDamage(enemy.damage)}
             </p>
+            {combat.enemyAbilityState?.windingUp && (
+              <p>
+                <strong>Heavy attack incoming.</strong> Defend now to raise your defense.
+              </p>
+            )}
+            <StatusBadges label="Enemy status effects" statuses={combat.statuses?.enemy} />
           </div>
         </header>
         <HealthBar
@@ -315,6 +338,7 @@ export function CombatEncounter({
               from={previous?.stats.hp}
               steps={playerSteps}
             />
+            <StatusBadges label="Your status effects" statuses={combat.statuses?.player} />
           </div>
         </div>
         <div className="combat-commands" role="group" aria-label="Battle commands">
@@ -396,12 +420,27 @@ export function newCombatLines(
   return next.slice(continues ? previous.length : 0);
 }
 
+function StatusBadges({ label, statuses }: { label: string; statuses?: CombatStatus[] }) {
+  if (!statuses?.length) return null;
+  return (
+    <ul className="combat-statuses" aria-label={label}>
+      {statuses.map(({ kind, rounds }) => (
+        <li key={kind}>
+          {statusNames[kind]} · {rounds} {rounds === 1 ? 'round' : 'rounds'}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const toastTone = (text: string) =>
   text.includes(': critical hit, ')
     ? ' combat-toast-critical'
     : text.includes(': fumble, ')
       ? ' combat-toast-fumble'
-      : '';
+      : /^Round \d+: Status: /.test(text) || enemyAbilityMessage(text.replace(/^Round \d+: /, ''))
+        ? ' combat-toast-ability'
+        : '';
 
 /**
  * Shows new combat log lines as short-lived toasts at the top of the screen and plays

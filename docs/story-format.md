@@ -320,6 +320,70 @@ stats and have no level. Battler lets players try stock templates at any support
 level with a default practice character, or fight a story enemy at its authored
 stats with that book's character.
 
+Inline enemies and shared bestiary templates can declare `abilities`:
+
+```yaml
+abilities:
+  - { kind: heavy, every: 3, damageBonus: 4 }
+  - { kind: enrage, below: 0.5, attackBonus: 2, damageBonus: 1 }
+  - { kind: heal, below: 0.4, amount: 3 }
+  - { kind: flee, below: 0.2 }
+  - { kind: inflict, status: poison, chance: 0.5, rounds: 2, amount: 1 }
+```
+
+Each kind may appear once. `below` is a fraction strictly between 0 and 1 and
+triggers only when current health is strictly below that fraction of maximum HP.
+Bonuses are whole numbers: heavy damage and healing must be positive, and
+enrage must give at least one positive bonus without reducing either stat.
+Stock references inherit the full list and cannot override it. Growth scales
+base stats first, so thresholds use scaled HP, but intervals, bonuses, and
+healing amounts stay fixed.
+
+After the player's action, a surviving enemy first **enrages** if eligible.
+Enrage persists for the rest of the fight, even after healing. Then, in priority
+order regardless of YAML order, the enemy:
+
+1. Releases a pending **heavy attack** using its normal attack roll and the
+   listed damage bonus on a hit (in addition to any enrage bonuses).
+2. **Flees** if eligible, ending the fight at the victory target with the usual
+   XP reward. This does not require the player to have a flee target.
+3. **Heals** once if eligible, up to maximum HP, instead of attacking.
+4. **Winds up** on rounds divisible by `every` (a whole number of at least 2),
+   instead of attacking. The log warns you to Defend against the attack on the
+   next round. A wind-up skipped by a higher-priority ability is not rescheduled.
+5. Attacks normally otherwise.
+
+Winding up, healing and retreating consume no enemy dice. Enrage and heavy
+damage bonuses are flat and added once even on a critical hit.
+
+### Timed combat statuses
+
+An **inflict** ability can apply a status to the player after any surviving hit,
+including heavy and critical hits. `chance` is a fraction greater than 0 and at
+most 1; `rounds` is a positive whole number. `poison` and `bleed` deal `amount`
+damage each round; `weakened` subtracts `amount` from both attack and damage
+roll totals (a hit still deals at least 1 damage). For these three, `amount` is a
+positive whole number. `stun` skips one action per affected round and takes no
+`amount`; use `rounds: 1` to skip only the next action. Rolls use the seed; a
+guaranteed infliction uses no extra roll.
+
+At the start of each round, poison and bleed tick on the player first, then the
+enemy. If a tick defeats either side, combat ends immediately via its normal
+defeat or victory target (including XP on victory), before actions or enemy
+abilities. If both would die, the player is defeated first. Statuses present at
+round start count down once and apply through that round, including the last
+one; newly applied statuses start next round. A stunned player uses no item,
+gains no Defend bonus and cannot escape that round. A stunned enemy skips all
+abilities for the round, keeping any pending heavy attack for its next action.
+
+Each side can have one of each kind. Reapplying it keeps the longer remaining
+duration and stronger amount without adding them together. Statuses on both
+sides expire when combat ends. In engine code, `applyStatus(combat, side, status)`
+and `clearStatus(combat, side, kind)` mutate an active combat draft; `side` is
+`player` or `enemy`. Use `{ kind, rounds, amount }`, omitting `amount` for stun.
+
+### Combat passages
+
 ```markdown
 ## guardian
 
@@ -339,8 +403,8 @@ On a hit, it deals fixed damage or rolls its damage dice using the seeded RNG. T
 Attack rolls for both sides use the natural (unmodified) d20: a natural 20 is a **critical hit** that always hits regardless of defense and rolls the damage dice twice, adding modifiers once (player max(1, 2d6 + str); enemy dice damage 2×count dice plus the modifier; fixed enemy damage doubles). A natural 1 is a **fumble** that always misses. The log marks them as critical hit, dealt N damage and umble, missed. Flee rolls have no criticals or fumbles.
 Ties hit or escape. Zero enemy health routes to victory immediately; zero player health routes to defeat before global passage triggers run.
 
-The reader displays enemy health and a round-by-round dice log, including the final outcome after leaving combat.
-Re-entering the encounter starts a fresh fight. Saves and undo retain enemy health, round, log and RNG without replaying passage effects; loading or undoing and repeating an action produces the same dice.
+The reader displays both sides' active statuses and a round-by-round dice log, including the final outcome after leaving combat.
+Re-entering the encounter starts a fresh fight. Saves and undo retain enemy health, round, log, ability state, statuses and RNG without replaying passage effects; loading or undoing and repeating an action produces the same dice. Older saves without statuses load with neither side affected.
 
 ## Music and sound
 
@@ -446,7 +510,22 @@ seeded generator. This is an author convenience, not an access-control boundary.
   victory/defeat/flee; dashed arrows are conditional. The current passage is
   highlighted, visited passages are shaded and rounded boxes are endings (⚡ marks
   trigger targets). Hover for the source file and outcomes. Selecting a passage uses
-  the same rules as **Jump**. The map is only shown with `?debug`.
+  the same rules as **Jump**. **Test this fight** opens a practice battle for the
+  passage's enemy, even if the combat directive is conditional. The author panel
+  also offers the link during active combat. Battler uses fresh starting stats
+  and inventory for your current origin, if known, and opens in a new tab so your
+  playtest stays in place. The map is only shown with `?debug`.
+- **Balance lab:** open **Balance lab** from Battler with `?debug`, or visit
+  `/?debug#/battler/lab`. The stock grid compares every enemy level against the
+  stock practice character. Each book gets a table of its enemies versus every
+  authored origin (or the default character for books without origins).
+  Each cell uses the same deterministic, attack-only policy as Battler's win-odds
+  preview, with 100 seeds and a 40-round cap. The win rate is out of all 100
+  fights; average rounds includes unfinished fights at the cap. A win rate of
+  98% or higher is flagged **Too easy**, and 5% or lower **Near-impossible**.
+  These estimates don't account for items, fleeing, or story progression. Results
+  fill in one matchup at a time; each cell opens the corresponding fresh practice
+  battle without modifying story progress.
 - **Coverage checker:** expand **Soft-lock and coverage checker** and select **Check book
   coverage**. It starts isolated runs for every origin (or the default start in books
   without origins), without touching saves, undo or ending discoveries. Reports include

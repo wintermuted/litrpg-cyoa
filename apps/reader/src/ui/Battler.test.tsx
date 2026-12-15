@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  applyStatus,
   combatAction,
   compileBestiary,
   compileBook,
@@ -28,8 +29,10 @@ import {
   gauntletBook,
   gauntletOpponents,
   startGauntletFight,
+  summarizeGauntletFight,
 } from './gauntlet';
 import { estimatePracticeOdds, practiceBook, STOCK_CHARACTER } from './practiceBattle';
+import { StoryMap } from './StoryMap';
 
 const compiled = compileBook(
   'practice',
@@ -60,12 +63,47 @@ triggers:
   [
     {
       file: 'story.md',
-      text: '## start\n{stat: hp -9}\n[[Fight -> fight]]\n## fight\n{combat: rat -> won | death}\n## won\nDone.\n## death\nDead.',
+      text: '## start\n{stat: hp -9}\n[[Fight -> fight]]\n[[Conditional fight -> conditional]]\n## fight\n{combat: rat -> won | death}\n## conditional\n{if: str >= 4}\n{combat: rat -> won | death}\n{/if}\n## won\nDone.\n## death\nDead.',
     },
   ],
 );
 if (!compiled.book) throw new Error(compiled.errors.join('\n'));
 const source = compiled.book;
+
+describe('story map practice links', () => {
+  function renderMap(book = source, origin?: string) {
+    const root = document.createElement('div');
+    root.innerHTML = renderToStaticMarkup(
+      <StoryMap book={book} state={newGame(book, 1, origin)} onJump={() => {}} />,
+    );
+    return root;
+  }
+
+  it('links combat nodes, including conditional fights, using the current origin', () => {
+    const map = renderMap(source, 'fighter');
+    for (const id of ['fight', 'conditional']) {
+      const link = map
+        .querySelector(`[aria-label^="Jump to ${id} ("]`)
+        ?.parentElement?.querySelector('a');
+      expect(link?.getAttribute('href')).toBe(
+        '#/battler/fight?book=practice&enemy=rat&origin=fighter',
+      );
+      expect(link?.getAttribute('aria-label')).toContain('Giant rat');
+      expect(link?.getAttribute('target')).toBe('_blank');
+    }
+    expect(
+      map.querySelector('[aria-label^="Jump to start ("]')?.parentElement?.querySelector('a'),
+    ).toBeNull();
+    expect(map.querySelectorAll('a')).toHaveLength(2);
+  });
+
+  it('omits an unknown origin and does not link to an undefined enemy', () => {
+    expect(renderMap().querySelector('a')?.getAttribute('href')).toBe(
+      '#/battler/fight?book=practice&enemy=rat',
+    );
+    expect(renderMap({ ...source, enemies: [] }).querySelector('a')).toBeNull();
+  });
+});
 
 function renderBattleMarkup(element: ReactElement) {
   // Keep the static assertions on the server path, without client-only combat portals.
@@ -240,6 +278,95 @@ describe('battler and shared combat controls', () => {
   const { stockEnemies } = compileBestiary(
     'enemies:\n  wolf: { name: Wolf, hp: 7, damage: 1d8+1, growth: { hp: 3, damage: 1 } }',
   );
+
+  it('lists abilities in setup and shows a pending heavy attack after the wind-up', () => {
+    const enemy = {
+      ...scaleEnemy(stockEnemies[0], 1),
+      abilities: [{ kind: 'heavy' as const, every: 2, damageBonus: 4 }],
+    };
+    const setup = renderToStaticMarkup(
+      <BattleSetup source={STOCK_CHARACTER} enemy={enemy} origin="" stock />,
+    );
+    expect(setup).toContain('Abilities: Heavy attack');
+    const book = practiceBook(STOCK_CHARACTER, enemy.id, enemy);
+    const first = combatAction(book, newGame(book, 1), { kind: 'defend' }, 'min');
+    const pending = combatAction(book, first, { kind: 'defend' }, 'min');
+    const html = renderBattleMarkup(
+      <CombatEncounter book={book} state={pending} onAction={() => undefined} />,
+    );
+    expect(html).toContain('Heavy attack incoming.');
+    expect(combatEvents(newCombatLines(first.combat?.log, pending.combat?.log))).toEqual([
+      { kind: 'defend' },
+      { kind: 'enemy-ability', label: 'Heavy attack' },
+    ]);
+  });
+
+  it('describes on-hit statuses and displays both sides with their remaining rounds', () => {
+    const enemy = {
+      ...scaleEnemy(stockEnemies[0], 1),
+      damage: 1,
+      abilities: [
+        { kind: 'inflict' as const, status: 'poison' as const, chance: 1, rounds: 2, amount: 1 },
+      ],
+    };
+    const setup = renderToStaticMarkup(
+      <BattleSetup source={STOCK_CHARACTER} enemy={enemy} origin="" stock />,
+    );
+    expect(setup).toContain('Poison (100% on hit, 2 rounds, 1 damage/round)');
+    const book = practiceBook(STOCK_CHARACTER, enemy.id, enemy);
+    const poisoned = combatAction(book, newGame(book, 1), { kind: 'defend' }, 'max');
+    if (!poisoned.combat) throw new Error('Expected combat');
+    applyStatus(poisoned.combat, 'enemy', { kind: 'bleed', rounds: 2, amount: 1 });
+    const tick = combatAction(book, poisoned, { kind: 'defend' }, 'min');
+    const html = renderBattleMarkup(
+      <CombatEncounter book={book} state={tick} onAction={() => undefined} />,
+    );
+    expect(html).toContain('aria-label="Your status effects"');
+    expect(html).toContain('Poison · 1 round');
+    expect(html).toContain('aria-label="Enemy status effects"');
+    expect(html).toContain('Bleed · 1 round');
+    const events = combatEvents(newCombatLines(poisoned.combat.log, tick.combat?.log));
+    expect(events.slice(0, 2)).toEqual([
+      { kind: 'status-damage', side: 'player', amount: 1, label: 'Poison' },
+      { kind: 'status-damage', side: 'enemy', amount: 1, label: 'Bleed' },
+    ]);
+    expect(healthSteps(poisoned.stats.hp, events, 10)).toEqual([tick.stats.hp]);
+    const statusLines = newCombatLines(poisoned.combat.log, tick.combat?.log).filter((line) =>
+      line.includes('Status:'),
+    );
+    const totals = summarizeGauntletFight(
+      { wins: 0, rounds: 0, damageDealt: 0, damageTaken: 0 },
+      { ...tick, scene: { ...tick.scene, combatLog: statusLines } },
+    );
+    expect(totals).toMatchObject({ damageDealt: 1, damageTaken: 1 });
+
+    const finished = combatAction(book, tick, { kind: 'flee' }, 'max');
+    expect(finished.scene.passageId).toBe('fled');
+    expect(summarizeFight(finished.scene.combatReport!)).toMatchObject({
+      rounds: 3,
+      damageDealt: 2,
+      damageTaken: 4,
+      attacks: 0,
+    });
+    expect(
+      summarizeGauntletFight({ wins: 0, rounds: 0, damageDealt: 0, damageTaken: 0 }, finished),
+    ).toEqual({ wins: 0, rounds: 3, damageDealt: 2, damageTaken: 4 });
+  });
+
+  it('counts enemy retreat as a win in the attack-only simulator', () => {
+    const enemy = {
+      ...source.enemies[0],
+      hp: 100,
+      attack: -100,
+      damage: 0,
+      abilities: [{ kind: 'flee' as const, below: 0.99 }],
+    };
+    expect(estimatePracticeOdds(practiceBook(source, enemy.id, enemy))).toMatchObject({
+      winPercent: 100,
+      lossPercent: 0,
+      unfinishedPercent: 0,
+    });
+  });
 
   it('offers stock battles even with no books and applies the chosen level in the arena', () => {
     const home = renderToStaticMarkup(<BattlerPage books={[]} stockEnemies={stockEnemies} />);
@@ -630,6 +757,12 @@ describe('battler and shared combat controls', () => {
     ]);
     expect(combatEvents(['Round 1: Flee 19 vs 12: escaped.'])).toEqual([{ kind: 'fled' }]);
     expect(combatEvents(['Round 2: You were defeated.'])).toEqual([{ kind: 'defeat' }]);
+    expect(combatEvents(['Round 3: Enemy retreat: Goblin fled.', 'Round 3: Gained 5 XP.'])).toEqual(
+      [
+        { kind: 'enemy-ability', label: 'Enemy retreat' },
+        { kind: 'victory', retreat: true, xp: 5 },
+      ],
+    );
   });
 
   it('marks critical hits and fumbles from real combat rounds', () => {

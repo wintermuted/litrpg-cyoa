@@ -61,6 +61,22 @@ export interface Combat {
 
 export type EnemyDamage = number | { count: number; sides: number; modifier: number };
 
+export type CombatStatus =
+  | { kind: 'poison' | 'bleed' | 'weakened'; rounds: number; amount: number }
+  | { kind: 'stun'; rounds: number; amount?: never };
+
+export type CombatSide = 'player' | 'enemy';
+
+export type EnemyAbility =
+  | { kind: 'heavy'; every: number; damageBonus: number }
+  | { kind: 'enrage'; below: number; attackBonus: number; damageBonus: number }
+  | { kind: 'heal'; below: number; amount: number }
+  | { kind: 'flee'; below: number }
+  | ({ kind: 'inflict'; chance: number; rounds: number } & (
+      | { status: 'poison' | 'bleed' | 'weakened'; amount: number }
+      | { status: 'stun'; amount?: never }
+    ));
+
 export interface EnemyDef {
   id: string;
   name: string;
@@ -72,6 +88,7 @@ export interface EnemyDef {
   fleeDc: number;
   xp?: number;
   level?: number;
+  abilities?: EnemyAbility[];
 }
 
 export type EnemyStat = 'hp' | 'attack' | 'defense' | 'damage' | 'fleeDc';
@@ -85,11 +102,18 @@ export interface CombatState extends Combat {
   round: number;
   log: string[];
   events?: CombatEvent[];
+  statuses?: Record<CombatSide, CombatStatus[]>;
+  enemyAbilityState?: {
+    windingUp?: true;
+    enraged?: true;
+    healed?: true;
+  };
 }
 
 export type CombatEvent =
-  | { kind: 'attack'; attacker: 'player' | 'enemy'; roll: number; damage?: number }
-  | { kind: 'healing-item' };
+  | { kind: 'attack'; attacker: CombatSide; roll: number; damage?: number }
+  | { kind: 'healing-item' }
+  | { kind: 'status-damage'; side: CombatSide; damage: number };
 
 export interface CombatReport {
   rounds: number;

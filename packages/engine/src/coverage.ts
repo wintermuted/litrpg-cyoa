@@ -69,6 +69,12 @@ export function* coverageSteps(
   const unlocked = new Set<string>();
   const softLocks = new Map<string, CoverageWitness>();
   const seen = new Set<string>();
+  const heavyIntervals = new Map(
+    book.enemies.map((enemy) => [
+      enemy.id,
+      enemy.abilities?.find((ability) => ability.kind === 'heavy')?.every ?? 1,
+    ]),
+  );
   let explored = 0;
   let limited = false;
   const origins = book.origins?.length ? book.origins.map((origin) => origin.id) : [undefined];
@@ -116,7 +122,12 @@ export function* coverageSteps(
         state.scene.checks,
         state.sceneDice,
         state.sceneContexts,
-        state.combat && { ...state.combat, round: 0, log: [], events: undefined },
+        state.combat && {
+          ...state.combat,
+          round: state.combat.round % (heavyIntervals.get(state.combat.enemy) ?? 1),
+          log: [],
+          events: undefined,
+        },
       ]);
       if (seen.has(key)) continue;
       seen.add(key);

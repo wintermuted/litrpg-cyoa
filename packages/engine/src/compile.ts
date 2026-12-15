@@ -1,12 +1,14 @@
 import { parse as parseYaml } from 'yaml';
 import { evaluate, FUNCTIONS, nameArg, parseExpr, splitRef, walkExpr } from './expr';
 import { parsePassages, walkNodes } from './passage';
+import { isStatusKind } from './statuses';
 import {
   ENEMY_STATS,
   FIXED_ENEMY_STATS,
   isEnemyLevel,
   MAX_ENEMY_LEVEL,
   scaleEnemy,
+  validateEnemyAbilityTotals,
 } from './enemies';
 import {
   ID_RE,
@@ -14,6 +16,7 @@ import {
   type BookAudio,
   type BookDef,
   type EndingDef,
+  type EnemyAbility,
   type EnemyDef,
   type Expr,
   type ItemDef,
@@ -89,6 +92,7 @@ function fixedEnemy(id: string, def: Obj, error: (message: string) => void): Ene
   const portrait = portraitPath(def.portrait, `enemies.${id}`, error);
   if (portrait) enemy.portrait = portrait;
   readEnemyNumbers(id, def, enemy, FIXED_ENEMY_STATS, error);
+  if (def.abilities !== undefined) enemy.abilities = readEnemyAbilities(id, def.abilities, error);
   const damage = def.damage;
   if (damage === undefined) return enemy;
   if (typeof damage === 'number' && Number.isSafeInteger(damage) && damage >= 1) {
@@ -114,6 +118,91 @@ function fixedEnemy(id: string, def: Obj, error: (message: string) => void): Ene
   return enemy;
 }
 
+function readEnemyAbilities(
+  id: string,
+  raw: unknown,
+  error: (message: string) => void,
+): EnemyAbility[] {
+  const abilities: EnemyAbility[] = [];
+  if (!Array.isArray(raw)) {
+    error(`Enemy '${id}' abilities must be a list`);
+    return abilities;
+  }
+  const kinds = new Set<string>();
+  for (const [index, entry] of raw.entries()) {
+    const where = `Enemy '${id}' abilities[${index}]`;
+    if (
+      !isObj(entry) ||
+      !['heavy', 'enrage', 'heal', 'flee', 'inflict'].some((kind) => kind === entry.kind)
+    ) {
+      error(`${where} must have kind 'heavy', 'enrage', 'heal', 'flee' or 'inflict'`);
+      continue;
+    }
+    const { kind } = entry;
+    if (typeof kind !== 'string') continue;
+    if (kinds.has(kind)) {
+      error(`${where} duplicates ability '${kind}'`);
+      continue;
+    }
+    kinds.add(kind);
+    const fields =
+      kind === 'heavy'
+        ? ['every', 'damageBonus']
+        : kind === 'enrage'
+          ? ['below', 'attackBonus', 'damageBonus']
+          : kind === 'heal'
+            ? ['below', 'amount']
+            : kind === 'inflict'
+              ? ['status', 'chance', 'rounds', ...(entry.status === 'stun' ? [] : ['amount'])]
+              : ['below'];
+    for (const key of Object.keys(entry)) {
+      if (key !== 'kind' && !fields.includes(key)) error(`${where} has unknown field '${key}'`);
+    }
+    const whole = (key: string, min: number) => {
+      const value = entry[key];
+      if (typeof value === 'number' && Number.isSafeInteger(value) && value >= min) return value;
+      error(`${where}.${key} must be a whole number of at least ${min}`);
+      return min;
+    };
+    if (kind === 'heavy') {
+      abilities.push({ kind, every: whole('every', 2), damageBonus: whole('damageBonus', 1) });
+      continue;
+    }
+    if (kind === 'inflict') {
+      const { status, chance } = entry;
+      if (!isStatusKind(status)) {
+        error(`${where}.status must be 'poison', 'bleed', 'stun' or 'weakened'`);
+        continue;
+      }
+      if (!isNum(chance) || chance <= 0 || chance > 1) {
+        error(`${where}.chance must be a fraction greater than 0 and at most 1`);
+        continue;
+      }
+      const rounds = whole('rounds', 1);
+      abilities.push(
+        status === 'stun'
+          ? { kind, status, chance, rounds }
+          : { kind, status, chance, rounds, amount: whole('amount', 1) },
+      );
+      continue;
+    }
+    const { below } = entry;
+    if (!isNum(below) || below <= 0 || below >= 1) {
+      error(`${where}.below must be a fraction greater than 0 and less than 1`);
+      continue;
+    }
+    if (kind === 'enrage') {
+      const attackBonus = whole('attackBonus', 0);
+      const damageBonus = whole('damageBonus', 0);
+      if (!attackBonus && !damageBonus) error(`${where} must increase attack or damage`);
+      abilities.push({ kind, below, attackBonus, damageBonus });
+    } else if (kind === 'heal') {
+      abilities.push({ kind, below, amount: whole('amount', 1) });
+    } else if (kind === 'flee') abilities.push({ kind, below });
+  }
+  return abilities;
+}
+
 /** Compiles the shared, level-1 enemy templates without importing any story data. */
 export function compileBestiary(yamlText: string): {
   stockEnemies: StockEnemy[];
@@ -137,7 +226,7 @@ export function compileBestiary(yamlText: string): {
     const before = errors.length;
     const error = (message: string) => errors.push(message);
     for (const key of Object.keys(def)) {
-      if (!['name', 'portrait', 'growth', ...ENEMY_STATS].includes(key))
+      if (!['name', 'portrait', 'growth', 'abilities', ...ENEMY_STATS].includes(key))
         error(`Stock enemy '${id}' has unknown field '${key}'`);
     }
     if (typeof def.name !== 'string' || !def.name.trim()) error(`Stock enemy '${id}' needs a name`);
@@ -498,6 +587,13 @@ export function compileBook(
       if (Object.hasOwn(def, 'level') || Object.hasOwn(def, 'growth'))
         bookError(`Enemy '${id}' must reference a stock enemy to set level or growth`);
       enemy = fixedEnemy(id, def, bookError);
+      if (enemy.abilities?.length) {
+        try {
+          validateEnemyAbilityTotals(enemy);
+        } catch (cause) {
+          bookError((cause as Error).message);
+        }
+      }
     }
     readEnemyNumbers(id, def, enemy, ['xp'], bookError);
     enemies.push(enemy);
