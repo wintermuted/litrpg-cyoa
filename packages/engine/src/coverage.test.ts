@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkCoverage } from './coverage';
+import { newGame } from './engine';
+import { applyStatus } from './statuses';
 import { combatBook, compileFixture } from './testFixtures';
 
 function book(yaml: string, md: string) {
@@ -18,6 +20,18 @@ describe('coverage checker', () => {
       { seeds: [1], maxDepth: 3 },
     );
     expect(report.reachedEndings).toEqual(['lost']);
+  });
+
+  it('distinguishes status countdowns even when neither combatant can act', () => {
+    const fight = book(
+      `title: Stun\nstart: arena\nstats: { hp: 10 }\nenemies:\n  guard: { hp: 1 }\nendings: { won: Victory }`,
+      `## arena\n{combat: guard -> won | lost}\n## won\nWon.\n## lost\nLost.`,
+    );
+    const state = newGame(fight, 1);
+    if (!state.combat) throw new Error('Expected combat');
+    for (const side of ['player', 'enemy'] as const)
+      applyStatus(state.combat, side, { kind: 'stun', rounds: 2 });
+    expect(checkCoverage(fight, { starts: [state], maxDepth: 3 }).reachedEndings).toContain('won');
   });
 
   it('finds an exit that requires selling, buying and equipping shop-only gear', () => {

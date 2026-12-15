@@ -61,11 +61,21 @@ export interface Combat {
 
 export type EnemyDamage = number | { count: number; sides: number; modifier: number };
 
+export type CombatStatus =
+  | { kind: 'poison' | 'bleed' | 'weakened'; rounds: number; amount: number }
+  | { kind: 'stun'; rounds: number; amount?: never };
+
+export type CombatSide = 'player' | 'enemy';
+
 export type EnemyAbility =
   | { kind: 'heavy'; every: number; damageBonus: number }
   | { kind: 'enrage'; below: number; attackBonus: number; damageBonus: number }
   | { kind: 'heal'; below: number; amount: number }
-  | { kind: 'flee'; below: number };
+  | { kind: 'flee'; below: number }
+  | ({ kind: 'inflict'; chance: number; rounds: number } & (
+      | { status: 'poison' | 'bleed' | 'weakened'; amount: number }
+      | { status: 'stun'; amount?: never }
+    ));
 
 export interface EnemyDef {
   id: string;
@@ -91,6 +101,7 @@ export interface CombatState extends Combat {
   hp: number;
   round: number;
   log: string[];
+  statuses?: Record<CombatSide, CombatStatus[]>;
   enemyAbilityState?: {
     windingUp?: true;
     enraged?: true;

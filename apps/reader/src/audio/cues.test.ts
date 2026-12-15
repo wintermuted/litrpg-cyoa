@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  applyStatus,
   combatAction,
   jumpToPassage,
   newGame,
@@ -68,6 +69,17 @@ describe('sound cues', () => {
     expect(deriveCues(fight, at('vault_door'), { kind: 'combat', action: 'flee' })).toEqual([
       'flee',
     ]);
+  });
+
+  it('uses the status damage outcome instead of the action that never happened', () => {
+    const fight = at('vault');
+    if (!fight.combat) throw new Error('Expected combat');
+    applyStatus(fight.combat, 'enemy', { kind: 'bleed', rounds: 1, amount: fight.combat.hp });
+    const won = combatAction(book, fight, { kind: 'flee' });
+    expect(deriveCues(fight, won, { kind: 'combat', action: 'flee' })).toContain('victory');
+    applyStatus(fight.combat, 'player', { kind: 'poison', rounds: 1, amount: fight.stats.hp });
+    const lost = combatAction(book, fight, { kind: 'attack' });
+    expect(deriveCues(fight, lost, { kind: 'combat', action: 'attack' })).toEqual(['defeat']);
   });
 });
 

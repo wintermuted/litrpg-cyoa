@@ -17,4 +17,6 @@ enemies:
     defense: 10
     damage: 1d2
     fleeDc: 8
+    abilities:
+      - { kind: inflict, status: poison, chance: 0.5, rounds: 2, amount: 1 }
     growth: { hp: 2, attack: 1, damage: 1 }

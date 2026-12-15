@@ -36,16 +36,21 @@ export function deriveCues(prev: GameState, next: GameState, move: Move): Cue[] 
       const thisRound = log.filter((line) => line.startsWith(`Round ${round}: `));
       if (move.action === 'attack') {
         const attack = thisRound.find((line) => line.startsWith(`Round ${round}: Attack `));
-        cues.push(attack?.includes('dealt') ? 'hit' : 'miss');
+        if (attack) cues.push(attack.includes('dealt') ? 'hit' : 'miss');
         if (attack?.includes(': critical hit, ')) cues.push('check-success');
         else if (attack?.includes(': fumble, ')) cues.push('check-fail');
-      } else if (move.action === 'item') cues.push('heal');
+      } else if (move.action === 'item' && thisRound.some((line) => line.includes(': restored ')))
+        cues.push('heal');
       if (next.combat) {
         if (next.stats.hp < prev.stats.hp) cues.push('hurt');
       } else if (thisRound.some((line) => /^Round \d+: Enemy retreat: /.test(line)))
         cues.push('victory');
-      else if (move.action === 'flee') cues.push('flee');
       else if (thisRound.some((line) => line.endsWith('You were defeated.'))) cues.push('defeat');
+      else if (
+        (!thisRound.length && move.action === 'flee') ||
+        thisRound.some((line) => /^Round \d+: Flee .*: escaped\.$/.test(line))
+      )
+        cues.push('flee');
       else cues.push('victory');
       break;
     }

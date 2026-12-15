@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  applyStatus,
   combatAction,
   compileBestiary,
   compileBook,
@@ -20,6 +21,7 @@ import {
   gauntletBook,
   gauntletOpponents,
   startGauntletFight,
+  summarizeGauntletFight,
 } from './gauntlet';
 import { estimatePracticeOdds, practiceBook, STOCK_CHARACTER } from './practiceBattle';
 import { StoryMap } from './StoryMap';
@@ -247,6 +249,46 @@ describe('battler and shared combat controls', () => {
       { kind: 'defend' },
       { kind: 'enemy-ability', label: 'Heavy attack' },
     ]);
+  });
+
+  it('describes on-hit statuses and displays both sides with their remaining rounds', () => {
+    const enemy = {
+      ...scaleEnemy(stockEnemies[0], 1),
+      damage: 1,
+      abilities: [
+        { kind: 'inflict' as const, status: 'poison' as const, chance: 1, rounds: 2, amount: 1 },
+      ],
+    };
+    const setup = renderToStaticMarkup(
+      <BattleSetup source={STOCK_CHARACTER} enemy={enemy} origin="" stock />,
+    );
+    expect(setup).toContain('Poison (100% on hit, 2 rounds, 1 damage/round)');
+    const book = practiceBook(STOCK_CHARACTER, enemy.id, enemy);
+    const poisoned = combatAction(book, newGame(book, 1), { kind: 'defend' }, 'max');
+    if (!poisoned.combat) throw new Error('Expected combat');
+    applyStatus(poisoned.combat, 'enemy', { kind: 'bleed', rounds: 2, amount: 1 });
+    const tick = combatAction(book, poisoned, { kind: 'defend' }, 'min');
+    const html = renderBattleMarkup(
+      <CombatEncounter book={book} state={tick} onAction={() => undefined} />,
+    );
+    expect(html).toContain('aria-label="Your status effects"');
+    expect(html).toContain('Poison · 1 round');
+    expect(html).toContain('aria-label="Enemy status effects"');
+    expect(html).toContain('Bleed · 1 round');
+    const events = combatEvents(newCombatLines(poisoned.combat.log, tick.combat?.log));
+    expect(events.slice(0, 2)).toEqual([
+      { kind: 'status-damage', side: 'player', amount: 1, label: 'Poison' },
+      { kind: 'status-damage', side: 'enemy', amount: 1, label: 'Bleed' },
+    ]);
+    expect(healthSteps(poisoned.stats.hp, events, 10)).toEqual([tick.stats.hp]);
+    const statusLines = newCombatLines(poisoned.combat.log, tick.combat?.log).filter((line) =>
+      line.includes('Status:'),
+    );
+    const totals = summarizeGauntletFight(
+      { wins: 0, rounds: 0, damageDealt: 0, damageTaken: 0 },
+      { ...tick, scene: { ...tick.scene, combatLog: statusLines } },
+    );
+    expect(totals).toMatchObject({ damageDealt: 1, damageTaken: 1 });
   });
 
   it('counts enemy retreat as a win in the attack-only simulator', () => {
