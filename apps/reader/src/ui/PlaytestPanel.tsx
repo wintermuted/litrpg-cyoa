@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CoveragePanel } from './CoveragePanel';
+import { TestFightLink } from './TestFightLink';
 import {
   editPlaytestState,
   jumpToPassage,
@@ -28,6 +29,7 @@ export function PlaytestPanel({
   const [xp, setXp] = useState(state.xp);
   const [level, setLevel] = useState(state.level);
   const [points, setPoints] = useState(state.statPoints);
+  const enemy = book.enemies.find((entry) => entry.id === state.combat?.enemy);
   const changeXp = (value: number) => {
     const nextLevel =
       book.leveling?.thresholds.filter((threshold) => value >= threshold).length ?? 1;
@@ -42,6 +44,11 @@ export function PlaytestPanel({
         Edits and jumps can be undone for this visit; your normal autosave is untouched. Manual save
         slots are shared with normal play.
       </p>
+      {enemy && (
+        <p>
+          <TestFightLink book={book} enemy={enemy} origin={state.player.origin} />
+        </p>
+      )}
       <CoveragePanel book={book} />
       <form
         onSubmit={(event) => {

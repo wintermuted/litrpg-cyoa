@@ -77,13 +77,21 @@ export function practiceBook(
 }
 
 /** Estimates the outcome of attacking every round in a practice battle. */
-export function estimatePracticeOdds(book: BookDef, origin?: string, startingState?: GameState) {
+export function estimatePracticeOdds(
+  book: BookDef,
+  origin?: string,
+  startingState?: GameState,
+  runs = PRACTICE_ODDS_RUNS,
+) {
+  if (!Number.isSafeInteger(runs) || runs < 1) {
+    throw new Error('Practice odds require a positive whole number of runs');
+  }
   let wins = 0;
   let losses = 0;
   let unfinished = 0;
   let totalRounds = 0;
 
-  for (let seed = 1; seed <= PRACTICE_ODDS_RUNS; seed++) {
+  for (let seed = 1; seed <= runs; seed++) {
     let state = startingState ? { ...startingState, rng: seed } : newGame(book, seed, origin);
     for (let round = 0; state.combat && round < PRACTICE_ODDS_ROUND_LIMIT; round++) {
       state = combatAction(book, state, { kind: 'attack' });
@@ -96,9 +104,9 @@ export function estimatePracticeOdds(book: BookDef, origin?: string, startingSta
   }
 
   return {
-    winPercent: (wins * 100) / PRACTICE_ODDS_RUNS,
-    lossPercent: (losses * 100) / PRACTICE_ODDS_RUNS,
-    unfinishedPercent: (unfinished * 100) / PRACTICE_ODDS_RUNS,
-    averageRounds: totalRounds / PRACTICE_ODDS_RUNS,
+    winPercent: (wins * 100) / runs,
+    lossPercent: (losses * 100) / runs,
+    unfinishedPercent: (unfinished * 100) / runs,
+    averageRounds: totalRounds / runs,
   };
 }
