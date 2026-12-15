@@ -33,6 +33,15 @@ export const STOCK_CHARACTER: BookDef = {
     },
   ],
   inventory: { potion: 1, antidote: 1, 'battle-tonic': 1 },
+  skills: [
+    {
+      id: 'power_strike',
+      name: 'Power strike',
+      description: 'A committed two-handed swing.',
+      cooldown: 2,
+      strike: { accuracy: 0, damage: 2 },
+    },
+  ],
   enemies: [],
   flags: {},
   triggers: [],
@@ -81,7 +90,7 @@ export function practiceBook(
   };
 }
 
-/** Estimates the outcome of attacking every round in a practice battle. */
+/** Estimates the outcome of attacking every round (no skills, items or fleeing) in a practice battle. */
 export function estimatePracticeOdds(
   book: BookDef,
   origin?: string,

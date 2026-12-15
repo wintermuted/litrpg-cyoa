@@ -15,6 +15,8 @@ import {
   TRACK_RE,
   type BookAudio,
   type BookDef,
+  type CombatBuff,
+  type CombatDebuff,
   type EndingDef,
   type EnemyAbility,
   type EnemyDef,
@@ -27,6 +29,7 @@ import {
   type NpcDef,
   type OriginDef,
   type Passage,
+  type SkillDef,
   type StatDef,
   type StockEnemy,
   type Trigger,
@@ -426,6 +429,44 @@ export function compileBook(
     stats.push(stat);
   }
 
+  const readInflicts = (where: string, raw: unknown): CombatDebuff | undefined => {
+    if (!isObj(raw)) {
+      err('book.yaml', `${where} must be a mapping`);
+      return;
+    }
+    const { status, rounds, amount } = raw;
+    for (const key of Object.keys(raw)) {
+      if (key !== 'status' && key !== 'rounds' && (key !== 'amount' || status === 'stun'))
+        err('book.yaml', `${where} has unknown field '${key}'`);
+    }
+    if (!isDebuffKind(status))
+      err('book.yaml', `${where}.status must be 'poison', 'bleed', 'stun' or 'weakened'`);
+    else if (!positiveWhole(rounds))
+      err('book.yaml', `${where}.rounds must be a positive whole number`);
+    else if (status === 'stun') return { kind: status, rounds };
+    else if (!positiveWhole(amount))
+      err('book.yaml', `${where}.amount must be a positive whole number`);
+    else return { kind: status, rounds, amount };
+  };
+  const readBuffs = (where: string, raw: unknown): CombatBuff | undefined => {
+    if (!isObj(raw)) {
+      err('book.yaml', `${where} must be a mapping`);
+      return;
+    }
+    const { status, rounds, amount } = raw;
+    for (const key of Object.keys(raw)) {
+      if (key !== 'status' && key !== 'rounds' && key !== 'amount')
+        err('book.yaml', `${where} has unknown field '${key}'`);
+    }
+    if (!isBuffKind(status))
+      err('book.yaml', `${where}.status must be 'strengthened', 'fortified' or 'regen'`);
+    else if (!positiveWhole(rounds))
+      err('book.yaml', `${where}.rounds must be a positive whole number`);
+    else if (!positiveWhole(amount))
+      err('book.yaml', `${where}.amount must be a positive whole number`);
+    else return { kind: status, rounds, amount };
+  };
+
   // Items
   const items: ItemDef[] = [];
   for (const [id, def] of Object.entries(mapping('items'))) {
@@ -460,43 +501,12 @@ export function compileBook(
           );
       }
       if (def.inflicts !== undefined) {
-        const where = `Item '${id}' inflicts`;
-        const inflicts = def.inflicts;
-        if (!isObj(inflicts)) err('book.yaml', `${where} must be a mapping`);
-        else {
-          const { status, rounds, amount } = inflicts;
-          for (const key of Object.keys(inflicts)) {
-            if (key !== 'status' && key !== 'rounds' && (key !== 'amount' || status === 'stun'))
-              err('book.yaml', `${where} has unknown field '${key}'`);
-          }
-          if (!isDebuffKind(status))
-            err('book.yaml', `${where}.status must be 'poison', 'bleed', 'stun' or 'weakened'`);
-          else if (!positiveWhole(rounds))
-            err('book.yaml', `${where}.rounds must be a positive whole number`);
-          else if (status === 'stun') item.inflicts = { kind: status, rounds };
-          else if (!positiveWhole(amount))
-            err('book.yaml', `${where}.amount must be a positive whole number`);
-          else item.inflicts = { kind: status, rounds, amount };
-        }
+        const inflicts = readInflicts(`Item '${id}' inflicts`, def.inflicts);
+        if (inflicts) item.inflicts = inflicts;
       }
       if (def.buffs !== undefined) {
-        const where = `Item '${id}' buffs`;
-        const buffs = def.buffs;
-        if (!isObj(buffs)) err('book.yaml', `${where} must be a mapping`);
-        else {
-          const { status, rounds, amount } = buffs;
-          for (const key of Object.keys(buffs)) {
-            if (key !== 'status' && key !== 'rounds' && key !== 'amount')
-              err('book.yaml', `${where} has unknown field '${key}'`);
-          }
-          if (!isBuffKind(status))
-            err('book.yaml', `${where}.status must be 'strengthened', 'fortified' or 'regen'`);
-          else if (!positiveWhole(rounds))
-            err('book.yaml', `${where}.rounds must be a positive whole number`);
-          else if (!positiveWhole(amount))
-            err('book.yaml', `${where}.amount must be a positive whole number`);
-          else item.buffs = { kind: status, rounds, amount };
-        }
+        const buffs = readBuffs(`Item '${id}' buffs`, def.buffs);
+        if (buffs) item.buffs = buffs;
       }
       if (def.equip !== undefined) {
         const modifiers = Object.entries(mapping('equip', def, `items.${id}.equip`));
@@ -717,6 +727,112 @@ export function compileBook(
     }
     origins.push(origin);
   }
+
+  const skills: SkillDef[] = [];
+  const SKILL_FIELDS = new Set([
+    'name',
+    'description',
+    'origins',
+    'level',
+    'cooldown',
+    'uses',
+    'strike',
+    'heal',
+    'buffs',
+    'inflicts',
+  ]);
+  for (const [id, def] of Object.entries(mapping('skills'))) {
+    const where = `Skill '${id}'`;
+    if (!ID_RE.test(id) || ['__proto__', 'constructor', 'prototype'].includes(id)) {
+      err('book.yaml', `Invalid skill id '${id}'`);
+      continue;
+    }
+    if (!isObj(def)) {
+      err('book.yaml', `${where} must be a mapping`);
+      continue;
+    }
+    for (const key of Object.keys(def))
+      if (!SKILL_FIELDS.has(key)) err('book.yaml', `${where} has unknown field '${key}'`);
+    if (def.name !== undefined && (typeof def.name !== 'string' || !def.name.trim()))
+      err('book.yaml', `${where} name must be text`);
+    const skill: SkillDef = { id, name: typeof def.name === 'string' ? def.name : id };
+    if (def.description !== undefined) {
+      if (typeof def.description === 'string') skill.description = def.description;
+      else err('book.yaml', `${where} description must be text`);
+    }
+    if (def.origins !== undefined) {
+      const list = def.origins;
+      if (
+        !Array.isArray(list) ||
+        list.length === 0 ||
+        new Set(list).size !== list.length ||
+        !list.every((entry) => typeof entry === 'string')
+      )
+        err('book.yaml', `${where} origins must be a nonempty list of distinct origin ids`);
+      else {
+        for (const entry of list)
+          if (!origins.some((origin) => origin.id === entry))
+            err('book.yaml', `${where} references unknown origin '${entry}'`);
+        skill.origins = list;
+      }
+    }
+    if (def.level !== undefined) {
+      const maxLevel = leveling?.thresholds.length ?? 1;
+      if (!positiveWhole(def.level))
+        err('book.yaml', `${where} level must be a positive whole number`);
+      else if (def.level > maxLevel)
+        err(
+          'book.yaml',
+          leveling
+            ? `${where} level ${def.level} is above the highest level (${maxLevel})`
+            : `${where} level above 1 requires leveling settings`,
+        );
+      else if (def.level > 1) skill.level = def.level;
+    }
+    for (const key of ['cooldown', 'uses'] as const) {
+      if (def[key] === undefined) continue;
+      if (positiveWhole(def[key])) skill[key] = def[key];
+      else err('book.yaml', `${where} ${key} must be a positive whole number`);
+    }
+    if (def.strike !== undefined) {
+      const raw = def.strike;
+      if (raw === true) skill.strike = { accuracy: 0, damage: 0 };
+      else if (!isObj(raw)) err('book.yaml', `${where} strike must be true or a mapping`);
+      else {
+        for (const key of Object.keys(raw))
+          if (key !== 'accuracy' && key !== 'damage')
+            err('book.yaml', `${where} strike has unknown field '${key}'`);
+        const bonus = (key: 'accuracy' | 'damage') => {
+          const value = raw[key] === undefined ? 0 : raw[key];
+          if (isNum(value) && Number.isSafeInteger(value) && value >= 0) return value;
+          err('book.yaml', `${where} strike.${key} must be a non-negative whole number`);
+          return 0;
+        };
+        skill.strike = { accuracy: bonus('accuracy'), damage: bonus('damage') };
+      }
+    }
+    if (def.heal !== undefined) {
+      if (positiveWhole(def.heal)) skill.heal = def.heal;
+      else err('book.yaml', `${where} heal must be a positive whole number`);
+    }
+    if (def.buffs !== undefined) {
+      const buffs = readBuffs(`${where} buffs`, def.buffs);
+      if (buffs) skill.buffs = buffs;
+    }
+    if (def.inflicts !== undefined) {
+      const inflicts = readInflicts(`${where} inflicts`, def.inflicts);
+      if (inflicts) skill.inflicts = inflicts;
+    }
+    if (
+      def.strike === undefined &&
+      def.heal === undefined &&
+      def.buffs === undefined &&
+      def.inflicts === undefined
+    )
+      err('book.yaml', `${where} needs at least one effect: strike, heal, buffs or inflicts`);
+    skills.push(skill);
+  }
+  if (skills.length && !statIds.has('hp')) err('book.yaml', "Skills require an 'hp' stat");
 
   const owners = new Map<string, string>();
   for (const [kind, ids] of [
@@ -1059,6 +1175,7 @@ export function compileBook(
     player,
     stats,
     items,
+    ...(skills.length ? { skills } : {}),
     enemies,
     inventory,
     flags,

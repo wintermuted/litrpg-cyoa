@@ -34,12 +34,17 @@ export function deriveCues(prev: GameState, next: GameState, move: Move): Cue[] 
       const round = prev.combat.round + 1;
       const log = next.combat?.log ?? next.scene.combatLog ?? [];
       const thisRound = log.filter((line) => line.startsWith(`Round ${round}: `));
-      if (move.action === 'attack') {
+      if (move.action === 'attack' || move.action === 'skill') {
         const attack = thisRound.find((line) => line.startsWith(`Round ${round}: Attack `));
         if (attack) cues.push(attack.includes('dealt') ? 'hit' : 'miss');
         if (attack?.includes(': critical hit, ')) cues.push('check-success');
         else if (attack?.includes(': fumble, ')) cues.push('check-fail');
-      } else if (move.action === 'item' && thisRound.some((line) => line.includes(': restored ')))
+      }
+      if (
+        (move.action === 'item' && thisRound.some((line) => line.includes(': restored '))) ||
+        (move.action === 'skill' &&
+          thisRound.some((line) => /^Round \d+: Skill: .+ restored \d+ health\.$/.test(line)))
+      )
         cues.push('heal');
       if (next.combat) {
         if (next.stats.hp < prev.stats.hp) cues.push('hurt');

@@ -10,6 +10,7 @@ import {
 } from './engine';
 import { storyMap } from './storyMap';
 import { combatItemUnavailableReason } from './statuses';
+import { knownSkills, skillUnavailableReason } from './skills';
 import type { BookDef, CombatAction, GameState } from './types';
 
 export interface CoverageOptions {
@@ -128,6 +129,12 @@ export function* coverageSteps(
           round: state.combat.round % (heavyIntervals.get(state.combat.enemy) ?? 1),
           log: [],
           events: undefined,
+          skills: Object.fromEntries(
+            Object.entries(state.combat.skills ?? {}).map(([skill, usage]) => [
+              skill,
+              [usage.used, Math.max(0, (usage.ready ?? 0) - state.combat!.round - 1)],
+            ]),
+          ),
         },
       ]);
       if (seen.has(key)) continue;
@@ -156,12 +163,15 @@ export function* coverageSteps(
           ...book.items
             .filter((item) => !combatItemUnavailableReason(item, state))
             .map((item): CombatAction => ({ kind: 'item', item: item.id })),
+          ...knownSkills(book, state)
+            .filter((skill) => !skillUnavailableReason(book, state, skill))
+            .map((skill): CombatAction => ({ kind: 'skill', skill: skill.id })),
         ];
         for (const action of actions)
           for (const dice of ['max', 'min', undefined] as const)
             add(
               combatAction(book, state, action, dice),
-              `${id}: ${action.kind}${action.kind === 'item' ? ` ${action.item}` : ''} (${dice ?? 'seeded'})`,
+              `${id}: ${action.kind}${action.kind === 'item' ? ` ${action.item}` : action.kind === 'skill' ? ` ${action.skill}` : ''} (${dice ?? 'seeded'})`,
             );
       } else {
         const merchant = book.merchants?.find((entry) => entry.id === state.scene.shop);

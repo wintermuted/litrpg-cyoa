@@ -9,8 +9,12 @@ import {
   consumeItem,
   createRng,
   formatEnemyDamage,
+  knownSkills,
   newGame,
   scaleEnemy,
+  skillCooldownLeft,
+  skillUnavailableReason,
+  skillUsesLeft,
 } from './index';
 
 const yaml = `
@@ -191,6 +195,144 @@ inventory: { tonic: 1, ward: 1 }
     const cured = combatAction(book, next, { kind: 'item', item: 'antidote' }, 'min');
     expect(cured.stats.hp).toBe(7);
     expect(cured.combat?.statuses?.player).toEqual([]);
+  });
+});
+
+describe('player skills', () => {
+  const skillStory = (skills: string, extra = '') =>
+    story(
+      '{ name: Guard, hp: 20, attack: 0, defense: 9, damage: 1 }',
+      stockEnemies,
+      `${extra}skills:\n${skills}\n`,
+    );
+  const defend = { kind: 'defend' } as const;
+
+  it.each([
+    ['3', "Skill 'bad' must be a mapping"],
+    ['{ name: Bad }', 'needs at least one effect'],
+    ['{ heal: 0 }', 'heal must be a positive whole number'],
+    ['{ strike: true, cooldown: 0 }', 'cooldown must be a positive whole number'],
+    ['{ strike: true, uses: 1.5 }', 'uses must be a positive whole number'],
+    ['{ strike: { accuracy: -1 } }', 'strike.accuracy must be a non-negative whole number'],
+    ['{ strike: { accuracy: null } }', 'strike.accuracy must be a non-negative whole number'],
+    ['{ strike: { damage: null } }', 'strike.damage must be a non-negative whole number'],
+    ['{ strike: { speed: 1 } }', "strike has unknown field 'speed'"],
+    ['{ strike: 2 }', 'strike must be true or a mapping'],
+    ['{ strike: true, target: enemy }', "unknown field 'target'"],
+    ['{ strike: true, origins: [ghost] }', "unknown origin 'ghost'"],
+    ['{ strike: true, origins: [] }', 'origins must be a nonempty list'],
+    ['{ strike: true, level: 2 }', 'level above 1 requires leveling settings'],
+    ['{ inflicts: { status: regen, rounds: 1, amount: 1 } }', "Skill 'bad' inflicts.status"],
+    ['{ buffs: { status: poison, rounds: 1, amount: 1 } }', "Skill 'bad' buffs.status"],
+  ])('rejects invalid skill definitions: %s', (def, message) => {
+    const { book, errors } = skillStory(`  bad: ${def}`);
+    expect(book).toBeUndefined();
+    expect(errors.join('\n')).toContain(message);
+  });
+
+  it.each(['__proto__', 'constructor', 'prototype'])('rejects the skill id %s', (id) => {
+    const { book, errors } = skillStory(`  ${id}: { strike: true }`);
+    expect(book).toBeUndefined();
+    expect(errors.join('\n')).toContain(`Invalid skill id '${id}'`);
+  });
+
+  it('grants skills by origin and level and rejects unknown or unlearned skills', () => {
+    const { book, errors } = skillStory(
+      '  bash: { origins: [brute], strike: true }\n  second_wind: { level: 2, heal: 3 }',
+      'leveling: { thresholds: [0, 10], pointsPerLevel: 1 }\norigins:\n  brute: { name: Brute, description: Big. }\n',
+    );
+    if (!book) throw new Error(errors.join('\n'));
+    const ids = (state: ReturnType<typeof newGame>) => knownSkills(book, state).map((s) => s.id);
+    const plain = newGame(book, 1);
+    expect(ids(plain)).toEqual([]);
+    expect(() => combatAction(book, plain, { kind: 'skill', skill: 'bash' })).toThrow(
+      'Not learned',
+    );
+    expect(() => combatAction(book, plain, { kind: 'skill', skill: 'nope' })).toThrow(
+      'Unknown skill',
+    );
+    const brute = newGame(book, 1, 'brute');
+    expect(ids(brute)).toEqual(['bash']);
+    expect(ids({ ...brute, level: 2 })).toEqual(['bash', 'second_wind']);
+    expect(skillStory('').book?.skills).toBeUndefined();
+  });
+
+  it('strikes with bonuses, then tracks a deterministic cooldown that stun also blocks', () => {
+    const { book, errors } = skillStory(
+      '  power: { name: Power strike, cooldown: 2, strike: { accuracy: 3, damage: 2 } }',
+    );
+    if (!book) throw new Error(errors.join('\n'));
+    const [skill] = book.skills!;
+    const power = { kind: 'skill', skill: 'power' } as const;
+    const start = newGame(book, 1);
+    expect(combatAction(book, start, power)).toEqual(combatAction(book, start, power));
+    expect(combatAction(book, start, { kind: 'attack' }, 6).combat?.hp).toBe(20);
+    const struck = combatAction(book, start, power, 6);
+    expect(struck.combat?.hp).toBe(12);
+    expect(struck.combat?.log.slice(1, 3)).toEqual([
+      'Round 1: Skill: Power strike.',
+      'Round 1: Attack 9 vs 9: dealt 8 damage.',
+    ]);
+    expect(struck.combat?.skills).toEqual({ power: { used: 1, ready: 4 } });
+    expect(skillCooldownLeft(skill, struck)).toBe(2);
+    expect(() => combatAction(book, struck, power, 6)).toThrow('Ready in 2 rounds');
+    const waited = combatAction(book, struck, defend, 1);
+    expect(skillUnavailableReason(book, waited, skill)).toBe('Ready in 1 round');
+    const ready = combatAction(book, waited, defend, 1);
+    expect(skillUnavailableReason(book, ready, skill)).toBeUndefined();
+    if (!ready.combat) throw new Error('Expected combat');
+    applyStatus(ready.combat, 'player', { kind: 'stun', rounds: 1 });
+    expect(() => combatAction(book, ready, power)).toThrow('Stunned');
+  });
+
+  it('inflicts only on a landed strike, limits uses per fight and resolves rollless effects', () => {
+    const { book, errors } = skillStory(
+      [
+        '  trick: { uses: 1, strike: true, inflicts: { status: weakened, rounds: 2, amount: 2 } }',
+        '  hex: { uses: 2, inflicts: { status: poison, rounds: 1, amount: 3 } }',
+        '  rally: { heal: 5, buffs: { status: fortified, rounds: 2, amount: 3 } }',
+      ].join('\n'),
+    );
+    if (!book) throw new Error(errors.join('\n'));
+    const skill = (id: string) => ({ kind: 'skill', skill: id }) as const;
+    const start = newGame(book, 1);
+    const missed = combatAction(book, start, skill('trick'), 'min');
+    expect(missed.combat?.statuses?.enemy).toEqual([]);
+    expect(skillUnavailableReason(book, missed, book.skills![0])).toBe('No uses left this fight');
+    expect(combatAction(book, start, skill('trick'), 'max').combat?.statuses?.enemy).toEqual([
+      { kind: 'weakened', rounds: 2, amount: 2 },
+    ]);
+
+    const hexed = combatAction(book, start, skill('hex'));
+    expect(hexed.rng).toBe(combatAction(book, start, defend).rng);
+    expect(hexed.combat?.statuses?.enemy).toEqual([{ kind: 'poison', rounds: 1, amount: 3 }]);
+    expect(skillUsesLeft(book.skills![1], hexed)).toBe(1);
+
+    start.stats.hp = 10;
+    const rallied = combatAction(book, start, skill('rally'), 'min');
+    expect(rallied.stats.hp).toBe(15);
+    expect(rallied.combat?.statuses?.player).toEqual([{ kind: 'fortified', rounds: 2, amount: 3 }]);
+    expect(rallied.combat?.log).toContain('Round 1: Skill: rally restored 5 health.');
+  });
+
+  it('restores skill usage from saves and drops skills removed by a book update', () => {
+    const { book, errors } = skillStory('  power: { cooldown: 2, strike: true }');
+    if (!book) throw new Error(errors.join('\n'));
+    const used = combatAction(book, newGame(book, 1), { kind: 'skill', skill: 'power' }, 'min');
+    const restored = checkSave(book, JSON.parse(JSON.stringify(used)));
+    if (!restored.ok) throw new Error(restored.reason);
+    expect(restored.state).toEqual(used);
+    const damaged = (skills: unknown, bookVersion = used.bookVersion) =>
+      checkSave(book, { ...used, bookVersion, combat: { ...used.combat!, skills } });
+    expect(damaged({ power: { used: 0 } })).toMatchObject({ ok: false });
+    expect(damaged({ power: { used: 1, ready: 'soon' } })).toMatchObject({ ok: false });
+    expect(damaged({ ghost: { used: 1 } })).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining('skill data'),
+    });
+    const updated = damaged({ ghost: { used: 1 }, power: { used: 1 } }, 'old');
+    if (!updated.ok) throw new Error(updated.reason);
+    expect(updated.state.combat?.skills).toEqual({ power: { used: 1 } });
   });
 });
 

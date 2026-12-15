@@ -1554,6 +1554,18 @@ button.ghost,
   opacity: 1;
 }
 
+.combat-skills button > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.combat-skills svg {
+  width: 1em;
+  height: 1em;
+  flex: none;
+}
+
 .combat-log ol {
   max-height: 16rem;
   overflow-y: auto;

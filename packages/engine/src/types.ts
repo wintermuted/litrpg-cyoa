@@ -105,12 +105,20 @@ export interface StockEnemy extends Omit<EnemyDef, 'level' | 'xp'> {
   growth: Partial<Record<EnemyStat, number>>;
 }
 
+/** Per-fight skill bookkeeping; `ready` is the first round number the skill can be used again. */
+export interface SkillUsage {
+  used: number;
+  ready?: number;
+}
+
 export interface CombatState extends Combat {
   hp: number;
   round: number;
   log: string[];
   events?: CombatEvent[];
   statuses?: Record<CombatSide, CombatStatus[]>;
+  /** Skills used this fight, by skill id. */
+  skills?: Record<string, SkillUsage>;
   enemyAbilityState?: {
     windingUp?: true;
     enraged?: true;
@@ -128,7 +136,10 @@ export interface CombatReport {
   events: CombatEvent[];
 }
 
-export type CombatAction = { kind: 'attack' | 'defend' | 'flee' } | { kind: 'item'; item: string };
+export type CombatAction =
+  | { kind: 'attack' | 'defend' | 'flee' }
+  | { kind: 'item'; item: string }
+  | { kind: 'skill'; skill: string };
 
 export type StoryNode =
   | { kind: 'text'; text: string }
@@ -167,6 +178,29 @@ export interface ItemDef {
   inflicts?: CombatDebuff;
   buffs?: CombatBuff;
   equip?: Record<string, number>;
+}
+
+/**
+ * A combat action the character knows. Effects resolve in order: heal, buff, strike, then
+ * inflict (only on a hit when the skill also strikes).
+ */
+export interface SkillDef {
+  id: string;
+  name: string;
+  description?: string;
+  /** Origins that know the skill; omitted means every character. */
+  origins?: string[];
+  /** Minimum character level; omitted means level 1. */
+  level?: number;
+  /** Rounds the skill stays unavailable after use. */
+  cooldown?: number;
+  /** Uses per fight. */
+  uses?: number;
+  /** Makes a normal attack roll with these bonuses. */
+  strike?: { accuracy: number; damage: number };
+  heal?: number;
+  buffs?: CombatBuff;
+  inflicts?: CombatDebuff;
 }
 
 export interface MerchantOffer {
@@ -262,6 +296,7 @@ export interface BookDef {
   player: { name: string; portrait?: string };
   stats: StatDef[];
   items: ItemDef[];
+  skills?: SkillDef[];
   enemies: EnemyDef[];
   merchants?: MerchantDef[];
   npcs?: NpcDef[];
