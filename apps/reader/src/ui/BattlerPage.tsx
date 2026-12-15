@@ -386,7 +386,9 @@ export function BattlerPage({
                                     : `${enemy.level ? `Level ${enemy.level} · ` : ''}${enemy.hp} HP · ${enemy.attack} attack · ${enemy.defense} defense · ${formatEnemyDamage(enemy.damage)} damage`}
                                 </span>
                                 {enemy.abilities?.some(({ kind }) => kind === 'inflict') && (
-                                  <span>{enemy.abilities.map(describeEnemyAbility).join(', ')}</span>
+                                  <span>
+                                    {enemy.abilities.map(describeEnemyAbility).join(', ')}
+                                  </span>
                                 )}
                                 <span className="muted">
                                   {record
