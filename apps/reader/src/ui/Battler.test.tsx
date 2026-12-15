@@ -115,6 +115,16 @@ function renderBattleMarkup(element: ReactElement) {
   }
 }
 
+function combatItemButton(html: string, label: string) {
+  const wrapper = document.createElement('div');
+  wrapper.innerHTML = html;
+  const button = [...wrapper.querySelectorAll<HTMLButtonElement>('fieldset button')].find((entry) =>
+    entry.textContent?.startsWith(label),
+  );
+  if (!button) throw new Error(`Missing item button: ${label}`);
+  return button;
+}
+
 describe('gauntlet', () => {
   const { stockEnemies } = compileBestiary(`
 enemies:
@@ -351,6 +361,40 @@ describe('battler and shared combat controls', () => {
     expect(
       summarizeGauntletFight({ wins: 0, rounds: 0, damageDealt: 0, damageTaken: 0 }, finished),
     ).toEqual({ wins: 0, rounds: 3, damageDealt: 2, damageTaken: 4 });
+  });
+
+  it('explains unavailable cures and describes enemy-targeted items', () => {
+    const enemy = scaleEnemy(stockEnemies[0], 1);
+    const book = practiceBook(
+      {
+        ...STOCK_CHARACTER,
+        items: [
+          { id: 'antidote', name: 'Antidote', cures: ['poison'] },
+          { id: 'bomb', name: 'Stun bomb', inflicts: { kind: 'stun', rounds: 1 } },
+        ],
+        inventory: { antidote: 1, bomb: 1 },
+      },
+      enemy.id,
+      enemy,
+    );
+    const state = newGame(book, 1);
+    const itemButton = (name: string) =>
+      combatItemButton(
+        renderBattleMarkup(
+          <CombatEncounter book={book} state={state} onAction={() => undefined} />,
+        ),
+        name,
+      );
+    expect(itemButton('Antidote').hasAttribute('disabled')).toBe(true);
+    expect(itemButton('Antidote').textContent).toContain('No matching status to cure');
+    expect(itemButton('Stun bomb').textContent).toContain('Inflicts Stun on enemy (1 round)');
+    if (!state.combat) throw new Error('Expected combat');
+    applyStatus(state.combat, 'player', { kind: 'poison', rounds: 1, amount: 1 });
+    expect(itemButton('Antidote').hasAttribute('disabled')).toBe(false);
+    expect(itemButton('Antidote').textContent).toContain('Cures Poison');
+    applyStatus(state.combat, 'player', { kind: 'stun', rounds: 1 });
+    expect(itemButton('Antidote').hasAttribute('disabled')).toBe(true);
+    expect(itemButton('Antidote').textContent).toContain('Stunned: only a stun cure can be used');
   });
 
   it('counts enemy retreat as a win in the attack-only simulator', () => {
@@ -681,7 +725,7 @@ describe('battler and shared combat controls', () => {
     expect(html).toContain('forest-clearing.webp');
     expect(html).toContain('aria-label="Battle commands"');
     expect(html).toMatch(/<button disabled=""><svg[^]*?<\/svg>Flee<\/button>/);
-    expect(html).toMatch(/<button disabled="">Potion \(0\)<\/button>/);
+    expect(combatItemButton(html, 'Potion (0)').disabled).toBe(true);
     expect(renderToStaticMarkup(<CombatLog state={state} />)).toContain(
       'Giant rat blocks your path.',
     );
@@ -710,7 +754,7 @@ describe('battler and shared combat controls', () => {
       <CombatEncounter book={book} state={healed} previous={hurt} ended onAction={() => {}} />,
     );
     expect(html).toMatch(/<button disabled=""><svg[^]*?<\/svg>Attack<\/button>/);
-    expect(html).toMatch(/<button disabled="">Potion \(0\)<\/button>/);
+    expect(combatItemButton(html, 'Potion (0)').disabled).toBe(true);
   });
 
   it('toasts only combat log lines that are new since the last render', () => {

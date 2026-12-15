@@ -35,7 +35,9 @@ enemies:
 
   function button(label: string) {
     const target = Array.from(container.querySelectorAll('button')).find(
-      (entry) => entry.textContent === label,
+      (entry) =>
+        entry.textContent === label ||
+        (entry.closest('fieldset') && entry.textContent?.startsWith(label)),
     );
     if (!target) throw new Error(`Missing button: ${label}`);
     return target;

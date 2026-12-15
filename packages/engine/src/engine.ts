@@ -2,7 +2,14 @@ import { effectiveStat, evaluate, splitRef, toNum, truthy, type EvalContext } fr
 import { rollEnemyDamage } from './enemies';
 import { createRng, randomSeed, type DiceOverride } from './rng';
 import { walkNodes } from './passage';
-import { applyStatus, statusNames, validCombatStatuses } from './statuses';
+import {
+  applyStatus,
+  clearStatus,
+  combatItemUnavailableReason,
+  itemCuresStatus,
+  statusNames,
+  validCombatStatuses,
+} from './statuses';
 import {
   ID_RE,
   type BookDef,
@@ -610,8 +617,10 @@ export function combatAction(
   if (!enemy) throw new Error(`Unknown enemy '${state.combat.enemy}'`);
   if (action.kind === 'flee' && !state.combat.flee) throw new Error('You cannot flee this fight');
   const item = action.kind === 'item' ? book.items.find((i) => i.id === action.item) : undefined;
-  if (action.kind === 'item' && (!item?.heal || !(state.inventory[action.item] > 0)))
-    throw new Error('That healing item is not available');
+  if (action.kind === 'item') {
+    const reason = item ? combatItemUnavailableReason(item, state) : 'Unknown item';
+    if (reason) throw new Error(`That combat item is not available: ${reason}`);
+  }
   const next = structuredClone(state);
   const combat = next.combat!;
   const rng = createRng(next.rng, override);
@@ -674,6 +683,21 @@ export function combatAction(
       penalty: statuses.find(({ kind }) => kind === 'weakened')?.amount ?? 0,
     };
   };
+  const spendItem = (id: string) => {
+    next.inventory[id]--;
+    clearUnownedEquipment(next);
+  };
+  let spentItem = false;
+  const stunned = combat.statuses?.player.some(({ kind }) => kind === 'stun');
+  if (item?.cures && (!stunned || itemCuresStatus(item, 'stun'))) {
+    const cured = (combat.statuses?.player ?? []).filter(({ kind }) => itemCuresStatus(item, kind));
+    if (cured.length) {
+      spendItem(item.id);
+      spentItem = true;
+      for (const { kind } of cured) clearStatus(combat, 'player', kind);
+      log(`Used ${item.name}: cured ${cured.map(({ kind }) => statusNames[kind]).join(', ')}.`);
+    }
+  }
   const playerStatus = tick('player');
   if (next.stats.hp <= 0) return defeat();
   const enemyStatus = tick('enemy');
@@ -710,12 +734,20 @@ export function combatAction(
       log('Defended: +5 defense this round.');
       break;
     case 'item': {
-      next.inventory[playerAction.item]--;
-      clearUnownedEquipment(next);
-      const before = next.stats.hp;
-      next.stats.hp = clampStat(book, 'hp', before + item!.heal!);
-      log(`Used ${item!.name}: restored ${next.stats.hp - before} health.`);
-      combat.events?.push({ kind: 'healing-item' });
+      if (!item) throw new Error('Unknown combat item');
+      if (!spentItem) spendItem(item.id);
+      if (item.heal) {
+        const before = next.stats.hp;
+        next.stats.hp = clampStat(book, 'hp', before + item.heal);
+        log(`Used ${item.name}: restored ${next.stats.hp - before} health.`);
+        combat.events?.push({ kind: 'healing-item' });
+      }
+      if (item.inflicts) {
+        const active = applyStatus(combat, 'enemy', item.inflicts);
+        log(
+          `Status: ${item.name} inflicted ${statusNames[active.kind]} on ${enemy.name} (${active.rounds} ${active.rounds === 1 ? 'round' : 'rounds'} remaining).`,
+        );
+      }
       break;
     }
     case 'flee': {

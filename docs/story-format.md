@@ -272,15 +272,32 @@ The reader shows a 🎲 button with the label (the third part is optional). Clic
 
 ## Combat encounters
 
-Declare enemies and optional healing consumables in `book.yaml`:
+Declare enemies and optional combat consumables in `book.yaml`:
 
 ```yaml
 enemies:
   goblin: { name: Vault goblin, hp: 8, attack: 2, defense: 11, damage: 2, fleeDc: 10 }
 items:
   potion: { name: Healing potion, heal: 4 }
-inventory: { potion: 1 }
+  antidote: { name: Antidote, cures: [poison] }
+  tonic: { name: Restorative tonic, heal: 2, cures: all }
+  venom: { name: Venom vial, inflicts: { status: poison, rounds: 2, amount: 1 } }
+  bomb: { name: Stun bomb, inflicts: { status: stun, rounds: 1 } }
+inventory: { potion: 1, antidote: 1, venom: 1 }
 ```
+
+`cures` removes the listed statuses from the player, or every active status with `all`.
+Lists must be nonempty and contain no duplicates. Cure-only items are disabled if none
+of their statuses are active. Cures take effect before round-opening status damage;
+while stunned, only an item that cures stun can be used. `inflicts` applies one status
+to the enemy automatically, without a hit roll. It starts affecting the enemy on the
+next round. Both fields support `poison`, `bleed`, `stun`, and `weakened`. Use a positive
+whole number for `rounds` and for `amount` (damage per round or attack penalty);
+omit `amount` for stun.
+
+Using an item spends one copy and takes your combat turn. Items can combine healing,
+cures, and infliction. Outside combat, only the healing component is usable; combat
+statuses do not persist after a fight.
 
 Enemy `hp` is required; other defaults are `attack: 0`, `defense: 10`, `damage: 2`, `fleeDc: 10`.
 Health, fixed damage and item healing must be positive whole numbers; other enemy stats must be non-negative whole numbers.
@@ -367,13 +384,13 @@ positive whole number. `stun` skips one action per affected round and takes no
 `amount`; use `rounds: 1` to skip only the next action. Rolls use the seed; a
 guaranteed infliction uses no extra roll.
 
-At the start of each round, poison and bleed tick on the player first, then the
+After any item cures, poison and bleed tick on the player first, then the
 enemy. If a tick defeats either side, combat ends immediately via its normal
-defeat or victory target (including XP on victory), before actions or enemy
+defeat or victory target (including XP on victory), before attacks, healing or enemy
 abilities. If both would die, the player is defeated first. Statuses present at
 round start count down once and apply through that round, including the last
-one; newly applied statuses start next round. A stunned player uses no item,
-gains no Defend bonus and cannot escape that round. A stunned enemy skips all
+one; newly applied statuses start next round. A stunned player skips their action
+unless they use an item that cures their stun. A stunned enemy skips all
 abilities for the round, keeping any pending heavy attack for its next action.
 
 Each side can have one of each kind. Reapplying it keeps the longer remaining

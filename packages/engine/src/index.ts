@@ -31,7 +31,7 @@ export { npcStanding, knownNpcs } from './standing';
 export { storyMap, type StoryMap, type MapNode, type MapEdge, type MapEdgeKind } from './storyMap';
 export { compileBook, compileBestiary, type CompileOutput, type SourceFile } from './compile';
 export { formatEnemyDamage, isEnemyLevel, MAX_ENEMY_LEVEL, scaleEnemy } from './enemies';
-export { applyStatus, clearStatus, statusNames } from './statuses';
+export { applyStatus, clearStatus, combatItemUnavailableReason, statusNames } from './statuses';
 export {
   CAMPAIGN_FUNCTIONS,
   abandonAdventure,

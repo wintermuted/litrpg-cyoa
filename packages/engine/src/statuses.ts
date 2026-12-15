@@ -1,4 +1,4 @@
-import type { CombatSide, CombatState, CombatStatus } from './types';
+import type { CombatSide, CombatState, CombatStatus, GameState, ItemDef } from './types';
 
 export const statusNames: Record<CombatStatus['kind'], string> = {
   poison: 'Poison',
@@ -9,6 +9,22 @@ export const statusNames: Record<CombatStatus['kind'], string> = {
 
 export function isStatusKind(value: unknown): value is CombatStatus['kind'] {
   return typeof value === 'string' && Object.hasOwn(statusNames, value);
+}
+
+export function itemCuresStatus(item: ItemDef, kind: CombatStatus['kind']): boolean {
+  return item.cures === 'all' || (item.cures?.includes(kind) ?? false);
+}
+
+/** Availability is evaluated before the round; only a stun cure can act through stun. */
+export function combatItemUnavailableReason(item: ItemDef, state: GameState): string | undefined {
+  if (!state.combat || !(item.heal || item.cures || item.inflicts))
+    return 'This is not a combat item';
+  if (!(state.inventory[item.id] > 0)) return 'None owned';
+  const statuses = state.combat.statuses?.player ?? [];
+  if (statuses.some(({ kind }) => kind === 'stun') && !itemCuresStatus(item, 'stun'))
+    return 'Stunned: only a stun cure can be used';
+  if (!item.heal && !item.inflicts && !statuses.some(({ kind }) => itemCuresStatus(item, kind)))
+    return 'No matching status to cure';
 }
 
 function positiveWhole(value: unknown): value is number {

@@ -34,6 +34,23 @@ describe('coverage checker', () => {
     expect(checkCoverage(fight, { starts: [state], maxDepth: 3 }).reachedEndings).toContain('won');
   });
 
+  it('explores a status item when normal attacks cannot win within the search depth', () => {
+    const fight = book(
+      `
+title: Venom
+start: arena
+stats: { hp: 10 }
+items:
+  venom: { inflicts: { status: poison, rounds: 1, amount: 30 } }
+inventory: { venom: 1 }
+enemies: { guard: { hp: 30 } }
+endings: { won: Victory }
+`,
+      `## arena\n{combat: guard -> won | lost}\n## won\nWon.\n## lost\nLost.`,
+    );
+    expect(checkCoverage(fight, { seeds: [1], maxDepth: 2 }).reachedEndings).toContain('won');
+  });
+
   it('finds an exit that requires selling, buying and equipping shop-only gear', () => {
     const report = checkCoverage(
       book(

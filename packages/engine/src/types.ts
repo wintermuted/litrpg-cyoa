@@ -155,6 +155,8 @@ export interface ItemDef {
   name: string;
   description?: string;
   heal?: number;
+  cures?: 'all' | CombatStatus['kind'][];
+  inflicts?: CombatStatus;
   equip?: Record<string, number>;
 }
 

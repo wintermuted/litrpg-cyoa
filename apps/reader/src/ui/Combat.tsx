@@ -2,12 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Footprints, Shield, Sword } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import {
+  combatItemUnavailableReason,
   formatEnemyDamage,
   statusNames,
   type BookDef,
   type CombatAction,
   type CombatStatus,
   type GameState,
+  type ItemDef,
 } from '@litrpg-cyoa/engine';
 import {
   centerOf,
@@ -24,6 +26,30 @@ const BAR_STEP_MS = 1200;
 const NO_STEPS: readonly number[] = [];
 /** How long a finished fight stays on the battlefield before the outcome appears. */
 export const FINALE_MS = 3000;
+
+function describeCombatItem({ heal, cures, inflicts }: ItemDef) {
+  const effects: string[] = [];
+  if (heal) effects.push(`Heals ${heal} HP`);
+  if (cures)
+    effects.push(
+      cures === 'all'
+        ? 'Cures all statuses'
+        : `Cures ${cures.map((kind) => statusNames[kind]).join(', ')}`,
+    );
+  if (inflicts) {
+    const { kind, rounds, amount } = inflicts;
+    const detail =
+      kind === 'stun'
+        ? ''
+        : kind === 'weakened'
+          ? `, −${amount} to attack`
+          : `, ${amount} damage/round`;
+    effects.push(
+      `Inflicts ${statusNames[kind]} on enemy (${rounds} ${rounds === 1 ? 'round' : 'rounds'}${detail})`,
+    );
+  }
+  return effects.join(' · ');
+}
 
 function maxHealthOf(book: BookDef, state: GameState) {
   const health = book.stats.find((stat) => stat.id === 'hp');
@@ -266,7 +292,7 @@ export function CombatEncounter({
   const combat = state.combat;
   const enemy = book.enemies.find((entry) => entry.id === combat?.enemy);
   if (!combat || !enemy) return null;
-  const healingItems = book.items.filter((item) => item.heal);
+  const combatItems = book.items.filter((item) => item.heal || item.cures || item.inflicts);
 
   return (
     <section
@@ -358,16 +384,25 @@ export function CombatEncounter({
           </div>
           <fieldset>
             <legend>Use item</legend>
-            {healingItems.map((item) => (
-              <button
-                key={item.id}
-                disabled={ended || !(state.inventory[item.id] > 0)}
-                onClick={() => onAction({ kind: 'item', item: item.id })}
-              >
-                {item.name} ({state.inventory[item.id] ?? 0})
-              </button>
-            ))}
-            {!healingItems.length && <p>No healing items in this book.</p>}
+            {combatItems.map((item) => {
+              const reason = combatItemUnavailableReason(item, state);
+              return (
+                <button
+                  key={item.id}
+                  disabled={ended || !!reason}
+                  onClick={() => onAction({ kind: 'item', item: item.id })}
+                >
+                  <span>
+                    {item.name} ({state.inventory[item.id] ?? 0})
+                  </span>
+                  <small>
+                    {describeCombatItem(item)}
+                    {reason && reason !== 'None owned' && ` · ${reason}`}
+                  </small>
+                </button>
+              );
+            })}
+            {!combatItems.length && <p>No combat items in this book.</p>}
           </fieldset>
         </div>
         <button
