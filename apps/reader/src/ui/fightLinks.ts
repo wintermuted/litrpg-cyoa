@@ -1,4 +1,9 @@
 import type { BookDef, EnemyDef } from '@litrpg-cyoa/engine';
+import {
+  encodePracticeCharacter,
+  PRACTICE_CHARACTER_PARAM,
+  type PracticeCharacter,
+} from './practiceCharacter';
 
 export function storyFightHref(book: BookDef, enemy: EnemyDef, origin?: string) {
   const params = new URLSearchParams({ book: book.slug, enemy: enemy.id });
@@ -8,6 +13,9 @@ export function storyFightHref(book: BookDef, enemy: EnemyDef, origin?: string) 
   return `#/battler/fight?${params}`;
 }
 
-export function stockFightHref(stock: string, level: number) {
-  return `#/battler/fight?${new URLSearchParams({ stock, level: String(level) })}`;
+export function stockFightHref(stock: string, level: number, character?: PracticeCharacter) {
+  const params = new URLSearchParams({ stock, level: String(level) });
+  const token = character && encodePracticeCharacter(character);
+  if (token) params.set(PRACTICE_CHARACTER_PARAM, token);
+  return `#/battler/fight?${params}`;
 }
