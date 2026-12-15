@@ -2,6 +2,10 @@ import { checkSave, type BookDef, type GameState, type StockEnemy } from '@litrp
 import { DELVE_FLOORS, delveDepth, generateDelve } from './delve';
 
 export const DELVE_STORAGE_KEY = 'litrpg-cyoa-delve:v1';
+export const DAILY_DELVE_STORAGE_KEY = 'litrpg-cyoa-daily-delve:v1';
+
+export const dailyDelveDate = (now = new Date()) => now.toISOString().slice(0, 10);
+export const dailyDelveSeed = (date: string) => Number(date.replaceAll('-', ''));
 
 type Summary = {
   seed: number;
@@ -14,11 +18,11 @@ type Summary = {
 export type DelveRecords = { runs: number; cleared: number; best: Summary | null };
 export type DelveSession = {
   records: DelveRecords;
-  run?: { book: BookDef; state: GameState };
+  run?: { book: BookDef; state: GameState; challengeDate?: string };
   error?: string;
 };
 
-const emptyRecords: DelveRecords = { runs: 0, cleared: 0, best: null };
+export const emptyDelveRecords: DelveRecords = { runs: 0, cleared: 0, best: null };
 const object = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 const count = (value: unknown): value is number =>
@@ -81,20 +85,45 @@ function readRecords(value: unknown): DelveRecords {
 export function loadDelve(
   stock: readonly StockEnemy[],
   getStorage: () => Pick<Storage, 'getItem'> = () => window.localStorage,
+  daily = false,
 ): DelveSession {
-  let records = emptyRecords;
+  const mode = daily ? 'Daily Delve' : 'Delve';
+  let records = emptyDelveRecords;
   try {
-    const raw = getStorage().getItem(DELVE_STORAGE_KEY);
+    const raw = getStorage().getItem(daily ? DAILY_DELVE_STORAGE_KEY : DELVE_STORAGE_KEY);
     if (raw === null) return { records };
     const data: unknown = JSON.parse(raw);
-    if (!object(data)) throw new Error('The Delve save is damaged.');
-    records = readRecords(data.records);
+    if (!object(data)) throw new Error(`The ${mode} save is damaged.`);
+    let challengeDate: string | undefined;
+    if (daily) {
+      const { date } = data;
+      if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        throw new Error('The save has an invalid challenge date.');
+      }
+      const midnight = new Date(`${date}T00:00:00Z`);
+      if (!Number.isFinite(midnight.getTime()) || dailyDelveDate(midnight) !== date) {
+        throw new Error('The save has an invalid challenge date.');
+      }
+      challengeDate = date;
+    }
+    const savedRecords = readRecords(data.records);
+    if (
+      challengeDate &&
+      savedRecords.best &&
+      savedRecords.best.seed !== dailyDelveSeed(challengeDate)
+    ) {
+      throw new Error('The records do not match the challenge date.');
+    }
+    if (!daily) records = savedRecords;
     if (!object(data.state) || !validSeed(data.state.runSeed)) {
-      throw new Error('The Delve save has an invalid seed.');
+      throw new Error(`The ${mode} save has an invalid seed.`);
+    }
+    if (challengeDate && data.state.runSeed !== dailyDelveSeed(challengeDate)) {
+      throw new Error('The saved seed does not match the challenge date.');
     }
     const book = generateDelve(stock, data.state.runSeed);
     if (data.state.bookVersion !== book.version) {
-      throw new Error('The Delve save was created with a different version of the dungeon.');
+      throw new Error(`The ${mode} save was created with a different version of the dungeon.`);
     }
     const checked = checkSave(book, data.state);
     if (!checked.ok) throw new Error(checked.reason);
@@ -105,13 +134,16 @@ export function loadDelve(
       !book.items.every(({ id }) => count(state.inventory[id] ?? 0)) ||
       state.scene.ending !== book.endings?.some(({ passage }) => passage === state.scene.passageId)
     ) {
-      throw new Error('The Delve save is damaged.');
+      throw new Error(`The ${mode} save is damaged.`);
     }
-    return { records, run: { book, state } };
+    return {
+      records: savedRecords,
+      run: challengeDate ? { book, state, challengeDate } : { book, state },
+    };
   } catch (error) {
     return {
       records,
-      error: `Could not resume Delve: ${error instanceof Error ? error.message : String(error)}`,
+      error: `Could not resume ${mode}: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
 }
@@ -120,10 +152,15 @@ export function saveDelve(
   state: GameState,
   records: DelveRecords,
   getStorage: () => Pick<Storage, 'setItem'> = () => window.localStorage,
+  challengeDate?: string,
 ): string | undefined {
   try {
-    getStorage().setItem(DELVE_STORAGE_KEY, JSON.stringify({ state, records }));
+    getStorage().setItem(
+      challengeDate ? DAILY_DELVE_STORAGE_KEY : DELVE_STORAGE_KEY,
+      JSON.stringify({ state, records, date: challengeDate }),
+    );
   } catch {
-    return 'Delve could not be saved in this browser. Reloading may lose your latest progress.';
+    const mode = challengeDate ? 'Daily Delve' : 'Delve';
+    return `${mode} could not be saved in this browser. Reloading may lose your latest progress.`;
   }
 }

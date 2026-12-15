@@ -359,9 +359,14 @@ export function BattlerPage({
         <section className="gauntlet-entry battle-ready" aria-labelledby="delve-entry-title">
           <h2 id="delve-entry-title">Delve</h2>
           <p>Explore a seeded dungeon, choose your rooms, and defeat the guardian.</p>
-          <a className="button" href="#/delve">
-            Open Delve
-          </a>
+          <div className="toolbar-actions">
+            <a className="button" href="#/delve">
+              Open Delve
+            </a>
+            <a className="button" href="#/delve/daily">
+              Daily Delve
+            </a>
+          </div>
         </section>
       )}
       {entries.length === 0 ? (
