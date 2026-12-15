@@ -68,7 +68,11 @@ stats:
 
 items:
   gold: Gold coins
-  torch: { name: Torch, description: Smoky, but it keeps the dark at bay. }
+  torch:
+    name: Torch
+    description: Smoky, but it keeps the dark at bay. Swing it to burn instead of bash.
+    equip: { dex: -1 }
+    element: fire
   lockpick: { name: Lockpick, description: A slim pick of blackened steel. }
   charter: Tidewarden charter
   rope: Climbing rope

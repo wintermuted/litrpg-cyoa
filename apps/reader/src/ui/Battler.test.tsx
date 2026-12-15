@@ -22,7 +22,7 @@ import {
   recordPractice,
   saveBattlerRecords,
 } from './battlerRecords';
-import { CombatEncounter, CombatLog, healthSteps, newCombatLines } from './Combat';
+import { CombatEncounter, CombatFeedback, CombatLog, healthSteps, newCombatLines } from './Combat';
 import { combatEvents } from './combatEffects';
 import {
   applyGauntletReward,
@@ -467,6 +467,70 @@ describe('battler and shared combat controls', () => {
       act(() => button().click());
       expect(onAction).toHaveBeenCalledTimes(1);
       expect(used.combat?.log).toContain('Round 1: Skill: Used Heavy swing.');
+    } finally {
+      act(() => root.unmount());
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('hides elemental weaknesses until fought and calls out super-effective and resisted hits', () => {
+    const enemy = {
+      id: 'imp',
+      name: 'Imp',
+      hp: 100,
+      attack: 0,
+      defense: 2,
+      damage: 1,
+      fleeDc: 10,
+      weak: ['fire' as const],
+      resist: ['frost' as const],
+    };
+    const setup = (fought: boolean) =>
+      renderToStaticMarkup(
+        <BattleSetup source={STOCK_CHARACTER} enemy={enemy} origin="" stock fought={fought} />,
+      );
+    expect(setup(false)).not.toContain('Weak to');
+    expect(setup(true)).toContain('Elements: Weak to Fire · Resists Frost');
+
+    const book = practiceBook(
+      {
+        ...STOCK_CHARACTER,
+        items: [
+          ...STOCK_CHARACTER.items,
+          { id: 'brand', name: 'Brand', equip: { str: 1 }, element: 'fire' },
+        ],
+      },
+      enemy.id,
+      enemy,
+    );
+    const start = { ...newGame(book, 1), inventory: { brand: 1 }, equipment: 'brand' };
+    const hit = combatAction(book, start, { kind: 'attack' }, 'max');
+    const lines = newCombatLines(start.combat?.log, hit.combat?.log);
+    expect(lines[0]).toBe(
+      'Round 1: Attack 23 vs 2: critical hit, dealt 23 fire damage (super effective).',
+    );
+    expect(combatEvents(lines)[0]).toEqual({
+      kind: 'enemy-hit',
+      amount: 23,
+      critical: true,
+      affinity: 'weak',
+    });
+    expect(combatEvents(['Round 2: Attack 12 vs 11: dealt 1 frost damage (resisted).'])).toEqual([
+      { kind: 'enemy-hit', amount: 1, affinity: 'resist' },
+    ]);
+    expect(
+      renderBattleMarkup(<CombatEncounter book={book} state={start} onAction={() => undefined} />),
+    ).toMatch(/Attack(<!-- -->)?<small> · (<!-- -->)?Fire<\/small>/);
+
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const root = createRoot(document.createElement('div'));
+    try {
+      act(() => root.render(<CombatFeedback state={hit} announceInitial />));
+      const toasts = [...document.querySelectorAll('.combat-toast')];
+      expect(
+        toasts.find((toast) => toast.textContent?.includes('super effective'))?.className,
+      ).toContain('combat-toast-weak');
     } finally {
       act(() => root.unmount());
       vi.unstubAllGlobals();

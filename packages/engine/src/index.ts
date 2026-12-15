@@ -29,6 +29,16 @@ export {
 export { journalView, type JournalView, type JournalLead } from './journal';
 export { npcStanding, knownNpcs } from './standing';
 export { combatSkillAvailability, learnedSkills } from './skills';
+export {
+  affinityPhrases,
+  applyAffinity,
+  attackElement,
+  DAMAGE_ELEMENTS,
+  describeAffinities,
+  elementAffinity,
+  elementNames,
+  isDamageElement,
+} from './elements';
 export { storyMap, type StoryMap, type MapNode, type MapEdge, type MapEdgeKind } from './storyMap';
 export { compileBook, compileBestiary, type CompileOutput, type SourceFile } from './compile';
 export { formatEnemyDamage, isEnemyLevel, MAX_ENEMY_LEVEL, scaleEnemy } from './enemies';

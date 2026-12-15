@@ -9,6 +9,7 @@ enemies:
     fleeDc: 10
     abilities:
       - { kind: heavy, every: 2, damageBonus: 2 }
+    weak: [fire]
     growth: { hp: 3, attack: 1, defense: 1, damage: 1, fleeDc: 1 }
   cave_rat:
     name: Cave rat
@@ -19,4 +20,6 @@ enemies:
     fleeDc: 8
     abilities:
       - { kind: inflict, status: poison, chance: 0.5, rounds: 2, amount: 1 }
+    weak: [frost]
+    resist: [poison]
     growth: { hp: 2, attack: 1, damage: 1 }

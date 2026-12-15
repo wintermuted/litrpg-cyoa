@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { BookDef, StockEnemy } from '@litrpg-cyoa/engine';
+import { describeAffinities, type BookDef, type StockEnemy } from '@litrpg-cyoa/engine';
 import {
   balanceFlag,
   balanceGroups,
@@ -94,7 +94,14 @@ export function BalanceLab({
                 <tbody>
                   {group.rows.map((row) => (
                     <tr key={row.id}>
-                      <th scope="row">{row.name}</th>
+                      <th scope="row">
+                        {row.name}
+                        {describeAffinities(row.matchups[0].enemy) && (
+                          <small className="muted balance-affinities">
+                            {describeAffinities(row.matchups[0].enemy)}
+                          </small>
+                        )}
+                      </th>
                       {row.matchups.map(({ href }, i) => {
                         const result = results?.[href];
                         const flag = result && balanceFlag(result.winPercent);

@@ -1,5 +1,13 @@
 import { effectiveStat, evaluate, splitRef, toNum, truthy, type EvalContext } from './expr';
 import { rollEnemyDamage } from './enemies';
+import {
+  affinityPhrases,
+  applyAffinity,
+  attackElement,
+  ELEMENT_AFFINITIES,
+  elementAffinity,
+  isDamageElement,
+} from './elements';
 import { createRng, randomSeed, type DiceOverride } from './rng';
 import { walkNodes } from './passage';
 import { combatSkillAvailability, learnedSkills } from './skills';
@@ -20,6 +28,7 @@ import {
   type CombatEvent,
   type CombatSide,
   type CombatState,
+  type DamageElement,
   type DiceRoll,
   type Effect,
   type Expr,
@@ -724,21 +733,31 @@ export function combatAction(
   const enemyStatus = tick('enemy');
   if (combat.hp <= 0) return victory(`Defeated ${enemy.name}`);
 
-  const playerAttack = (attackBonus = 0, damageBonus = 0) => {
+  const playerAttack = (attackBonus = 0, damageBonus = 0, element: DamageElement = 'physical') => {
     const strength = effectiveStat(book, next, 'str') + playerStatus.strengthBonus;
     const natural = roll(20);
     const hit = natural + strength - playerStatus.penalty + attackBonus;
     const critical = natural === 20;
     if (critical || (natural !== 1 && hit >= enemy.defense)) {
       const dice = critical ? roll(6) + roll(6) : roll(6);
-      const damage = Math.max(1, dice + strength - playerStatus.penalty + damageBonus);
-      combat.hp = Math.max(0, combat.hp - damage);
-      attackRoll(
-        'player',
-        natural,
-        `Attack ${hit} vs ${enemy.defense}: ${critical ? CRITICAL_PREFIX : ''}dealt ${damage} damage.`,
-        damage,
+      const affinity = elementAffinity(enemy, element);
+      const damage = applyAffinity(
+        Math.max(1, dice + strength - playerStatus.penalty + damageBonus),
+        affinity,
       );
+      combat.hp = Math.max(0, combat.hp - damage);
+      const typed = element !== 'physical' || affinity ? ` ${element}` : '';
+      log(
+        `Attack ${hit} vs ${enemy.defense}: ${critical ? CRITICAL_PREFIX : ''}dealt ${damage}${typed} damage${affinity ? ` (${affinityPhrases[affinity]})` : ''}.`,
+      );
+      combat.events?.push({
+        kind: 'attack',
+        attacker: 'player',
+        roll: natural,
+        damage,
+        ...(element === 'physical' ? {} : { element }),
+        ...(affinity ? { affinity } : {}),
+      });
     } else
       attackRoll(
         'player',
@@ -750,7 +769,7 @@ export function combatAction(
   if (!playerAction) log('Status: You are stunned and skip your action.');
   switch (playerAction?.kind) {
     case 'attack':
-      playerAttack();
+      playerAttack(0, 0, attackElement(book, next));
       if (combat.hp === 0) return victory(`Defeated ${enemy.name}`);
       break;
     case 'skill': {
@@ -761,7 +780,7 @@ export function combatAction(
       const effect = skill.effect;
       if (effect.kind === 'strike') {
         log(`Skill: Used ${skill.name}.`);
-        playerAttack(effect.attackBonus, effect.damageBonus);
+        playerAttack(effect.attackBonus, effect.damageBonus, attackElement(book, next, skill));
         if (combat.hp === 0) return victory(`Defeated ${enemy.name}`);
       } else {
         const active = applyStatus(
@@ -919,7 +938,10 @@ function validCombatEvents(events: unknown): events is CombatEvent[] {
           Number.isInteger(event.roll) &&
           event.roll >= 1 &&
           event.roll <= 20 &&
-          (event.damage === undefined || (Number.isFinite(event.damage) && event.damage >= 0))),
+          (event.damage === undefined || (Number.isFinite(event.damage) && event.damage >= 0)) &&
+          (event.element === undefined || isDamageElement(event.element)) &&
+          (event.affinity === undefined ||
+            ELEMENT_AFFINITIES.some((affinity) => affinity === event.affinity))),
     )
   );
 }
