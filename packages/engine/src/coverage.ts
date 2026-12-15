@@ -161,15 +161,16 @@ export function* coverageSteps(
         limited = true;
       } else if (state.combat) {
         const actions: CombatAction[] = [
+          // The deep-route stack pops from the end; keep base actions ahead of skill variations.
+          ...skills
+            .filter(({ reason }) => !reason)
+            .map(({ id: skill }): CombatAction => ({ kind: 'skill', skill })),
           { kind: 'attack' },
           { kind: 'defend' },
           ...(state.combat.flee ? [{ kind: 'flee' } as const] : []),
           ...book.items
             .filter((item) => !combatItemUnavailableReason(item, state))
             .map((item): CombatAction => ({ kind: 'item', item: item.id })),
-          ...skills
-            .filter(({ reason }) => !reason)
-            .map(({ id: skill }): CombatAction => ({ kind: 'skill', skill })),
         ];
         for (const action of actions) {
           const detail =

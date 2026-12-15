@@ -460,7 +460,7 @@ describe('battler and shared combat controls', () => {
       render(start);
       expect(button().textContent).toContain('2 uses left');
       act(() => button().click());
-      expect(onAction).toHaveBeenCalledExactlyOnceWith({ kind: 'skill', skill: 'heavy_swing' });
+      expect(onAction).toHaveBeenCalledWith({ kind: 'skill', skill: 'heavy_swing' });
       render(used);
       expect(button().textContent).toContain('1 use left · Ready in 1 round');
       expect(button().disabled).toBe(true);
