@@ -1,0 +1,172 @@
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+
+export interface SpellTilesProps {
+  tiles: string[];
+  length: number;
+  /** The word a character is demonstrating; locks the tiles and fills every space. */
+  solution?: string;
+  onSubmit: (word: string) => void;
+}
+
+/** Builds a word from letter tiles by tapping, dragging or typing. */
+export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProps) {
+  const [slots, setSlots] = useState<(number | null)[]>(() => Array(length).fill(null));
+  const [dragged, setDragged] = useState<number | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const tileButtons = useRef<(HTMLButtonElement | null)[]>([]);
+  const check = useRef<HTMLButtonElement>(null);
+  const pendingFocus = useRef<(() => HTMLElement | null | undefined) | undefined>(undefined);
+  const instructions = useId();
+  useEffect(() => {
+    const target = pendingFocus.current?.();
+    pendingFocus.current = undefined;
+    target?.focus();
+  });
+
+  const shown = solution !== undefined;
+  const used = new Set(slots.filter((slot): slot is number => slot !== null));
+  const full = slots.every((slot) => slot !== null);
+  const focusInside = () => !!root.current?.contains(document.activeElement);
+
+  const place = (tile: number, at = slots.indexOf(null)) => {
+    if (shown || used.has(tile) || at < 0) return;
+    const wasFocused = document.activeElement === tileButtons.current[tile];
+    const next = [...slots];
+    next[at] = tile;
+    setSlots(next);
+    if (!focusInside()) return;
+    const nextFull = next.every((slot) => slot !== null);
+    if (wasFocused || nextFull)
+      pendingFocus.current = () => {
+        if (nextFull) return check.current;
+        const free = tiles.findIndex((_, index) => !next.includes(index));
+        return tileButtons.current[free];
+      };
+  };
+
+  const remove = (at: number) => {
+    const tile = slots[at];
+    if (shown || tile === null) return;
+    const focused = focusInside();
+    setSlots(slots.map((slot, index) => (index === at ? null : slot)));
+    if (focused) pendingFocus.current = () => tileButtons.current[tile];
+  };
+
+  const submit = () => {
+    if (shown || !full) return;
+    onSubmit(slots.map((slot) => tiles[slot!]).join(''));
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (shown || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (/^[a-z]$/i.test(event.key)) {
+      const tile = tiles.findIndex(
+        (letter, index) => letter === event.key.toLowerCase() && !used.has(index),
+      );
+      if (tile < 0) return;
+      event.preventDefault();
+      place(tile);
+    } else if (event.key === 'Backspace') {
+      const last = slots.reduce<number>((found, slot, index) => (slot === null ? found : index), -1);
+      if (last < 0) return;
+      event.preventDefault();
+      remove(last);
+    } else if (event.key === 'Enter' && full) {
+      event.preventDefault();
+      submit();
+    }
+  };
+
+  const letters = shown ? solution.split('') : slots.map((slot) => (slot === null ? '' : tiles[slot]));
+  return (
+    <div className="spell-tiles" role="group" aria-describedby={instructions} ref={root} onKeyDown={onKeyDown}>
+      {!shown && (
+        <p id={instructions} className="learning-instructions">
+          Tap a letter to add it. Tap a letter in your word to take it back. You can also drag
+          letters, or type them and press Enter.
+        </p>
+      )}
+      <ol className="spell-slots" aria-label="Your word">
+        {letters.map((letter, index) => (
+          <li
+            key={index}
+            onDragOver={(event) => {
+              if (dragged !== null) event.preventDefault();
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              if (dragged !== null) place(dragged, index);
+              setDragged(null);
+            }}
+          >
+            {letter && !shown ? (
+              <button
+                type="button"
+                className="spell-slot filled"
+                aria-label={`Space ${index + 1}: ${letter}. Take it back`}
+                onClick={() => remove(index)}
+              >
+                {letter}
+              </button>
+            ) : (
+              <span className={`spell-slot ${shown ? 'filled shown' : 'empty'}`}>
+                {letter ? (
+                  <>
+                    <span aria-hidden="true">{letter}</span>
+                    <span className="visually-hidden">{`Space ${index + 1}: ${letter}`}</span>
+                  </>
+                ) : (
+                  <span className="visually-hidden">{`Space ${index + 1}: empty`}</span>
+                )}
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
+      {!shown && (
+        <>
+          <ul className="spell-bank" aria-label="Letter tiles">
+            {tiles.map((letter, index) => (
+              <li key={index}>
+                <button
+                  type="button"
+                  className="spell-tile"
+                  ref={(node) => {
+                    tileButtons.current[index] = node;
+                  }}
+                  disabled={used.has(index)}
+                  draggable={!used.has(index)}
+                  aria-label={used.has(index) ? `Letter ${letter}, in your word` : `Letter ${letter}`}
+                  onClick={() => place(index)}
+                  onDragStart={(event) => {
+                    event.dataTransfer?.setData('text/plain', letter);
+                    setDragged(index);
+                  }}
+                  onDragEnd={() => setDragged(null)}
+                >
+                  {letter}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="learning-actions">
+            <button type="button" ref={check} className="learning-submit" disabled={!full} onClick={submit}>
+              Check my word
+            </button>
+            <button
+              type="button"
+              className="ghost"
+              disabled={!used.size}
+              onClick={() => {
+                setSlots(Array(length).fill(null));
+                pendingFocus.current = () => tileButtons.current[0];
+              }}
+            >
+              Start over
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

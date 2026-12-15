@@ -1,0 +1,182 @@
+// @vitest-environment jsdom
+
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { compileBook, continueLearning, newGame, submitLearningAnswer } from '@litrpg-cyoa/engine';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CountAnswer } from './CountAnswer';
+import { LearningInteraction } from './LearningInteraction';
+
+const compiled = compileBook(
+  'learning-test',
+  'title: Shell Trail\nstart: start',
+  [
+    {
+      file: 'story.md',
+      text: `## start
+Mina points to a cat.
+{spell: cat -> garden | tiles: t a c | distractors: m s | hint: Listen for /k/. | hint: Listen for /a/ in the middle. | reveal: Mina arranges the letters for you.}
+
+## garden
+Mina sets out some shells.
+{math: 7 - 2 -> shore | objects: shells | max: 10 | hint: Take two away. | hint: Count back two. | reveal: Mina counts the shells left.}
+
+## shore
+The path opens!
+`,
+    },
+  ],
+);
+if (!compiled.book) throw new Error(compiled.errors.join('\n'));
+const book = compiled.book;
+
+describe('learning interactions', () => {
+  let node: HTMLDivElement;
+  let root: Root;
+  let state: ReturnType<typeof newGame>;
+
+  const render = () => {
+    act(() =>
+      root.render(
+        <LearningInteraction
+          key={state.scene.passageId}
+          book={book}
+          state={state}
+          onAnswer={(answer) => {
+            state = submitLearningAnswer(book, state, answer);
+            render();
+          }}
+          onContinue={() => {
+            state = continueLearning(book, state);
+            render();
+          }}
+        />,
+      ),
+    );
+  };
+  const click = (selector: string) => {
+    const button = node.querySelector<HTMLButtonElement>(selector);
+    if (!button) throw new Error(`Missing button: ${selector}`);
+    act(() => button.click());
+  };
+  const key = (target: Element, value: string) =>
+    act(() => target.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true })));
+  const start = () => {
+    node = document.createElement('div');
+    root = createRoot(node);
+    state = newGame(book, 1);
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    render();
+  };
+
+  afterEach(() => {
+    if (root) act(() => root.unmount());
+    vi.unstubAllGlobals();
+  });
+
+  it('builds and submits a word with the keyboard', () => {
+    start();
+    const firstTile = node.querySelector<HTMLButtonElement>('.spell-tile:not(:disabled)');
+    firstTile?.focus();
+    key(firstTile!, 'c');
+    key(firstTile!, 'a');
+    key(firstTile!, 't');
+    expect(node.querySelectorAll('.spell-slot.filled')).toHaveLength(3);
+    key(firstTile!, 'Enter');
+    expect(state.scene.passageId).toBe('garden');
+    expect(node.textContent).toContain('Count and answer');
+  });
+
+  it('keeps tile progress for a kind hint and allows a tap-to-remove retry', () => {
+    start();
+    click('button[aria-label="Letter m"]');
+    click('button[aria-label="Letter a"]');
+    click('button[aria-label="Letter c"]');
+    click('.learning-submit');
+    expect(node.textContent).toContain('Good try! Here’s a clue:');
+    expect(node.textContent).toContain('Listen for /k/.');
+    expect(node.querySelectorAll('.spell-slot.filled')).toHaveLength(3);
+    click('.spell-slot.filled');
+    expect(node.querySelectorAll('.spell-slot.filled')).toHaveLength(2);
+  });
+
+  it('shows the character reveal and continues to the next story interaction', () => {
+    start();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      click('.spell-tile:not(:disabled)');
+      click('.spell-tile:not(:disabled)');
+      click('.spell-tile:not(:disabled)');
+      click('.learning-submit');
+      if (attempt < 2) {
+        click('.spell-slot.filled');
+        click('.spell-slot.filled');
+        click('.spell-slot.filled');
+      }
+    }
+    expect(node.textContent).toContain('Mina arranges the letters for you.');
+    expect(node.textContent).toContain('The word is “cat”.');
+    click('.learning-submit');
+    expect(state.scene.passageId).toBe('garden');
+    const five = node.querySelector<HTMLButtonElement>('.number-pad button:nth-child(5)');
+    key(five!, '5');
+    key(five!, 'Enter');
+    expect(state.scene.passageId).toBe('shore');
+  });
+
+  it('counts groups and supports number entry and Enter', () => {
+    start();
+    for (const letter of ['c', 'a', 't']) key(node.querySelector('.spell-tile')!, letter);
+    key(node.querySelector('.spell-tile')!, 'Enter');
+    const digit = node.querySelector<HTMLButtonElement>('.number-pad button');
+    digit?.focus();
+    key(digit!, '5');
+    key(digit!, 'Enter');
+    expect(state.scene.passageId).toBe('shore');
+  });
+
+  it('groups counted objects and provides working clear and backspace controls', () => {
+    node = document.createElement('div');
+    root = createRoot(node);
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    act(() =>
+      root.render(
+        <CountAnswer
+          left={2}
+          operator="+"
+          right={3}
+          objects="apples"
+          max={10}
+          onSubmit={() => {}}
+        />,
+      ),
+    );
+    expect(node.querySelectorAll('.count-group')).toHaveLength(2);
+    expect(node.querySelectorAll('.count-object')).toHaveLength(5);
+    expect(node.querySelectorAll('.count-group')[0].getAttribute('aria-label')).toBe('2 apples');
+    click('.number-pad button:nth-child(1)');
+    expect(node.querySelector('.math-answer')?.textContent).toBe('1');
+    click('button[aria-label="Delete the last number"]');
+    expect(node.querySelector('.math-answer')?.textContent).toBe('?');
+    click('.number-pad button:nth-child(5)');
+    expect(node.querySelector('.math-answer')?.textContent).toBe('5');
+    click('.number-pad button:nth-child(12)');
+    expect(node.querySelector('.math-answer')?.textContent).toBe('?');
+  });
+
+  it('shows a targeted math hint, then a reveal with the solution', () => {
+    start();
+    for (const letter of ['c', 'a', 't']) key(node.querySelector('.spell-tile')!, letter);
+    key(node.querySelector('.spell-tile')!, 'Enter');
+    click('.number-pad button:nth-child(1)');
+    click('.learning-submit');
+    expect(node.textContent).toContain('Take two away.');
+    click('.number-pad button:nth-child(1)');
+    click('.learning-submit');
+    click('.number-pad button:nth-child(1)');
+    click('.learning-submit');
+    expect(node.textContent).toContain('Mina counts the shells left.');
+    expect(node.textContent).toContain('7 − 2 = 5');
+    click('.learning-submit');
+    expect(state.scene.passageId).toBe('shore');
+  });
+});

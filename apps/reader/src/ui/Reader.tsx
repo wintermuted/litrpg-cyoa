@@ -5,11 +5,13 @@ import {
   checkSave,
   choose,
   combatAction,
+  continueLearning,
   jumpToPassage,
   newGame,
   rollCheck,
   setEquipment,
   spendStatPoints,
+  submitLearningAnswer,
   trade,
   consumeItem,
   type BookDef,
@@ -25,6 +27,7 @@ import { PlaytestPanel } from './PlaytestPanel';
 import { Journal } from './Journal';
 import { StoryMap } from './StoryMap';
 import { Shop } from './Shop';
+import { LearningInteraction } from './LearningInteraction';
 import { Typewriter } from './Typewriter';
 import { RunIdentity, SeededRunForm } from './SeededRun';
 import { clearSeededRunLink, readSeededRun } from './seededRuns';
@@ -244,13 +247,15 @@ export function Reader({
     const ongoingRound = !!state?.combat && !!next.combat && next.combat.round > state.combat.round;
     if (!keepScroll && !ongoingRound) scrollContentToTop(reducedMotion ? 'instant' : 'smooth');
   };
+  type AttemptOptions = { resetLevelUpDeferral?: boolean; keepScroll?: boolean; newRun?: boolean };
   const attempt = (
     fn: () => GameState,
-    options?: { resetLevelUpDeferral?: boolean; keepScroll?: boolean; newRun?: boolean },
+    options?: AttemptOptions | ((next: GameState) => AttemptOptions),
     move?: Move,
   ) => {
     try {
-      go(fn(), options, move);
+      const next = fn();
+      go(next, typeof options === 'function' ? options(next) : options, move);
     } catch (e) {
       setNotice(e instanceof Error ? e.message : String(e));
     }
@@ -561,6 +566,21 @@ export function Reader({
                     { kind: 'trade', trade: kind },
                   )
                 }
+              />
+            )}
+
+            {!showLevelUp && scene.learning && (
+              <LearningInteraction
+                key={`${scene.passageId}:${scene.learning.kind}`}
+                book={book}
+                state={state}
+                onAnswer={(answer) =>
+                  attempt(
+                    () => submitLearningAnswer(book, state, answer),
+                    (next) => ({ keepScroll: next.scene.passageId === state.scene.passageId }),
+                  )
+                }
+                onContinue={() => attempt(() => continueLearning(book, state))}
               />
             )}
 
