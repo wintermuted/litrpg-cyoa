@@ -101,6 +101,7 @@ export interface EnemyDef {
   fleeDc: number;
   xp?: number;
   level?: number;
+  stockId?: string;
   abilities?: EnemyAbility[];
   /** Disjoint lists of elements that deal extra, reduced or no damage to this enemy. */
   weak?: DamageElement[];
@@ -110,7 +111,7 @@ export interface EnemyDef {
 
 export type EnemyStat = 'hp' | 'attack' | 'defense' | 'damage' | 'fleeDc';
 
-export interface StockEnemy extends Omit<EnemyDef, 'level' | 'xp'> {
+export interface StockEnemy extends Omit<EnemyDef, 'level' | 'xp' | 'stockId'> {
   growth: Partial<Record<EnemyStat, number>>;
 }
 
