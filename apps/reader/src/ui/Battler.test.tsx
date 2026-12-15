@@ -110,7 +110,7 @@ function renderBattleMarkup(element: ReactElement) {
 function combatItemButton(html: string, label: string) {
   const wrapper = document.createElement('div');
   wrapper.innerHTML = html;
-  const button = [...wrapper.querySelectorAll('fieldset button')].find((entry) =>
+  const button = [...wrapper.querySelectorAll<HTMLButtonElement>('fieldset button')].find((entry) =>
     entry.textContent?.startsWith(label),
   );
   if (!button) throw new Error(`Missing item button: ${label}`);
