@@ -19,17 +19,17 @@ adventures:
   plans:
     book: orrery-plans
     closed: completed(market) || completed(gala)
-    closedText: After your business at the Lantern Market, word reached the architect. Her plans are locked in the Spire vault now.
+    closedText: The architect's plans are locked in the Spire vault, out of reach.
   sergeant:
     book: orrery-sergeant
     closed: completed(plans) || completed(gala)
-    closedText: After the break-in at the architect's house, the Spire Guard confined its sergeants to barracks until the gala.
+    closedText: Venn is no longer available for a private word.
     exports:
       venn_trust: npc.venn
   market:
     book: orrery-market
     closed: completed(sergeant) || completed(gala)
-    closedText: Venn's captain raided the Lantern Market on a tip about Gorse. Mother Sallow has gone to ground.
+    closedText: Mother Sallow has gone to ground. Her stall at the Lantern Market stands empty.
   gala:
     book: orrery-gala
     available: completed(plans) || completed(sergeant) || completed(market)
