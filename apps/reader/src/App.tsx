@@ -13,11 +13,7 @@ import { ReadingSettings, useSystemPreferences } from './ui/ReaderPreferences';
 import { OfflineStatus } from './ui/OfflineStatus';
 import { CONTENT_ID, scrollContentToTop } from './ui/layout';
 import { SoundSettings } from './ui/SoundSettings';
-import {
-  readKidsSkillLevel,
-  writeKidsSkillLevel,
-  type KidsSkillLevel,
-} from './ui/kidsSettings';
+import { readKidsSkillLevel, writeKidsSkillLevel, type KidsSkillLevel } from './ui/kidsSettings';
 import { AudioPlayer } from './audio/player';
 import { readAudioSettings, writeAudioSettings, type AudioSettings } from './audio/audioSettings';
 import {
@@ -28,7 +24,9 @@ import {
 } from './ui/readingSettings';
 
 const generalBooks = books.filter((book) => book.audience !== 'kids');
-const kidsSlugs = new Set(books.filter((book) => book.audience === 'kids').map((book) => book.slug));
+const kidsSlugs = new Set(
+  books.filter((book) => book.audience === 'kids').map((book) => book.slug),
+);
 const generalCampaigns = campaigns.filter(
   (campaign) => !campaign.adventures.some((adventure) => kidsSlugs.has(adventure.book)),
 );
@@ -147,7 +145,10 @@ export function App() {
                 <a href="#/battler" aria-current={inBattler ? 'page' : undefined}>
                   Battler
                 </a>
-                <a className="art-credits-link" href={`${import.meta.env.BASE_URL}art-credits.html`}>
+                <a
+                  className="art-credits-link"
+                  href={`${import.meta.env.BASE_URL}art-credits.html`}
+                >
                   Credits
                 </a>
               </>

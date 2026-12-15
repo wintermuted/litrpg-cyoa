@@ -1,10 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  choose,
-  compileBook,
-  newGame,
-  submitLearningAnswer,
-} from '@litrpg-cyoa/engine';
+import { choose, compileBook, newGame, submitLearningAnswer } from '@litrpg-cyoa/engine';
 import {
   AUTOSAVE,
   MAX_UNDO,

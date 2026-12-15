@@ -1,11 +1,7 @@
 import type { BookDef, CampaignDef, StockEnemy } from '@litrpg-cyoa/engine';
 import { DELVE_FLOORS, delveDepth, delveSeedLink } from './delve';
 import { loadDelve } from './delveStorage';
-import {
-  isKidsSkillLevel,
-  KIDS_SKILL_LEVEL_OPTIONS,
-  type KidsSkillLevel,
-} from './kidsSettings';
+import { isKidsSkillLevel, KIDS_SKILL_LEVEL_OPTIONS, type KidsSkillLevel } from './kidsSettings';
 import { AUTOSAVE, readCampaignProgress, readLibraryProgress } from './storage';
 
 function bookRunText(run: NonNullable<ReturnType<typeof readLibraryProgress>['resume']>) {
@@ -196,7 +192,9 @@ export function Library({
                     {b.description && <p>{b.description}</p>}
                     <div className="book-progress">
                       {!kids && (
-                        <p>{run ? `Run in progress · ${bookRunText(run)}` : 'No run in progress'}</p>
+                        <p>
+                          {run ? `Run in progress · ${bookRunText(run)}` : 'No run in progress'}
+                        </p>
                       )}
                       {!kids && progress.total > 0 && !progress.error && (
                         <p>

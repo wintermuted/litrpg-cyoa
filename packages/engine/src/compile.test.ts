@@ -28,7 +28,9 @@ describe('book compiler', () => {
   it.each(['teen', 'null', 'true', '[kids]'])('rejects audience %s at the YAML key', (value) => {
     const result = compileFixture(`# Book settings\n'audience': ${value}\n${TEST_YAML}`, TEST_MD);
     expect(result.book).toBeUndefined();
-    expect(result.errors).toEqual(["test-book/book.yaml:2: 'audience' must be 'general' or 'kids'"]);
+    expect(result.errors).toEqual([
+      "test-book/book.yaml:2: 'audience' must be 'general' or 'kids'",
+    ]);
   });
 
   it('reports exact learning directive locations for unknown targets and conflicting actions', () => {

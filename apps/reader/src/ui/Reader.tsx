@@ -31,10 +31,7 @@ import { clearSeededRunLink, readSeededRun } from './seededRuns';
 import type { AudioPlayer } from '../audio/player';
 import { deriveCues, musicFor, type Move } from '../audio/cues';
 import { scrollContentToTop } from './layout';
-import {
-  DEFAULT_KIDS_SKILL_LEVEL,
-  type KidsSkillLevel,
-} from './kidsSettings';
+import { DEFAULT_KIDS_SKILL_LEVEL, type KidsSkillLevel } from './kidsSettings';
 import {
   AUTOSAVE,
   AUTOSAVE_BACKUP,
@@ -684,7 +681,11 @@ export function Reader({
           onToggleFlags={setShowFlags}
           onSpendPoints={() => setDeferredLevelUp(null)}
           onEquipmentChange={(itemId) =>
-            attempt(() => setEquipment(book, state, itemId), { keepScroll: true }, { kind: 'equip' })
+            attempt(
+              () => setEquipment(book, state, itemId),
+              { keepScroll: true },
+              { kind: 'equip' },
+            )
           }
           onUseItem={(itemId) =>
             attempt(() => consumeItem(book, state, itemId), { keepScroll: true })
