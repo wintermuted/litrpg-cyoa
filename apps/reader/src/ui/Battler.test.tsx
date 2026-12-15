@@ -603,6 +603,68 @@ describe('battler and shared combat controls', () => {
     expect(winPercent(lowLevel)).toBeGreaterThan(winPercent(highLevel));
   });
 
+  it('updates the odds and restores a customized stock character from its fight link', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    const originalUrl = window.location.href;
+    const render = (battleParams?: URLSearchParams) =>
+      act(() =>
+        root.render(
+          <BattlerPage books={[]} stockEnemies={stockEnemies} battleParams={battleParams} />,
+        ),
+      );
+    const winOdds = () =>
+      container.querySelector('.battle-odds dt')?.nextElementSibling?.textContent;
+    const fightLink = () =>
+      container.querySelector('.battle-ready a[href*="stock=wolf"]')?.getAttribute('href');
+    try {
+      render();
+      const defaultOdds = winOdds();
+      const input = container.querySelector<HTMLInputElement>(
+        '.practice-editor input[type="number"]',
+      )!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+          input,
+          '100',
+        );
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(winOdds()).not.toBe(defaultOdds);
+      expect(fightLink()).toBe('#/battler/fight?stock=wolf&level=1&pc=1.100.2.3.1.1.1.0.physical');
+      const customHref = fightLink()!;
+      const reset = container.querySelector<HTMLButtonElement>('.practice-editor button')!;
+      act(() => reset.click());
+      expect(input.value).toBe('10');
+      expect(fightLink()).toBe('#/battler/fight?stock=wolf&level=1');
+
+      render(new URLSearchParams(`${customHref.split('?')[1]}&seed=41`));
+      expect(container.querySelector('.combat-player-health')?.textContent).toContain('100 / 100');
+      expect(window.location.hash).toBe(`${customHref}&seed=41`);
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+      window.history.replaceState(null, '', originalUrl);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('rejects a malformed stock character without affecting story fight links', () => {
+    const stock = new URLSearchParams('stock=wolf&pc=invalid');
+    expect(
+      renderToStaticMarkup(
+        <BattlerPage books={[]} stockEnemies={stockEnemies} battleParams={stock} />,
+      ),
+    ).toContain('Battle not available');
+    const story = new URLSearchParams('book=practice&enemy=rat&pc=invalid');
+    expect(renderBattleMarkup(<BattlerPage books={[source]} battleParams={story} />)).toContain(
+      'aria-label="Combat encounter"',
+    );
+  });
+
   it('rejects an unsupported stock battle level instead of starting another fight', () => {
     const battleParams = new URLSearchParams({ stock: 'wolf', level: '0' });
     const html = renderToStaticMarkup(
