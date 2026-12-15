@@ -10,6 +10,8 @@ import {
   scaleEnemy,
   validateEnemyDefinition,
   type BookDef,
+  type DamageElement,
+  type ElementAffinity,
   type EnemyAbility,
   type EnemyDef,
   type StockEnemy,
@@ -68,6 +70,9 @@ const ODDS_DELAY = 250;
 
 function draftFrom(enemy: EnemyDef, growth?: StockEnemy['growth']) {
   const abilities: Partial<Record<EnemyAbility['kind'], Record<string, string>>> = {};
+  const affinities: Partial<Record<DamageElement, ElementAffinity>> = Object.fromEntries(
+    AFFINITIES.flatMap((affinity) => (enemy[affinity] ?? []).map((element) => [element, affinity])),
+  );
   for (const { kind, ...fields } of enemy.abilities ?? []) {
     abilities[kind] = Object.fromEntries(
       Object.entries(fields).map(([field, value]) => [field, String(value)]),
@@ -86,11 +91,7 @@ function draftFrom(enemy: EnemyDef, growth?: StockEnemy['growth']) {
     portrait: enemy.portrait ?? '',
     xp: enemy.xp === undefined ? '' : String(enemy.xp),
     abilities,
-    affinities: Object.fromEntries(
-      AFFINITIES.flatMap((affinity) =>
-        (enemy[affinity] ?? []).map((element) => [element, affinity]),
-      ),
-    ),
+    affinities,
     growth: Object.fromEntries(Object.entries(growth ?? {}).map(([key, n]) => [key, String(n)])),
   };
 }
@@ -419,9 +420,10 @@ export function EnemyEditor({
                     value={draft.affinities[element] ?? ''}
                     onChange={(event) => {
                       const value = event.currentTarget.value;
+                      const affinity = AFFINITIES.find((option) => option === value);
                       setDraft((current) => ({
                         ...current,
-                        affinities: { ...current.affinities, [element]: value },
+                        affinities: { ...current.affinities, [element]: affinity },
                       }));
                     }}
                   >
