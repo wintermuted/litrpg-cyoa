@@ -67,6 +67,7 @@ export {
 export {
   CAMPAIGN_FUNCTIONS,
   abandonAdventure,
+  campaignConsequences,
   campaignFinished,
   checkCampaignSave,
   commitAdventure,

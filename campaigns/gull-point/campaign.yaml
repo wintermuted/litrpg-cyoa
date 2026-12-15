@@ -39,3 +39,13 @@ adventures:
       vell_status: vell_status
       wrongly_accused: wrongly_accused
       npc.dagny: dagny_trust
+
+# Shown on the campaign hub while each condition holds.
+consequences:
+  - { if: vell_status == "exposed", text: Vell's fraud is on the record. }
+  - { if: vell_status == "unproven", text: Your case against Vell fell apart. He walked free. }
+  - { if: vell_status == "bribed", text: Vell's silver is in your pocket. }
+  - if: vell_status == "wrongly_named"
+    text: "{{wrongly_accused}} paid for Vell's crime on your word."
+  - { if: dagny_trust >= 3, text: Dagny Rusk will speak for you. }
+  - { if: dagny_trust < 0, text: Dagny Rusk won't forgive you. }

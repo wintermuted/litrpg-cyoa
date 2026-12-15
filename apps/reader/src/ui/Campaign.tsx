@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   abandonAdventure,
+  campaignConsequences,
   campaignFinished,
   commitAdventure,
   newCampaign,
@@ -133,6 +134,7 @@ export function CampaignHub({
     }));
   const current = save.current && adventureInfo(campaign, books, save.current.adventure);
   const finished = campaignFinished(save);
+  const consequences = campaignConsequences(campaign, save);
 
   return (
     <main className="campaign">
@@ -221,6 +223,17 @@ export function CampaignHub({
         </p>
       </section>
 
+      {consequences.length > 0 && (
+        <section className="campaign-consequences" aria-label="Consequences">
+          <h2>Consequences</h2>
+          <ul>
+            {consequences.map((line, index) => (
+              <li key={index}>{line}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {save.checkpoints.length > 0 && (
         <section className="campaign-story" aria-label="The story so far">
           <h2>The story so far</h2>
@@ -228,6 +241,11 @@ export function CampaignHub({
             {save.checkpoints.map((checkpoint, index) => {
               const { book } = adventureInfo(campaign, books, checkpoint.adventure);
               const reached = save.adventures[checkpoint.adventure]?.ending;
+              const changes = campaignConsequences(
+                campaign,
+                save.checkpoints[index + 1]?.progress ?? save,
+                checkpoint.progress,
+              );
               return (
                 <li key={`${checkpoint.adventure}:${index}`}>
                   <span>
@@ -246,6 +264,13 @@ export function CampaignHub({
                   >
                     Rewind to before this
                   </button>
+                  {changes.length > 0 && (
+                    <ul className="story-consequences" aria-label="Consequences of this adventure">
+                      {changes.map((line, lineIndex) => (
+                        <li key={lineIndex}>{line}</li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               );
             })}
