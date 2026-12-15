@@ -34,6 +34,9 @@ import {
   type Effect,
   type Expr,
   type GameState,
+  type LearningFeedback,
+  type LearningInteraction,
+  type SceneLearning,
   type JournalEntry,
   type RollResult,
   type Scene,
@@ -45,6 +48,7 @@ import {
 } from './types';
 
 const MAX_TRIGGER_DEPTH = 5;
+const LEARNING_ATTEMPT_LIMIT = 3;
 const COMPARISONS = ['<', '<=', '>', '>=', '==', '!='];
 export const MAX_JOURNAL = 200;
 
@@ -198,15 +202,31 @@ function snapshotSceneContext(state: GameState): SceneEvalContext {
   };
 }
 
-type RenderContext = EvalContext & { state: GameState; resnapshotGates?: boolean };
+type RenderContext = EvalContext & {
+  state: GameState;
+  resnapshotGates?: boolean;
+  learningGates?: 'capture' | 'validate';
+};
 
 function evaluateGate(expr: Expr, ctx: RenderContext, key: string, refresh: boolean): boolean {
   let state = ctx.state;
   if (refresh && !ctx.resnapshotGates) {
     const saved = state.sceneContexts[key];
-    if (saved) state = { ...state, ...structuredClone(saved), stats: state.stats };
+    if (saved) {
+      state = { ...state, ...structuredClone(saved), stats: state.stats };
+      if (ctx.learningGates === 'validate' && saved.learningStats) {
+        state.stats = saved.learningStats;
+        delete state.equipment;
+      }
+    }
   } else {
     state.sceneContexts[key] = snapshotSceneContext(state);
+  }
+  if (ctx.learningGates === 'capture') {
+    const snapshot = (ctx.state.sceneContexts[key] ??= snapshotSceneContext(state));
+    snapshot.learningStats = Object.fromEntries(
+      Object.keys(state.stats).map((id) => [id, effectiveStat(ctx.book, state, id)]),
+    );
   }
   return truthy(
     evaluate(expr, {
@@ -347,11 +367,18 @@ export function trade(
 
 function refreshChoices(book: BookDef, next: GameState, resnapshotGates = false): void {
   // Refresh requirements and conditional choices without replaying effects, combat or text dice.
+  const { body } = book.passages[next.scene.passageId];
   const out: RenderOut = { markdown: '', choices: [], checks: [] };
   render(
-    book.passages[next.scene.passageId].body,
+    body,
     book,
-    { book, state: next, rng: createRng(next.sceneSeed), resnapshotGates },
+    {
+      book,
+      state: next,
+      rng: createRng(next.sceneSeed),
+      resnapshotGates,
+      learningGates: hasLearning(body) ? 'capture' : undefined,
+    },
     out,
     true,
   );
@@ -359,11 +386,21 @@ function refreshChoices(book: BookDef, next: GameState, resnapshotGates = false)
   next.scene.checks = out.checks;
   if (out.shop) next.scene.shop = out.shop;
   else delete next.scene.shop;
+  if (out.learning) {
+    const attempts =
+      next.scene.learning?.kind === out.learning.kind ? next.scene.learning.attempts : 0;
+    next.scene.learning = learningPrompt(out.learning, attempts);
+  } else delete next.scene.learning;
   if (!next.combat && out.combat) {
     next.combat = initializeCombat(book, out.combat);
   }
   next.scene.ending =
-    !next.combat && !out.combat && !out.shop && !out.choices.length && !out.checks.length;
+    !next.combat &&
+    !out.combat &&
+    !out.shop &&
+    !out.learning &&
+    !out.choices.length &&
+    !out.checks.length;
 }
 
 export interface PlaytestEdits {
@@ -442,10 +479,19 @@ export function escapeHtml(s: string): string {
 
 interface RenderOut {
   shop?: string;
+  learning?: LearningInteraction;
   markdown: string;
   choices: SceneChoice[];
   checks: SceneCheck[];
   combat?: Combat;
+}
+
+function hasLearning(nodes: StoryNode[]): boolean {
+  return nodes.some(
+    (node) =>
+      node.kind === 'learning' ||
+      (node.kind === 'if' && (hasLearning(node.then) || hasLearning(node.else))),
+  );
 }
 
 function render(
@@ -508,6 +554,9 @@ function render(
       case 'shop':
         out.shop = n.merchant;
         break;
+      case 'learning':
+        out.learning = n.interaction;
+        break;
     }
   });
 }
@@ -534,7 +583,13 @@ export function enterPassage(
   state.visited[id] = (state.visited[id] ?? 0) + 1;
   state.turn++;
   const rng = createRng(state.rng);
-  const ctx = { book, state, rng, rolls: [] as DiceRoll[] };
+  const ctx: RenderContext = {
+    book,
+    state,
+    rng,
+    rolls: [],
+    learningGates: hasLearning(passage.body) ? 'capture' : undefined,
+  };
   const out: RenderOut = { markdown: '', choices: [], checks: [] };
   render(passage.body, book, ctx, out);
   state.rng = rng.seed;
@@ -543,8 +598,14 @@ export function enterPassage(
     markdown: out.markdown.trim(),
     choices: out.choices,
     checks: out.checks,
-    ending: !out.combat && !out.shop && out.choices.length === 0 && out.checks.length === 0,
+    ending:
+      !out.combat &&
+      !out.shop &&
+      !out.learning &&
+      out.choices.length === 0 &&
+      out.checks.length === 0,
     ...(out.shop ? { shop: out.shop } : {}),
+    ...(out.learning ? { learning: learningPrompt(out.learning, 0) } : {}),
   };
   if (lastRoll) scene.lastRoll = lastRoll;
   state.scene = scene;
@@ -564,6 +625,75 @@ export function enterPassage(
     }
   }
   return state;
+}
+
+function learningPrompt(interaction: LearningInteraction, attempts: number): SceneLearning {
+  if (interaction.kind === 'spell')
+    return { kind: 'spell', tiles: [...interaction.tiles], length: interaction.length, attempts };
+  const { left, operator, right, objects, max } = interaction;
+  return { kind: 'math', left, operator, right, objects, max, attempts };
+}
+
+function passageLearning(book: BookDef, state: GameState): LearningInteraction | undefined {
+  const out: RenderOut = { markdown: '', choices: [], checks: [] };
+  // Validate against the last rendered gates without replaying effects or mutating cached dice.
+  const replay = { ...state, sceneDice: { ...state.sceneDice } };
+  render(
+    book.passages[state.scene.passageId].body,
+    book,
+    { book, state: replay, learningGates: 'validate' },
+    out,
+    true,
+  );
+  return out.learning;
+}
+
+export function activeLearning(book: BookDef, state: GameState) {
+  const prompt = state.scene.learning;
+  const interaction = prompt && passageLearning(book, state);
+  if (!prompt || !interaction || prompt.kind !== interaction.kind)
+    throw new Error('No learning interaction is active');
+  return { prompt, interaction };
+}
+
+/** Feedback is derived from the book at display time, not stored in saves or undo frames. */
+export function getLearningFeedback(book: BookDef, state: GameState): LearningFeedback | undefined {
+  if (!state.scene.learning || state.scene.learning.attempts === 0) return undefined;
+  const { prompt, interaction } = activeLearning(book, state);
+  if (prompt.attempts === LEARNING_ATTEMPT_LIMIT)
+    return { kind: 'reveal', text: interaction.demonstration, solution: interaction.solution };
+  return {
+    kind: 'hint',
+    text: interaction.hints[Math.min(prompt.attempts, interaction.hints.length) - 1],
+  };
+}
+
+export function submitLearningAnswer(
+  book: BookDef,
+  state: GameState,
+  answer: string | number,
+): GameState {
+  const { prompt, interaction } = activeLearning(book, state);
+  if (prompt.attempts === LEARNING_ATTEMPT_LIMIT)
+    throw new Error('Continue after the learning demonstration');
+  const normalized = typeof answer === 'string' ? answer.trim().toLowerCase() : answer;
+  const value =
+    interaction.kind === 'math' && typeof normalized === 'string' && /^\d+$/.test(normalized)
+      ? Number(normalized)
+      : normalized;
+  if (value === interaction.solution) return enterPassage(book, state, interaction.target);
+  return {
+    ...state,
+    turn: state.turn + 1,
+    scene: { ...state.scene, learning: learningPrompt(interaction, prompt.attempts + 1) },
+  };
+}
+
+export function continueLearning(book: BookDef, state: GameState): GameState {
+  const { prompt, interaction } = activeLearning(book, state);
+  if (prompt.attempts !== LEARNING_ATTEMPT_LIMIT)
+    throw new Error('The learning demonstration is not available yet');
+  return enterPassage(book, state, interaction.target);
 }
 
 export function choose(book: BookDef, state: GameState, choiceId: number): GameState {
@@ -1168,6 +1298,11 @@ function validSceneCaches(
       !!candidate && typeof candidate === 'object' && !Array.isArray(candidate);
     return (
       (snapshot.standing === undefined || validStanding(snapshot.standing)) &&
+      (snapshot.learningStats === undefined ||
+        (record(snapshot.learningStats) &&
+          Object.values(snapshot.learningStats as Record<string, unknown>).every(
+            (n) => typeof n === 'number' && Number.isFinite(n),
+          ))) &&
       record(snapshot.flags) &&
       Object.values(snapshot.flags as Record<string, unknown>).every(
         (v) =>
@@ -1608,6 +1743,25 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     journal: journal.map(({ turn, passage, kind, text }) => ({ turn, passage, kind, text })),
     ...(combat ? { combat } : {}),
   };
+  if (scene.learning !== undefined) {
+    const saved = scene.learning;
+    const interaction = passageLearning(book, state);
+    if (
+      !record(saved) ||
+      !interaction ||
+      saved.kind !== interaction.kind ||
+      !Number.isInteger(saved.attempts) ||
+      saved.attempts < 0 ||
+      saved.attempts > LEARNING_ATTEMPT_LIMIT ||
+      s.combat ||
+      scene.shop !== undefined ||
+      scene.checks.length ||
+      scene.choices.length ||
+      scene.ending !== false
+    )
+      return { ok: false, reason: 'This save has damaged or incompatible learning data.' };
+    state.scene.learning = learningPrompt(interaction, saved.attempts);
+  }
   const warning = updated
     ? 'This book was updated after this save was made. You can keep playing, but some text may differ.'
     : undefined;

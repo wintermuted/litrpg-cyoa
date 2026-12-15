@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { checkSave, choose, combatAction, newGame, rollCheck, MAX_JOURNAL } from './engine';
 import { journalView } from './journal';
 import { storyMap } from './storyMap';
-import { combatBook, compileFixture, TEST_MD, TEST_YAML, testBook } from './testFixtures';
+import {
+  combatBook,
+  COMBAT_MD,
+  COMBAT_YAML,
+  compileFixture,
+  TEST_MD,
+  TEST_YAML,
+  testBook,
+} from './testFixtures';
 import type { GameState } from './types';
 
 const JOURNAL_YAML = `${TEST_YAML}
@@ -161,6 +169,24 @@ describe('story map', () => {
     expect(fight.edges.filter((e) => e.from === 'fight').map((e) => e.kind)).toEqual(
       expect.arrayContaining(['victory', 'defeat', 'flee', 'choice', 'success', 'failure']),
     );
+  });
+
+  it('maps learning links and group combat outcomes in the same story', () => {
+    const book = combatBook(
+      COMBAT_YAML,
+      COMBAT_MD.replace('goblin ->', 'goblin + goblin ->').replace(
+        'Escaped.',
+        '{math: 1 + 1 -> win | objects: shells | hint: Add one more. | reveal: Two shells.}',
+      ),
+    );
+    const map = storyMap(book);
+    expect(map.edges).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: 'victory', label: 'Defeat goblin and goblin' }),
+        expect.objectContaining({ from: 'escape', to: 'win', kind: 'learning' }),
+      ]),
+    );
+    expect(map.nodes.find((node) => node.id === 'escape')?.terminal).toBe(false);
   });
 
   it('marks edges inside conditional branches', () => {

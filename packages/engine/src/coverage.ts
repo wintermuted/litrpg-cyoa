@@ -1,10 +1,14 @@
 import {
+  activeLearning,
   choose,
   combatAction,
+  continueLearning,
+  getLearningFeedback,
   newGame,
   rollCheck,
   setEquipment,
   spendStatPoints,
+  submitLearningAnswer,
   trade,
   consumeItem,
 } from './engine';
@@ -128,6 +132,7 @@ export function* coverageSteps(
         state.scene.passageId,
         state.scene.choices,
         state.scene.checks,
+        state.scene.learning,
         state.sceneDice,
         state.sceneContexts,
         state.combat && {
@@ -202,6 +207,15 @@ export function* coverageSteps(
                 `${id}: ${action.kind}${detail ? ` ${detail}` : ''}${'target' in variant && variant.target !== undefined ? ` target ${variant.target + 1}` : ''} (${dice ?? 'seeded'})`,
               );
         }
+      } else if (state.scene.learning) {
+        const { interaction } = activeLearning(book, state);
+        const revealed = getLearningFeedback(book, state)?.kind === 'reveal';
+        add(
+          revealed
+            ? continueLearning(book, state)
+            : submitLearningAnswer(book, state, interaction.solution),
+          `${id}: ${interaction.kind} ${revealed ? 'continue' : 'solve'} -> ${interaction.target}`,
+        );
       } else {
         const merchant = book.merchants?.find((entry) => entry.id === state.scene.shop);
         if (merchant) {
@@ -250,11 +264,14 @@ export function* coverageSteps(
       }
       const canLeave =
         !state.combat &&
-        (state.scene.checks.length > 0 || state.scene.choices.some((choice) => !choice.locked));
+        (!!state.scene.learning ||
+          state.scene.checks.length > 0 ||
+          state.scene.choices.some((choice) => !choice.locked));
       const canPrepare = successors.some(
         (next) =>
           !!next.state.scene.shop ||
           !!next.state.combat ||
+          !!next.state.scene.learning ||
           next.state.scene.checks.length > 0 ||
           next.state.scene.choices.some((choice) => !choice.locked),
       );

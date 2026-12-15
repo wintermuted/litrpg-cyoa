@@ -993,7 +993,15 @@ export function compileBook(
       continue;
     }
     let terminal = true;
+    let hasLearning = false;
     walkNodes(passage.body, (node) => {
+      if (node.kind === 'learning') {
+        hasLearning = true;
+        err(
+          `${passage.file}:${node.line} (${id})`,
+          `Ending '${id}' cannot contain a learning interaction`,
+        );
+      }
       if (
         node.kind === 'choice' ||
         node.kind === 'check' ||
@@ -1005,7 +1013,7 @@ export function compileBook(
     });
     if (!terminal)
       err('book.yaml', `Ending '${id}' cannot contain choices, checks, combat or shops`);
-    else endings.push({ passage: id, title });
+    else if (!hasLearning) endings.push({ passage: id, title });
   }
 
   // Audio: track ids are validated against the reader's catalog at build time.
@@ -1180,8 +1188,19 @@ export function compileBook(
     const where = `${p.file}:${p.line} (${p.id})`;
     let combats = 0;
     let shops = 0;
+    let hasOtherAction = false;
+    const learningLines: number[] = [];
     walkNodes(p.body, (n) => {
       switch (n.kind) {
+        case 'learning': {
+          const location = `${p.file}:${n.line} (${p.id})`;
+          if (learningLines.length)
+            err(location, 'Only one learning interaction is allowed per passage');
+          learningLines.push(n.line);
+          if (!passages[n.interaction.target])
+            err(location, `Learning interaction goes to unknown passage '${n.interaction.target}'`);
+          return;
+        }
         case 'shop':
           shops++;
           if (!merchants.some((merchant) => merchant.id === n.merchant))
@@ -1204,11 +1223,13 @@ export function compileBook(
         case 'if':
           return checkExpr(n.cond, where);
         case 'choice':
+          hasOtherAction = true;
           if (!passages[n.choice.target])
             err(where, `Choice "${n.choice.text}" goes to unknown passage '${n.choice.target}'`);
           if (n.choice.cond) checkExpr(n.choice.cond, where);
           return;
         case 'check':
+          hasOtherAction = true;
           for (const t of [n.check.success, n.check.failure])
             if (!passages[t]) err(where, `Check goes to unknown passage '${t}'`);
           return checkExpr(n.check.expr, where);
@@ -1254,6 +1275,13 @@ export function compileBook(
     if (combats > 1) err(where, 'Only one combat directive is allowed per passage');
     if (shops > 1) err(where, 'Only one shop directive is allowed per passage');
     if (shops && combats) err(where, 'Shops and combat cannot share a passage');
+    if (hasOtherAction || shops || combats) {
+      for (const line of learningLines)
+        err(
+          `${p.file}:${line} (${p.id})`,
+          'Learning interactions cannot share a passage with choices, checks, combat or shops',
+        );
+    }
   }
 
   // Reachability from the start passage (trigger destinations are reachable from anywhere).
@@ -1272,7 +1300,9 @@ export function compileBook(
               ? [n.check.success, n.check.failure]
               : n.kind === 'combat'
                 ? [n.combat.victory, n.combat.defeat, ...(n.combat.flee ? [n.combat.flee] : [])]
-                : [];
+                : n.kind === 'learning'
+                  ? [n.interaction.target]
+                  : [];
         for (const t of targets) if (passages[t] && !seen.has(t)) queue.push(t);
       });
     }

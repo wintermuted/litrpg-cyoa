@@ -19,6 +19,7 @@ type NodePosition = { x: number; y: number; height: number; enemy?: EnemyDef };
 
 const TONE: Record<MapEdgeKind, 'neutral' | 'good' | 'bad' | 'flee'> = {
   choice: 'neutral',
+  learning: 'neutral',
   success: 'good',
   victory: 'good',
   failure: 'bad',
