@@ -144,7 +144,11 @@ open a fresh Battler fight in a new tab with your current origin, if known.
 With `?debug` on, open **Balance lab** from Battler (`/?debug#/battler/lab`)
 to compare seeded win rates and average rounds by stock enemy level and by story
 origin at authored levels or a selected level for template-backed enemies. Each cell links to its practice fight; the lab flags very easy and
-near-impossible matchups. Normal readers never see the panel, map, or lab.
+near-impossible matchups. Open **Live enemy editor** from either screen
+(`/?debug#/battler/editor`) to edit a stock, story, or blank enemy, preview its
+win odds against a chosen character, and copy YAML. Edited practice fights can
+be shared without `?debug` and do not count toward bestiary records. Normal
+readers never see the panel, map, lab, or editor.
 Debug sessions support in-memory undo but never overwrite autosave or its undo history.
 Remove `?debug` to return to normal rolls; forced dice settings are never saved.
 See [playtest details](docs/story-format.md#author-playtesting) for entry and dice rules.

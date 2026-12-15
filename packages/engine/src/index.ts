@@ -40,9 +40,17 @@ export {
   isDamageElement,
 } from './elements';
 export { storyMap, type StoryMap, type MapNode, type MapEdge, type MapEdgeKind } from './storyMap';
-export { compileBook, compileBestiary, type CompileOutput, type SourceFile } from './compile';
+export {
+  compileBook,
+  compileBestiary,
+  enemyDefinitionYaml,
+  validateEnemyDefinition,
+  type CompileOutput,
+  type SourceFile,
+} from './compile';
 export {
   formatEnemyDamage,
+  ENEMY_STATS,
   isEnemyLevel,
   MAX_ENEMY_LEVEL,
   scaleEnemy,

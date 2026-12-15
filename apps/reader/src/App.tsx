@@ -6,6 +6,7 @@ import { CampaignView } from './ui/Campaign';
 import { Library } from './ui/Library';
 import { Reader } from './ui/Reader';
 import { BattlerPage } from './ui/BattlerPage';
+import { EnemyEditor } from './ui/EnemyEditor';
 import { BalanceLab } from './ui/BalanceLab';
 import { ReadingSettings, useSystemPreferences } from './ui/ReaderPreferences';
 import { OfflineStatus } from './ui/OfflineStatus';
@@ -85,8 +86,9 @@ export function App() {
 
   const inBattle = /^#\/battler\/fight\/?(?:\?|$)/.test(hash);
   const labRoute = /^#\/battler\/lab\/?(?:\?|$)/.test(hash);
+  const editorRoute = /^#\/battler\/editor\/?(?:\?|$)/.test(hash);
   const debug = new URLSearchParams(window.location.search).has('debug');
-  const inBattler = inBattle || labRoute || /^#\/battler\/?(?:\?|$)/.test(hash);
+  const inBattler = inBattle || labRoute || editorRoute || /^#\/battler\/?(?:\?|$)/.test(hash);
   const inLibrary = !match && !campaignMatch && !inBattler;
 
   useEffect(() => scrollContentToTop('instant'), [revision]);
@@ -125,7 +127,9 @@ export function App() {
       )}
       <div id={CONTENT_ID} className="app-content" tabIndex={-1}>
         {!inBattle && <OfflineStatus />}
-        {labRoute && debug ? (
+        {editorRoute && debug ? (
+          <EnemyEditor books={books} stockEnemies={stockEnemies} />
+        ) : labRoute && debug ? (
           <BalanceLab books={books} stockEnemies={stockEnemies} />
         ) : inBattler ? (
           <BattlerPage
