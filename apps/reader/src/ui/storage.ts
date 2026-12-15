@@ -294,7 +294,7 @@ export function readCampaignProgress(campaign: CampaignDef, books: BookDef[]) {
   return {
     started: !!save,
     unavailable: !!unavailable,
-    inProgress: save?.current?.adventure,
+    current: save?.current,
     completed: count('completed'),
     closed: count('closed'),
     total: visible.length,

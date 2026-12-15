@@ -15,11 +15,16 @@ import type { AudioPlayer } from '../audio/player';
 import { CombatEncounter, CombatFeedback, CombatLog, useCombatFinale } from './Combat';
 import { DiceRoll } from './DiceRoll';
 import { Shop } from './Shop';
-import { DELVE_FLOORS, DELVE_HEALTH, delveDepth, generateDelve, parseDelveSeed } from './delve';
+import {
+  DELVE_FLOORS,
+  DELVE_HEALTH,
+  delveDepth,
+  delveSeedLink as seedLink,
+  generateDelve,
+  parseDelveSeed,
+} from './delve';
 import { delveSummary, loadDelve, recordDelve, saveDelve } from './delveStorage';
 import { STOCK_CHARACTER } from './practiceBattle';
-
-const seedLink = (seed: number) => `#/delve?seed=${seed}`;
 
 export function DelvePage({
   stockEnemies,

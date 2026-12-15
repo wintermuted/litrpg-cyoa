@@ -164,7 +164,7 @@ describe('campaign storage', () => {
     expect(loaded.undo).toEqual([started.current!.game]);
     expect(readCampaignProgress(campaign, books)).toMatchObject({
       started: true,
-      inProgress: 'heist',
+      current: { adventure: 'heist' },
       completed: 0,
       total: 3,
     });

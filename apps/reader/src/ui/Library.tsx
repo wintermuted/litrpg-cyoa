@@ -1,5 +1,11 @@
-import type { BookDef, CampaignDef } from '@litrpg-cyoa/engine';
+import type { BookDef, CampaignDef, StockEnemy } from '@litrpg-cyoa/engine';
+import { DELVE_FLOORS, delveDepth, delveSeedLink } from './delve';
+import { loadDelve } from './delveStorage';
 import { AUTOSAVE, readCampaignProgress, readLibraryProgress } from './storage';
+
+function bookRunText(run: NonNullable<ReturnType<typeof readLibraryProgress>['resume']>) {
+  return `Turn ${run.state.turn}${run.slot === AUTOSAVE ? '' : ` · Slot ${run.slot}`}`;
+}
 
 function campaignProgressText(progress: ReturnType<typeof readCampaignProgress>) {
   if (progress.unavailable) return 'Saved progress could not be restored.';
@@ -12,11 +18,51 @@ function campaignProgressText(progress: ReturnType<typeof readCampaignProgress>)
 export function Library({
   books: allBooks,
   campaigns = [],
+  stockEnemies,
 }: {
   books: BookDef[];
   campaigns?: CampaignDef[];
+  stockEnemies: readonly StockEnemy[];
 }) {
-  const books = allBooks.filter((book) => !book.campaignOnly);
+  const books = allBooks
+    .filter((book) => !book.campaignOnly)
+    .map((book) => {
+      const progress = readLibraryProgress(book);
+      const { resume } = progress;
+      const query = resume ? (resume.slot === AUTOSAVE ? '' : `?slot=${resume.slot}`) : '?new';
+      return { book, progress, href: `#/book/${book.slug}${query}` };
+    });
+  const campaignEntries = campaigns.map((campaign) => ({
+    campaign,
+    progress: readCampaignProgress(campaign, allBooks),
+  }));
+  const continuing = books.flatMap(({ book, progress: { resume }, href }) =>
+    resume ? [{ title: book.title, detail: `Book · ${bookRunText(resume)}`, href }] : [],
+  );
+  for (const {
+    campaign,
+    progress: { current },
+  } of campaignEntries) {
+    if (!current) continue;
+    const adventure = campaign.adventures.find(({ id }) => id === current.adventure);
+    const book = allBooks.find(({ slug }) => slug === adventure?.book);
+    if (!book) continue;
+    const cue = current.game.scene.ending ? 'Ending to confirm' : `Turn ${current.game.turn}`;
+    continuing.push({
+      title: campaign.title,
+      detail: `Campaign · ${book.title} · ${cue}`,
+      href: `#/campaign/${campaign.slug}/play`,
+    });
+  }
+  const delve = loadDelve(stockEnemies).run;
+  const seed = delve?.state.runSeed;
+  if (delve && !delve.state.scene.ending && seed !== undefined) {
+    continuing.push({
+      title: delve.book.title,
+      detail: `Floor ${delveDepth(delve.state)} of ${DELVE_FLOORS} · Seed ${seed}`,
+      href: delveSeedLink(seed),
+    });
+  }
   return (
     <main className="library">
       <section className="hero">
@@ -26,12 +72,29 @@ export function Library({
           in this browser.
         </p>
       </section>
-      {campaigns.length > 0 && (
+      {continuing.length > 0 && (
+        <section aria-labelledby="continue-playing-heading">
+          <h2 id="continue-playing-heading">Continue playing</h2>
+          <ul className="shelf">
+            {continuing.map(({ title, detail, href }) => (
+              <li key={href}>
+                <a className="card" href={href}>
+                  <div className="card-body">
+                    <h3>{title}</h3>
+                    <p className="book-progress">{detail}</p>
+                    <span className="cta">Continue</span>
+                  </div>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {campaignEntries.length > 0 && (
         <section aria-labelledby="campaigns-heading">
           <h2 id="campaigns-heading">Campaigns</h2>
           <ul className="shelf">
-            {campaigns.map((campaign) => {
-              const progress = readCampaignProgress(campaign, allBooks);
+            {campaignEntries.map(({ campaign, progress }) => {
               return (
                 <li key={campaign.slug}>
                   <a className="card" href={`#/campaign/${campaign.slug}`}>
@@ -65,13 +128,11 @@ export function Library({
         </p>
       ) : (
         <ul className="shelf">
-          {books.map((b) => {
-            const progress = readLibraryProgress(b);
+          {books.map(({ book: b, progress, href }) => {
             const run = progress.resume;
-            const query = run ? (run.slot === AUTOSAVE ? '' : `?slot=${run.slot}`) : '?new';
             return (
               <li key={b.slug}>
-                <a className="card" href={`#/book/${b.slug}${query}`}>
+                <a className="card" href={href}>
                   <div className="cover" style={{ background: b.cover.color }} aria-hidden="true">
                     {b.cover.emoji}
                   </div>
@@ -80,11 +141,7 @@ export function Library({
                     {b.author && <p className="byline">by {b.author}</p>}
                     {b.description && <p>{b.description}</p>}
                     <div className="book-progress">
-                      <p>
-                        {run
-                          ? `Run in progress · Turn ${run.state.turn}${run.slot === AUTOSAVE ? '' : ` · Slot ${run.slot}`}`
-                          : 'No run in progress'}
-                      </p>
+                      <p>{run ? `Run in progress · ${bookRunText(run)}` : 'No run in progress'}</p>
                       {progress.total > 0 && !progress.error && (
                         <p>
                           {progress.found} of {progress.total} endings found

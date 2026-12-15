@@ -429,7 +429,8 @@ button.ghost,
   flex: 1;
 }
 
-.card-body h2 {
+.card-body h2,
+.card-body h3 {
   font-family: var(--serif);
   margin: 0;
 }

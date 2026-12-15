@@ -15,6 +15,8 @@ export const DELVE_FLOORS = 5;
 export const DELVE_HEALTH = 28;
 const DELVE_VERSION = '1';
 
+export const delveSeedLink = (seed: number) => `#/delve?seed=${seed}`;
+
 export function parseDelveSeed(raw: string): number | undefined {
   if (!/^\d+$/.test(raw)) return undefined;
   const seed = Number(raw);
