@@ -151,17 +151,19 @@ export type CombatAction =
   | { kind: 'item'; item: string }
   | { kind: 'skill'; skill: string };
 
-export interface SkillDef {
+export type SkillEffect =
+  | { kind: 'heal'; amount: number }
+  | { kind: 'buff'; status: CombatBuff }
+  | { kind: 'strike'; attackBonus: number; damageBonus: number; element?: DamageElement }
+  | { kind: 'inflict'; status: CombatDebuff };
+
+export type SkillDef = {
   id: string;
   name: string;
   description: string;
   cooldown?: number;
   usesPerFight?: number;
-  effect:
-    | { kind: 'strike'; attackBonus: number; damageBonus: number; element?: DamageElement }
-    | { kind: 'buff'; status: CombatBuff }
-    | { kind: 'inflict'; status: CombatDebuff };
-}
+} & ({ effect: SkillEffect; effects?: never } | { effects: SkillEffect[]; effect?: never });
 
 export type StoryNode =
   | { kind: 'text'; text: string }

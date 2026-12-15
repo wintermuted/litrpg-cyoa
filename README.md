@@ -68,7 +68,8 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   [Timed statuses](docs/story-format.md#timed-combat-statuses) such as poison, bleed, stun and weakened
   show their remaining rounds in combat; the Cave rat can poison on hit.
   [Player skills](docs/story-format.md#player-skills) unlock through origins or leveling
-  and can add stronger strikes, temporary buffs or enemy debuffs, with cooldowns or per-fight limits.
+  and can heal, strike, buff or debuff. Skills can combine effects in one action;
+  a skill that strikes only inflicts its debuffs on a hit. Cooldowns and per-fight limits are optional.
   [Elemental damage](docs/story-format.md#elemental-damage) lets gear and strikes deal fire, frost,
   lightning or poison damage; enemies can be weak to, resist or be immune to an element, and the log calls out
   super-effective, resisted and immune hits. The Sunken Vault's torch is a fire weapon, and its goblin is weak to fire.

@@ -414,10 +414,12 @@ omitting `amount` for stun.
 
 ### Player skills
 
-Declare a skill with a unique ID, `name`, `description`, and one `effect` in
-`book.yaml`. Grant it in `origins.<id>.skills`, in `leveling.skills` at a reachable
-level, or both. A level grant stays learned at higher levels. Grants are
-book-specific, even when a campaign carries the character's XP forward.
+Declare a skill with a unique ID, `name`, `description`, and either one `effect`
+or a non-empty `effects` list in `book.yaml`. The IDs `__proto__`, `constructor`,
+and `prototype` are reserved. Grant a skill in `origins.<id>.skills`, in
+`leveling.skills` at a reachable level, or both. A level grant stays learned at
+higher levels. Grants are book-specific, even when a campaign carries the
+character's XP forward.
 
 ```yaml
 skills:
@@ -427,22 +429,36 @@ skills:
     cooldown: 1
     usesPerFight: 2
     effect: { kind: strike, attackBonus: 1, damageBonus: 3 }
+  rally:
+    name: Rally
+    description: Catch your breath and brace for the next blow.
+    usesPerFight: 1
+    effects:
+      - { kind: heal, amount: 4 }
+      - { kind: buff, status: fortified, rounds: 2, amount: 3 }
 origins:
   guard:
     name: Guard
     description: Trained at the gate.
-    skills: [cleave]
+    skills: [cleave, rally]
 leveling:
   thresholds: [0, 25, 75]
   pointsPerLevel: 2
   skills: { 3: [cleave] }
 ```
 
-| Effect    | Fields and behavior                                                                                                                                                                                                                                                                                                                       |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `strike`  | `attackBonus` and `damageBonus` are non-negative whole numbers, default to zero, and at least one must be positive unless `element` is set. The strike uses the normal seeded attack roll, critical and fumble rules. Flat bonuses apply only once, even on a critical hit. Optional `element` sets its [damage type](#elemental-damage). |
-| `buff`    | `status` is `strengthened`, `fortified`, or `regen`. Supply positive whole `rounds` and `amount`. Applies to the player from the next round.                                                                                                                                                                                              |
-| `inflict` | `status` is `poison`, `bleed`, `weakened`, or `stun`. Supply positive whole `rounds` and `amount` (omit `amount` for stun). Applies to the enemy from the next round without a separate hit roll.                                                                                                                                         |
+| Effect    | Fields and behavior                                                                                                                                                                                                                                                                                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `heal`    | `amount` is a positive whole number. Restores that much HP immediately, up to the player's normal HP cap.                                                                                                                                                                                                                                                                      |
+| `buff`    | `status` is `strengthened`, `fortified`, or `regen`. Supply positive whole `rounds` and `amount`. Applies to the player from the next round.                                                                                                                                                                                                                                   |
+| `strike`  | `attackBonus` and `damageBonus` are non-negative whole numbers. Omitted bonuses default to zero; `null` and numeric strings are invalid. At least one bonus must be positive unless `element` is set. The strike uses normal attack, critical and fumble rules. Flat bonuses apply once, even on a critical hit. Optional `element` sets its [damage type](#elemental-damage). |
+| `inflict` | `status` is `poison`, `bleed`, `weakened`, or `stun`. Supply positive whole `rounds` and `amount` (omit `amount` for stun). Applies to the enemy from the next round, with no separate hit roll.                                                                                                                                                                               |
+
+Effects resolve in this order: heal, buff, strike, inflict. Effects of the same
+kind resolve in list order. A skill can contain at most one strike. Without a
+strike, enemy debuffs land automatically; with a strike, they only land if it
+hits and the enemy survives. Elemental immunity prevents the strike's damage,
+not the debuff on a successful hit.
 
 Using a skill takes one combat action, even if a strike misses. `cooldown` and
 `usesPerFight`, if present, are positive whole numbers. With `cooldown: 1`, you
@@ -458,7 +474,7 @@ skill usage history start with all learned skills ready.
 Damage types are a fixed, built-in list: `physical`, `fire`, `frost`, `lightning`
 and `poison`. Player attacks are `physical` unless something sets an element:
 
-- A `strike` skill's `effect.element` applies to that strike. A strike with an
+- A strike effect's `element` applies to that strike. A strike with an
   element may leave both bonuses at zero.
 - Otherwise, the equipped gear's `element` applies to Attack and to strikes
   without their own element. `element` is allowed only on items with `equip`.
