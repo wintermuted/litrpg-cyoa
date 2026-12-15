@@ -1,6 +1,6 @@
 title: The Sergeant's Debts
 author: wintermuted
-description: A lead for The Orrery Job. A sergeant of the Spire Guard owes money to the wrong people. Help her, pay her or squeeze her.
+description: A lead for The Orrery Job. A sergeant of the Spire Guard owes money to the wrong people. Help her or squeeze her.
 campaignOnly: true
 cover:
   emoji: "🍺"
@@ -28,7 +28,7 @@ origins:
 
 endings:
   turned: A Friend on the Inside
-  bought: Bought and Paid For
+  squeezed: A Debt Called In
   rebuffed: No Friend at the Spire
 
 stats:
@@ -45,26 +45,31 @@ items:
     description: Every stair, flue and skylight in the Brass Spire, in the architect's own hand.
   invitation: { name: Gala invitation, description: Gilt-edged and made out to a minor baroness. }
   glasscutter: { name: Diamond glasscutter, description: It scores glass without a sound. }
+  marker: { name: Venn's marker, description: Her IOU to Gorse, stamped paid for the week. }
 
 inventory:
   crowns: 4
   tonic: 1
+
+merchants:
+  runner:
+    name: Gorse's runner
+    currency: crowns
+    inventory:
+      marker: { price: 5, stock: 1 }
 
 npcs:
   venn:
     name: Sergeant Oda Venn
     standing: 0
 
-enemies:
-  collector: { name: Gorse's collector, hp: 8, attack: 2, defense: 11, damage: 2, fleeDc: 9 }
-
 journal:
   decisions:
     squeezed:
       text: You squeezed Venn over her debts. She agreed, but she won't forget it.
-      if: visited(leverage)
+      if: visited(squeezed)
   leads:
     win_venn:
       text: Win over Sergeant Venn before she goes on duty at the gala.
       if: visited(tavern)
-      until: visited(turned) || visited(bought)
+      until: visited(turned) || visited(squeezed)

@@ -402,30 +402,27 @@ describe('The Orrery Job campaign', () => {
   const path = (state: GameState, ...targets: string[]) => targets.reduce(move, state);
   const check = (state: GameState, force: 'min' | 'max') =>
     rollCheck(bookOf(state), state, 0, force);
-  const fight = (state: GameState, kind: 'attack' | 'flee') => {
-    let next = state;
-    while (next.combat) next = combatAction(bookOf(next), next, { kind }, 'max');
-    return next;
-  };
-
   // Scripted routes to every named ending of every lead. Some need a particular origin or purse,
   // so a script throws when its route is locked for the current character.
+  const roll = (index: number, force: 'min' | 'max') => (state: GameState) =>
+    rollCheck(bookOf(state), state, index, force);
+  const buy = (item: string) => (state: GameState) => trade(bookOf(state), state, 'buy', item);
   const routes: Record<string, Record<string, (state: GameState) => GameState>> = {
     plans: {
-      copied: (state) => move(check(state, 'max'), 'copied'),
-      grabbed: (state) => fight(move(state, 'back_door'), 'attack'),
-      driven_off: (state) => move(check(state, 'min'), 'driven_off'),
+      copied: roll(0, 'max'),
+      grabbed: roll(1, 'max'),
+      driven_off: roll(0, 'min'),
     },
     sergeant: {
-      turned: (state) => fight(path(state, 'listen', 'collector'), 'attack'),
-      paid: (state) => move(state, 'bought'),
-      squeezed: (state) => move(check(state, 'max'), 'bought'),
-      rebuffed: (state) => check(state, 'min'),
+      turned: roll(0, 'max'),
+      paid: (state) => move(buy('marker')(state), 'turned'),
+      squeezed: roll(1, 'max'),
+      rebuffed: roll(1, 'min'),
     },
     market: {
-      invited: (state) => move(state, 'invited'),
-      cutter: (state) => fight(move(state, 'rooks'), 'attack'),
-      fleeced: (state) => fight(move(state, 'rooks'), 'flee'),
+      invited: (state) => move(buy('invitation')(state), 'invited'),
+      cutter: roll(1, 'max'),
+      fleeced: roll(0, 'min'),
     },
   };
   const play = (save: CampaignSave, id: string, route: string): CampaignSave => {
@@ -502,7 +499,7 @@ describe('The Orrery Job campaign', () => {
 
   it('reaches every combination of lead outcomes the cycle allows', () => {
     // 10 single-lead outcomes, then plans -> market, sergeant -> plans and market -> sergeant.
-    // Nobody has 5 crowns left to pay Venn after buying the invitation or being robbed.
+    // Nobody has 5 crowns left for Venn's marker after buying the invitation or being robbed.
     const unaffordable = ['market:invited sergeant:paid', 'market:fleeced sergeant:paid'];
     expect(unaffordable.filter((key) => combos.has(key))).toEqual([]);
     expect(combos.size).toBe(10 + 3 * 3 + 4 * 3 + 3 * 4 - unaffordable.length);

@@ -55,10 +55,8 @@ merchants:
     name: Mother Sallow's stall
     currency: crowns
     inventory:
-      tonic: { price: 2, buyBack: 1, stock: 2 }
-
-enemies:
-  rook: { name: Jory Rook, hp: 9, attack: 2, defense: 11, damage: 1d4, fleeDc: 9 }
+      invitation: { price: 3, stock: 1 }
+      tonic: { price: 2, stock: 2 }
 
 journal:
   leads:

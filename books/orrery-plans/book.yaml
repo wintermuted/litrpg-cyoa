@@ -50,9 +50,6 @@ inventory:
   crowns: 4
   tonic: 1
 
-enemies:
-  watchman: { name: Copper Ward watchman, hp: 6, attack: 1, defense: 10, damage: 2, fleeDc: 8 }
-
 journal:
   leads:
     get_plans:

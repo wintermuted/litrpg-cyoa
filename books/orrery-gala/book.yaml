@@ -78,11 +78,11 @@ journal:
       text: Your break-in at the architect's house put the Spire Guard on alert.
       if: plans_ending == "grabbed"
     venn_turned:
-      text: Sergeant Venn owes you her sister's safety.
+      text: Sergeant Venn owes you for keeping Gorse away from her family.
       if: sergeant_ending == "turned"
-    venn_bought:
-      text: Sergeant Venn has agreed to open the servants' gate.
-      if: sergeant_ending == "bought"
+    venn_squeezed:
+      text: You squeezed Sergeant Venn into opening the servants' gate.
+      if: sergeant_ending == "squeezed"
   discoveries:
     invitation: A dead baroness's invitation will get you through the front doors.
     glasscutter: The diamond glasscutter can open the orrery's case without a sound.

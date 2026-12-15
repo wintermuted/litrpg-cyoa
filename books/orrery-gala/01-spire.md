@@ -14,7 +14,7 @@ Jory Rook is loitering by the fountain with the glasscutter that should have bee
 {/if}
 
 [[Present your invitation at the front steps -> ballroom | if: has(invitation)]]
-[[Go round to the servants' gate, where Venn is on duty -> servants | if: sergeant_ending == "turned" || sergeant_ending == "bought"]]
+[[Go round to the servants' gate, where Venn is on duty -> servants | if: sergeant_ending == "turned" || sergeant_ending == "squeezed"]]
 [[Climb to the skylight marked on the plans -> roof | if: has(floorplan)]]
 {check: dex + 2d6 >= 10 -> gallery | caught | Scale the outer wall}
 
