@@ -37,7 +37,11 @@ const roundCount = (rounds: number) => `${rounds} ${rounds === 1 ? 'round' : 'ro
 
 function describeInflicts({ kind, rounds, amount }: NonNullable<ItemDef['inflicts']>) {
   const detail =
-    kind === 'stun' ? '' : kind === 'weakened' ? `, −${amount} to attack` : `, ${amount} damage/round`;
+    kind === 'stun'
+      ? ''
+      : kind === 'weakened'
+        ? `, −${amount} to attack`
+        : `, ${amount} damage/round`;
   return `Inflicts ${statusNames[kind]} on enemy (${roundCount(rounds)}${detail})`;
 }
 
@@ -535,7 +539,8 @@ const toastTone = (text: string) =>
     ? ' combat-toast-critical'
     : text.includes(': fumble, ')
       ? ' combat-toast-fumble'
-      : /^Round \d+: (Status|Skill): /.test(text) || enemyAbilityMessage(text.replace(/^Round \d+: /, ''))
+      : /^Round \d+: (Status|Skill): /.test(text) ||
+          enemyAbilityMessage(text.replace(/^Round \d+: /, ''))
         ? ' combat-toast-ability'
         : '';
 

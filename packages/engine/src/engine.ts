@@ -1150,10 +1150,7 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     combat.statuses ??= { player: [], enemy: [] };
     if (c.skills !== undefined) {
       const declaredSkill = (id: string) => book.skills?.some((entry) => entry.id === id);
-      if (
-        !validSkillUsage(c.skills) ||
-        (!updated && !Object.keys(c.skills).every(declaredSkill))
-      )
+      if (!validSkillUsage(c.skills) || (!updated && !Object.keys(c.skills).every(declaredSkill)))
         return { ok: false, reason: 'This save has damaged or incompatible skill data.' };
       for (const id of Object.keys(combat.skills!))
         if (!declaredSkill(id)) delete combat.skills![id];

@@ -39,12 +39,7 @@ export {
   isCombatItem,
   statusNames,
 } from './statuses';
-export {
-  knownSkills,
-  skillCooldownLeft,
-  skillUnavailableReason,
-  skillUsesLeft,
-} from './skills';
+export { knownSkills, skillCooldownLeft, skillUnavailableReason, skillUsesLeft } from './skills';
 export {
   CAMPAIGN_FUNCTIONS,
   abandonAdventure,

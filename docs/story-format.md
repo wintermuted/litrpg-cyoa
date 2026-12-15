@@ -421,10 +421,10 @@ skills:
   power_strike:
     name: Power strike
     description: A committed two-handed swing.
-    origins: [delver]          # optional; omit to grant to every character
-    level: 2                   # optional minimum level (default 1)
-    cooldown: 2                # optional rounds unavailable after use
-    uses: 1                    # optional uses per fight
+    origins: [delver] # optional; omit to grant to every character
+    level: 2 # optional minimum level (default 1)
+    cooldown: 2 # optional rounds unavailable after use
+    uses: 1 # optional uses per fight
     strike: { accuracy: 1, damage: 2 }
     inflicts: { status: weakened, rounds: 2, amount: 2 }
   second_wind:
