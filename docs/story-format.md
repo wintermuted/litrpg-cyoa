@@ -342,8 +342,16 @@ Growth values are non-negative whole numbers. A reference can override the
 name or portrait. XP is a fixed reward set in the book, not a scaled stat, and
 requires the book's leveling settings. Inline enemies still use their declared
 stats and have no level. Battler lets players try stock templates at any supported
-level with a default practice character, or fight a story enemy at its authored
-stats with that book's character.
+level with a default practice character. Story fights use the book's character
+and default to the authored stats. For a story enemy that references a stock
+template, Battler can use any level from 1 through 10 while keeping the story
+enemy's name, portrait, abilities and affinities. Inline enemies have no growth
+template, so their stats cannot be adjusted.
+
+Story fight links include `level` only for an alternate level, so existing links
+and seeded fights keep their authored setup. Battler records keep the existing
+authored-level history and track alternate levels separately for each origin.
+Changing a practice level does not change the in-story encounter.
 
 Inline enemies and shared bestiary templates can declare `abilities`:
 
@@ -656,7 +664,9 @@ seeded generator. This is an author convenience, not an access-control boundary.
 - **Balance lab:** open **Balance lab** from Battler with `?debug`, or visit
   `/?debug#/battler/lab`. The stock grid compares every enemy level against the
   stock practice character. Each book gets a table of its enemies versus every
-  authored origin (or the default character for books without origins).
+  authored origin (or the default character for books without origins). The story
+  level selector changes only enemies that reference a stock template; inline enemies
+  always use their authored stats.
   Each cell uses the same deterministic, attack-only policy as Battler's win-odds
   preview, with 100 seeds and a 40-round cap. The win rate is out of all 100
   fights; average rounds includes unfinished fights at the cap. A win rate of
@@ -664,6 +674,22 @@ seeded generator. This is an author convenience, not an access-control boundary.
   These estimates don't account for items, fleeing, or story progression. Results
   fill in one matchup at a time; each cell opens the corresponding fresh practice
   battle without modifying story progress.
+- **Live enemy editor:** open it from Battler or the Balance lab with `?debug`,
+  or visit `/?debug#/battler/editor`. Start with a blank enemy, a compiled story
+  enemy (including its authored level's stats), or a stock template. Edit stats,
+  damage dice, abilities, affinities and portraits using the same validation as
+  the compiler. Choose a default, story origin, or custom practice character
+  for the live, attack-only estimate. Stock templates preview at a chosen level
+  using their growth rates; **Fight it** snapshots the resulting stats. The
+  seed, **Copy link**, and rematches work as in other practice fights, but
+  edited fights do not affect bestiary records or story progress, and their links
+  work without `?debug`.
+  **Copy YAML** exports an `enemies:` mapping for `book.yaml` or `bestiary.yaml`.
+  Paste the entry into an existing `enemies:` mapping rather than adding a second
+  one. Story exports are inline stat blocks, not stock references; story XP still
+  requires leveling settings. Stock exports contain level-1 stats and growth,
+  not the scaled preview stats. Portrait paths must point to assets available on
+  the site. Drafts are not saved to your source files.
 - **Coverage checker:** expand **Soft-lock and coverage checker** and select **Check book
   coverage**. It starts isolated runs for every origin (or the default start in books
   without origins), without touching saves, undo or ending discoveries. Reports include

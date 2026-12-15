@@ -1,0 +1,66 @@
+title: The Lantern Market
+author: wintermuted
+description: A lead for The Orrery Job. Mother Sallow the fence has two things you want, and the Rook brothers want one of them too.
+campaignOnly: true
+cover:
+  emoji: "🏮"
+  color: "#6b2f2f"
+start: stalls
+player:
+  name: Kestrel Ashby
+
+origins:
+  cutpurse:
+    name: Cutpurse
+    description: Light fingers, quick feet and a purse that is mostly other people's.
+    stats: { str: 2, dex: 4, wits: 2 }
+    inventory: { crowns: 6 }
+  prizefighter:
+    name: Prizefighter
+    description: You paid for your first set of picks with your fists, and you still prefer the fists.
+    stats: { str: 4, dex: 2, wits: 1 }
+    inventory: { crowns: 3 }
+  forger:
+    name: Forger
+    description: Seals, signatures and letters of passage, made to order.
+    stats: { str: 1, dex: 2, wits: 4 }
+    inventory: { crowns: 4 }
+
+endings:
+  invited: A Name on the Guest List
+  cutter: Diamond in the Rough
+  fleeced: Robbed Blind
+
+stats:
+  hp: { name: Health, default: 10, min: 0, max: 10 }
+  str: { name: Strength, default: 2, min: 0, max: 5 }
+  dex: { name: Dexterity, default: 3, min: 0, max: 5 }
+  wits: { name: Wits, default: 2, min: 0, max: 5 }
+
+items:
+  crowns: Silver crowns
+  tonic: { name: Willowbark tonic, description: Restores 4 health., heal: 4 }
+  floorplan:
+    name: Spire floor plans
+    description: Every stair, flue and skylight in the Brass Spire, in the architect's own hand.
+  invitation: { name: Gala invitation, description: Gilt-edged and made out to a minor baroness. }
+  glasscutter: { name: Diamond glasscutter, description: It scores glass without a sound. }
+
+inventory:
+  crowns: 4
+  tonic: 1
+
+merchants:
+  sallow:
+    name: Mother Sallow's stall
+    currency: crowns
+    inventory:
+      invitation: { price: 3, stock: 1 }
+      tonic: { price: 2, stock: 2 }
+
+journal:
+  leads:
+    see_sallow:
+      text: Get something from Mother Sallow that will help on the night.
+      if: visited(stalls)
+      until: has(invitation) || has(glasscutter)

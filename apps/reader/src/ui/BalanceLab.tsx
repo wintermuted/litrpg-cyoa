@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { describeAffinities, type BookDef, type StockEnemy } from '@litrpg-cyoa/engine';
+import {
+  describeAffinities,
+  MAX_ENEMY_LEVEL,
+  type BookDef,
+  type StockEnemy,
+} from '@litrpg-cyoa/engine';
 import {
   balanceFlag,
   balanceGroups,
@@ -17,7 +22,14 @@ export function BalanceLab({
   books: readonly BookDef[];
   stockEnemies: readonly StockEnemy[];
 }) {
-  const groups = useMemo(() => balanceGroups(books, stockEnemies), [books, stockEnemies]);
+  const [storyLevel, setStoryLevel] = useState<number>();
+  const groups = useMemo(
+    () => balanceGroups(books, stockEnemies, storyLevel),
+    [books, stockEnemies, storyLevel],
+  );
+  const hasScalableStoryEnemies = books.some((book) =>
+    book.enemies.some((enemy) => stockEnemies.some((stock) => stock.id === enemy.stockId)),
+  );
   const [progress, setProgress] = useState<{
     groups: typeof groups;
     results: Record<string, ReturnType<typeof measureMatchup>>;
@@ -56,7 +68,10 @@ export function BalanceLab({
   return (
     <main className="battler">
       <header className="hero">
-        <a href="#/battler">Back to Battler</a>
+        <div className="toolbar-actions">
+          <a href="#/battler">Back to Battler</a>
+          <a href="#/battler/editor">Live enemy editor</a>
+        </div>
         <h1 ref={heading} tabIndex={-1}>
           Balance lab
         </h1>
@@ -70,8 +85,27 @@ export function BalanceLab({
           more, near-impossible at {IMPOSSIBLE_WIN_PERCENT}% or less.
         </p>
       </header>
-      {groups.map((group) => (
+      {groups.map((group, index) => (
         <section key={group.id}>
+          {index === 1 && hasScalableStoryEnemies && (
+            <label className="battler-origin">
+              Story opponent level
+              <select
+                value={storyLevel ?? ''}
+                onChange={(event) =>
+                  setStoryLevel(event.target.value ? Number(event.target.value) : undefined)
+                }
+              >
+                <option value="">Authored levels</option>
+                {Array.from({ length: MAX_ENEMY_LEVEL }, (_, i) => i + 1).map((level) => (
+                  <option key={level} value={level}>
+                    {level}
+                  </option>
+                ))}
+              </select>
+              <small className="muted">Inline enemies keep their authored stats.</small>
+            </label>
+          )}
           <h2>{group.title}</h2>
           {group.rows.length ? (
             <div
@@ -96,6 +130,7 @@ export function BalanceLab({
                     <tr key={row.id}>
                       <th scope="row">
                         {row.name}
+                        {row.matchups[0].enemy.stockId && ` · Level ${row.matchups[0].enemy.level}`}
                         {describeAffinities(row.matchups[0].enemy) && (
                           <small className="muted balance-affinities">
                             {describeAffinities(row.matchups[0].enemy)}
