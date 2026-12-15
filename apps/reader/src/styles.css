@@ -773,7 +773,8 @@ button.ghost,
 
 .practice-editor input[type='number'],
 .battler-origin select,
-.bestiary-filters select {
+.bestiary-filters select,
+.enemy-editor :is(input:not([type='checkbox']), select, textarea) {
   width: 100%;
   min-height: 2.75rem;
   font: inherit;
@@ -782,6 +783,50 @@ button.ghost,
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 0.5rem;
+}
+
+.enemy-editor-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(23rem, 100%), 1fr));
+  align-items: start;
+  gap: 1.5rem;
+}
+
+.enemy-editor-layout > section {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.enemy-editor-layout h2,
+.enemy-editor-layout p {
+  margin: 0;
+}
+
+.enemy-editor :is(label, small) {
+  display: block;
+}
+
+.enemy-editor fieldset {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.75rem;
+}
+
+.enemy-editor-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+  gap: 0.65rem;
+}
+
+.enemy-editor-ability + .enemy-editor-ability {
+  margin-top: 0.5rem;
+}
+
+.enemy-editor textarea[readonly] {
+  font-family: monospace;
+  resize: vertical;
 }
 
 .practice-editor {

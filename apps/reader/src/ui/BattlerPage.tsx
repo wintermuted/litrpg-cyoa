@@ -76,6 +76,7 @@ import {
 } from './battlerRecords';
 import { describeEnemyAbility } from './combatEffects';
 import { summarizeFight } from './fightStats';
+import { decodeEditedFight } from './editedEnemy';
 
 const NO_STOCK_ENEMIES: readonly StockEnemy[] = [];
 const RECORDS_WARNING = 'Battler records could not be saved to this browser.';
@@ -232,6 +233,10 @@ export function BattlerPage({
     practiceSeed === undefined ||
     (practiceSeed === practiceSeed >>> 0 && battleParams?.getAll('seed').length === 1);
   const inGauntlet = rawGauntletSeed != null;
+  const editedFight = useMemo(
+    () => battleParams && decodeEditedFight(battleParams, books),
+    [battleParams, books],
+  );
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -244,7 +249,27 @@ export function BattlerPage({
     setRecordsError(!saveBattlerRecords(next));
   }
 
-  if (inGauntlet && stockEnemies.length && gauntletSeed === gauntletSeed >>> 0) {
+  if (editedFight && validPracticeSeed && battleParams) {
+    return (
+      <BattleScreen
+        key={`${battleRevision}:${battleParams}`}
+        source={editedFight.source}
+        enemy={editedFight.enemy}
+        origin={editedFight.origin}
+        prepare={editedFight.character ? equipPracticeWeapon : undefined}
+        audio={audio}
+        recordsError={false}
+        practice={{ seed: practiceSeed, query: battleParams.toString() }}
+      />
+    );
+  }
+
+  if (
+    editedFight === undefined &&
+    inGauntlet &&
+    stockEnemies.length &&
+    gauntletSeed === gauntletSeed >>> 0
+  ) {
     return (
       <GauntletRun
         key={gauntletSeed}
@@ -269,7 +294,8 @@ export function BattlerPage({
   if (inBattle) {
     const query = new URLSearchParams(battleParams);
     if (battleEntry?.template && battleLevel === defaultBattleLevel) query.delete('level');
-    return !inGauntlet &&
+    return editedFight === undefined &&
+      !inGauntlet &&
       battleEntry &&
       battleSource &&
       battleCharacter !== null &&
@@ -296,7 +322,11 @@ export function BattlerPage({
         <h1 ref={heading} tabIndex={-1}>
           Battle not available
         </h1>
-        <p>Choose an opponent, level, and character from the Battler home screen.</p>
+        <p>
+          {editedFight === undefined
+            ? 'Choose an opponent, level, and character from the Battler home screen.'
+            : 'This edited enemy link is invalid or its character is unavailable.'}
+        </p>
         <a href="#/battler">Back to Battler</a>
       </main>
     );
@@ -312,7 +342,12 @@ export function BattlerPage({
           Meet the bestiary. Pick a monster, choose your origin, and practice a fight. Each practice
           fight starts fresh. Your adventures and saves stay untouched.
         </p>
-        {showBalanceLab && <a href="#/battler/lab">Balance lab</a>}
+        {showBalanceLab && (
+          <div className="toolbar-actions">
+            <a href="#/battler/lab">Balance lab</a>
+            <a href="#/battler/editor">Live enemy editor</a>
+          </div>
+        )}
       </header>
       {recordsError && (
         <p className="notice" role="status">
@@ -558,7 +593,7 @@ export function BattlerPage({
   );
 }
 
-function PracticeCharacterEditor({
+export function PracticeCharacterEditor({
   character,
   onChange,
 }: {
@@ -818,7 +853,7 @@ export function BattleSetup({
   );
 }
 
-function BattleOdds({
+export function BattleOdds({
   odds,
   heading = true,
 }: {

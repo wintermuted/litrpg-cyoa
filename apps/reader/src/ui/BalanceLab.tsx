@@ -68,7 +68,10 @@ export function BalanceLab({
   return (
     <main className="battler">
       <header className="hero">
-        <a href="#/battler">Back to Battler</a>
+        <div className="toolbar-actions">
+          <a href="#/battler">Back to Battler</a>
+          <a href="#/battler/editor">Live enemy editor</a>
+        </div>
         <h1 ref={heading} tabIndex={-1}>
           Balance lab
         </h1>
