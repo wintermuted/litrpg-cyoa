@@ -1,4 +1,9 @@
-import { isEnemyLevel, type BookDef, type EnemyDef } from '@litrpg-cyoa/engine';
+import {
+  isEnemyLevel,
+  MAX_ENCOUNTER_ENEMIES,
+  type BookDef,
+  type EnemyDef,
+} from '@litrpg-cyoa/engine';
 import {
   encodePracticeCharacter,
   PRACTICE_CHARACTER_PARAM,
@@ -24,4 +29,38 @@ export function stockFightHref(stock: string, level: number, character?: Practic
   const token = character && encodePracticeCharacter(character);
   if (token) params.set(PRACTICE_CHARACTER_PARAM, token);
   return `#/battler/fight?${params}`;
+}
+
+export function groupFightHref(book: BookDef, enemies: readonly string[], origin?: string) {
+  const params = new URLSearchParams({ book: book.slug });
+  for (const id of enemies) params.append('group', id);
+  if (origin && book.origins?.some((option) => option.id === origin)) {
+    params.set('origin', origin);
+  }
+  return `#/battler/fight?${params}`;
+}
+
+export function decodeGroupFight(params: URLSearchParams, books: readonly BookDef[]) {
+  const ids = params.getAll('group');
+  if (
+    ids.length < 2 ||
+    ids.length > MAX_ENCOUNTER_ENEMIES ||
+    params.getAll('book').length !== 1 ||
+    params.getAll('origin').length > 1 ||
+    ['stock', 'enemy', 'level', 'gauntlet', PRACTICE_CHARACTER_PARAM].some((key) => params.has(key))
+  ) {
+    return undefined;
+  }
+  const source = books.find(({ slug }) => slug === params.get('book'));
+  const origin = params.get('origin') ?? undefined;
+  if (!source || (origin !== undefined && !source.origins?.some(({ id }) => id === origin)))
+    return undefined;
+  const members: EnemyDef[] = [];
+  for (const id of ids) {
+    const enemy = source.enemies.find((entry) => entry.id === id);
+    if (!enemy) return undefined;
+    members.push(enemy);
+  }
+  const [enemy, ...companions] = members;
+  return { source, origin, enemy, companions };
 }

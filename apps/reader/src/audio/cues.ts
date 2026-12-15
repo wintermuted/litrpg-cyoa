@@ -35,7 +35,9 @@ export function deriveCues(prev: GameState, next: GameState, move: Move): Cue[] 
       const log = next.combat?.log ?? next.scene.combatLog ?? [];
       const thisRound = log.filter((line) => line.startsWith(`Round ${round}: `));
       if (move.action === 'attack') {
-        const attack = thisRound.find((line) => line.startsWith(`Round ${round}: Attack `));
+        const attack = thisRound.find((line) =>
+          /^Round \d+: (?:Target \d+ \(.*?\): )?Attack /.test(line),
+        );
         if (attack) cues.push(attack.includes('dealt') ? 'hit' : 'miss');
         if (attack?.includes(': critical hit, ')) cues.push('check-success');
         else if (attack?.includes(': fumble, ')) cues.push('check-fail');

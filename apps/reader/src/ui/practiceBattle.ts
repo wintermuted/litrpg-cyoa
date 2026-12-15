@@ -2,6 +2,7 @@ import {
   combatAction,
   newGame,
   type BookDef,
+  type EnemyDef,
   type GameState,
   type Passage,
 } from '@litrpg-cyoa/engine';
@@ -43,7 +44,7 @@ export function practiceBook(
   source: BookDef,
   enemyId: string,
   opponent?: BookDef['enemies'][number],
-  options?: { allowFlee?: boolean },
+  options?: { allowFlee?: boolean; companions?: readonly EnemyDef[] },
 ): BookDef {
   const enemy = opponent ?? source.enemies.find((entry) => entry.id === enemyId);
   if (enemy?.id !== enemyId) throw new Error(`Unknown practice enemy '${enemyId}'`);
@@ -52,7 +53,7 @@ export function practiceBook(
   // Use real combat entry and outcome rules, without running any story passages or triggers.
   return {
     ...source,
-    enemies: [enemy],
+    enemies: [...new Set([enemy, ...(options?.companions ?? [])])],
     start: 'arena',
     triggers: [],
     endings: [],
@@ -67,6 +68,9 @@ export function practiceBook(
             kind: 'combat',
             combat: {
               enemy: enemyId,
+              ...(options?.companions?.length
+                ? { enemyGroup: options.companions.map(({ id }) => id) }
+                : {}),
               victory: 'victory',
               defeat: 'defeat',
               ...(options?.allowFlee !== false ? { flee: 'fled' } : {}),
