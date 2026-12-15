@@ -39,7 +39,10 @@ export function Library({
   const continuing = books.flatMap(({ book, progress: { resume }, href }) =>
     resume ? [{ title: book.title, detail: `Book · ${bookRunText(resume)}`, href }] : [],
   );
-  for (const { campaign, progress: { current } } of campaignEntries) {
+  for (const {
+    campaign,
+    progress: { current },
+  } of campaignEntries) {
     if (!current) continue;
     const adventure = campaign.adventures.find(({ id }) => id === current.adventure);
     const book = allBooks.find(({ slug }) => slug === adventure?.book);
@@ -138,9 +141,7 @@ export function Library({
                     {b.author && <p className="byline">by {b.author}</p>}
                     {b.description && <p>{b.description}</p>}
                     <div className="book-progress">
-                      <p>
-                        {run ? `Run in progress · ${bookRunText(run)}` : 'No run in progress'}
-                      </p>
+                      <p>{run ? `Run in progress · ${bookRunText(run)}` : 'No run in progress'}</p>
                       {progress.total > 0 && !progress.error && (
                         <p>
                           {progress.found} of {progress.total} endings found

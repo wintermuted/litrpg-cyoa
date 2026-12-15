@@ -56,7 +56,9 @@ const records = { runs: 0, cleared: 0, best: null };
 const dungeon = generateDelve(stockEnemies, 0);
 
 const renderLibrary = () =>
-  renderToStaticMarkup(<Library books={books} campaigns={[campaign]} stockEnemies={stockEnemies} />);
+  renderToStaticMarkup(
+    <Library books={books} campaigns={[campaign]} stockEnemies={stockEnemies} />,
+  );
 const shelf = (html: string) =>
   /<section aria-labelledby="continue-playing-heading">.*?<\/section>/.exec(html)?.[0];
 
