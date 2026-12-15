@@ -2394,6 +2394,7 @@ button.ghost,
 .campaign-current,
 .campaign-finished,
 .campaign-character,
+.campaign-consequences,
 .campaign-story {
   margin-top: 1.5rem;
   padding: 1rem 1.25rem;
@@ -2412,8 +2413,25 @@ button.ghost,
 
 .campaign-finished h2,
 .campaign-character h2,
+.campaign-consequences h2,
 .campaign-story h2 {
   margin-top: 0;
+}
+
+.campaign-consequences ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.campaign-consequences li + li {
+  margin-top: 0.35rem;
+}
+
+.story-consequences {
+  margin: 0.35rem 0 0;
+  padding-left: 1.25rem;
+  color: var(--muted);
+  font-size: 0.9em;
 }
 
 .campaign-character ul {

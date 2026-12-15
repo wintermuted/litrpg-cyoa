@@ -449,6 +449,17 @@ export interface CampaignAdventureDef {
   imports: CampaignImport[];
 }
 
+/** Literal text or a `{{campaign expression}}` in a consequence line. */
+export type ConsequencePart = { text: string } | { expr: Expr; source: string };
+
+/** A line shown on the campaign hub while its condition holds. */
+export interface CampaignConsequence {
+  if?: CampaignCondition;
+  /** Source text, including any `{{interpolation}}`. */
+  text: string;
+  parts: ConsequencePart[];
+}
+
 export interface CampaignDef {
   slug: string;
   title: string;
@@ -464,6 +475,8 @@ export interface CampaignDef {
   origins: string[];
   state: Record<string, Value>;
   adventures: CampaignAdventureDef[];
+  /** Hub lines describing what has carried over, in file order. */
+  consequences: CampaignConsequence[];
   version: string;
 }
 

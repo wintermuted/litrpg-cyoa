@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  campaignConsequences,
   checkSave,
   checkCoverage,
   choose,
@@ -328,6 +329,23 @@ describe('The Gull Point Affair campaign', () => {
     expect(compiled.errors).toEqual([]);
     expect(compiled.warnings).toEqual([]);
     expect(inquest.campaignOnly).toBe(true);
+  });
+
+  it('shows the consequences of each Gull Point outcome on the hub', () => {
+    expect(campaignConsequences(campaign, newCampaign(campaign, books, 'clerk'))).toEqual([]);
+    expect(campaignConsequences(campaign, outcomes.justice)).toEqual([
+      "Vell's fraud is on the record.",
+      'Dagny Rusk will speak for you.',
+    ]);
+    expect(campaignConsequences(campaign, outcomes.unproven)).toEqual([
+      'Your case against Vell fell apart. He walked free.',
+    ]);
+    expect(campaignConsequences(campaign, outcomes.tamsin)).toEqual([
+      "Tamsin Hale paid for Vell's crime on your word.",
+    ]);
+    expect(campaignConsequences(campaign, outcomes.bargain)).toEqual([
+      "Vell's silver is in your pocket.",
+    ]);
   });
 
   it('exports each Gull Point outcome and closes the inquest after the bribe', () => {

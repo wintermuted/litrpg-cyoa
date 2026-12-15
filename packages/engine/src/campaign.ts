@@ -21,11 +21,13 @@ import {
   type CampaignCharacter,
   type CampaignCheckpoint,
   type CampaignCondition,
+  type CampaignConsequence,
   type CampaignDef,
   type CampaignExport,
   type CampaignImport,
   type CampaignProgress,
   type CampaignSave,
+  type ConsequencePart,
   type ExportRule,
   type Expr,
   type GameState,
@@ -451,6 +453,48 @@ export function compileCampaign(
   for (const key of Object.keys(state))
     if (!exported.has(key)) warn(`Campaign state '${key}' is never exported by an adventure`);
 
+  const consequences: CampaignConsequence[] = [];
+  const rawConsequences = meta.consequences ?? [];
+  if (!Array.isArray(rawConsequences)) err("'consequences' must be a list");
+  else
+    rawConsequences.forEach((entry, index) => {
+      const label = `consequences[${index}]`;
+      if (!isObj(entry)) {
+        err(`${label} must be a mapping with 'text' and an optional 'if'`);
+        return;
+      }
+      for (const key of Object.keys(entry))
+        if (key !== 'if' && key !== 'text') err(`${label}: unknown key '${key}'`);
+      if (typeof entry.text !== 'string' || !entry.text.trim()) {
+        err(`${label}.text must be non-empty text`);
+        return;
+      }
+      const cond = entry.if === undefined ? undefined : campaignExpr(entry.if, `${label}.if`);
+      const parts: ConsequencePart[] = [];
+      const source = entry.text;
+      let ok = entry.if === undefined || !!cond;
+      let i = 0;
+      while (i < source.length) {
+        const open = source.indexOf('{{', i);
+        if (open < 0) {
+          parts.push({ text: source.slice(i) });
+          break;
+        }
+        if (open > i) parts.push({ text: source.slice(i, open) });
+        const close = source.indexOf('}}', open + 2);
+        if (close < 0) {
+          err(`${label}.text: unclosed interpolation: missing "}}"`);
+          ok = false;
+          break;
+        }
+        const parsed = campaignExpr(source.slice(open + 2, close).trim(), `${label}.text`);
+        if (parsed) parts.push(parsed);
+        else ok = false;
+        i = close + 2;
+      }
+      if (ok) consequences.push({ ...(cond ? { if: cond } : {}), text: source, parts });
+    });
+
   if (errors.length) return { errors, warnings };
   const content = {
     slug,
@@ -465,10 +509,11 @@ export function compileCampaign(
     state,
     adventures,
   };
+  // Consequences are display-only, so editing them doesn't mark existing saves as outdated.
   const version = hash(
     JSON.stringify([content, campaignBooks.map((book) => [book.slug, book.version])]),
   );
-  return { campaign: { ...content, version }, errors, warnings };
+  return { campaign: { ...content, consequences, version }, errors, warnings };
 }
 
 function adventureOf(campaign: CampaignDef, books: BookDef[], id: string) {
@@ -509,6 +554,21 @@ function campaignContext(progress: CampaignProgress): EvalContext {
 /** Evaluates a campaign condition or import against campaign progress. */
 export function evaluateCampaign(expr: Expr, progress: CampaignProgress): Value {
   return evaluate(expr, campaignContext(progress));
+}
+
+/** The hub's consequence lines whose conditions hold, with interpolation applied. */
+export function campaignConsequences(
+  campaign: CampaignDef,
+  progress: CampaignProgress,
+): string[] {
+  const ctx = campaignContext(progress);
+  return campaign.consequences
+    .filter((entry) => !entry.if || truthy(evaluate(entry.if.expr, ctx)))
+    .map((entry) =>
+      entry.parts
+        .map((part) => ('text' in part ? part.text : String(evaluate(part.expr, ctx))))
+        .join(''),
+    );
 }
 
 /**

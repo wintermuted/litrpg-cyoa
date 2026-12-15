@@ -58,6 +58,9 @@ adventures:
     book: secret
     available: path == "never"
     hidden: true
+consequences:
+  - { if: path == "greedy", text: 'You kept it all ({{path}}).' }
+  - { if: path == "honest", text: Everyone got a fair share. }
 `,
   books,
 );
@@ -122,6 +125,18 @@ describe('campaign hub', () => {
     const html = hub(greedySave().started);
     expect(html).toContain('In progress: <strong>Heist</strong>');
     expect(html).not.toContain('Campaign complete');
+  });
+
+  it('lists carried consequences and what each adventure changed, hiding them when none hold', () => {
+    const { started, done } = greedySave();
+    expect(hub(started)).not.toContain('Consequences');
+    const html = hub(done);
+    expect(html).toContain('<section class="campaign-consequences" aria-label="Consequences">');
+    expect(html).toContain('<li>You kept it all (greedy).</li>');
+    expect(html).not.toContain('fair share');
+    expect(html).toMatch(
+      /aria-label="Consequences of this adventure"><li>You kept it all \(greedy\)\.<\/li>/,
+    );
   });
 });
 
