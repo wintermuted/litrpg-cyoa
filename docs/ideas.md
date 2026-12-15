@@ -13,11 +13,11 @@ open work; the pull request links record what has shipped.
 
 ## Shipped
 
-| Feature | What shipped |
-| --- | --- |
-| [The Orrery Job](https://github.com/wintermuted/litrpg-cyoa/pull/51) | A four-book branching heist. Three leads compete for time, and their outcomes determine which routes open at the gala. |
+| Feature                                                                     | What shipped                                                                                                                                                                                                              |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [The Orrery Job](https://github.com/wintermuted/litrpg-cyoa/pull/51)        | A four-book branching heist. Three leads compete for time, and their outcomes determine which routes open at the gala.                                                                                                    |
 | [Campaign consequences](https://github.com/wintermuted/litrpg-cyoa/pull/53) | Authored consequences appear on the hub and in checkpoint history. Gull Point uses them to show what happened to Vell and where the player stands with Dagny. See the [campaign format](campaign-format.md#consequences). |
-| [Delve](https://github.com/wintermuted/litrpg-cyoa/pull/52) | Five-floor seeded dungeon runs with branching rooms, a final guardian, and browser-local saves and records. See the [Delve guide](delve.md). |
+| [Delve](https://github.com/wintermuted/litrpg-cyoa/pull/52)                 | Five-floor seeded dungeon runs with branching rooms, a final guardian, and browser-local saves and records. See the [Delve guide](delve.md).                                                                              |
 
 ## Backlog
 
