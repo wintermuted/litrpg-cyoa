@@ -61,7 +61,10 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   are fumbles (always miss), on both sides. Hits, misses, critical hits, fumbles, damage and healing numbers, guarding, and victory, defeat and escape banners
   animate on screen using the open-source [Motion](https://motion.dev) (MIT) and
   [canvas-confetti](https://github.com/catdad/canvas-confetti) (ISC) libraries; reduced-motion settings turn them
-  off. The same screen is used in stories and Battler, and Battler results appear in a card on the battlefield.
+  off. Enemies can [telegraph heavy attacks, enrage, heal or retreat](docs/story-format.md#combat-encounters);
+  Defend can help against an incoming heavy attack. The same screen is used in stories and Battler, and Battler results appear in a card on the battlefield.
+  [Timed statuses](docs/story-format.md#timed-combat-statuses) such as poison, bleed, stun and weakened
+  show their remaining rounds in combat; the Cave rat can poison on hit.
 - **Battler** at `#/battler`: pick a story opponent and its book's character
   or origin, or choose a [stock enemy](docs/story-format.md#combat-encounters) at level 1–10
   with a default practice character. Preview estimated win/loss odds and average rounds
@@ -116,7 +119,12 @@ Add `?debug` **before the hash** in the reader URL, for example
 `http://localhost:5173/?debug#/book/sunken-vault`. The author panel can jump to any
 passage, edit stats/inventory/flags as JSON, edit XP and level, and force dice to
 their minimum, maximum or an exact value. A story map shows every passage and outcome;
-select a passage to jump there. Normal readers never see the panel or the map.
+select a passage to jump there, or use **Test this fight** on a combat passage to
+open a fresh Battler fight in a new tab with your current origin, if known.
+With `?debug` on, open **Balance lab** from Battler (`/?debug#/battler/lab`)
+to compare seeded win rates and average rounds by stock enemy level and by story
+origin. Each cell links to its practice fight; the lab flags very easy and
+near-impossible matchups. Normal readers never see the panel, map, or lab.
 Debug sessions support in-memory undo but never overwrite autosave or its undo history.
 Remove `?debug` to return to normal rolls; forced dice settings are never saved.
 See [playtest details](docs/story-format.md#author-playtesting) for entry and dice rules.

@@ -92,6 +92,10 @@ export function summarizeGauntletFight(totals: GauntletTotals, fight: GameState)
   for (const event of combatEvents(log)) {
     if (event.kind === 'enemy-hit') next.damageDealt += event.amount;
     if (event.kind === 'player-hit') next.damageTaken += event.amount;
+    if (event.kind === 'status-damage') {
+      if (event.side === 'enemy') next.damageDealt += event.amount;
+      else next.damageTaken += event.amount;
+    }
   }
   return next;
 }

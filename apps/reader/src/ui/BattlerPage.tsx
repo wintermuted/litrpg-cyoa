@@ -17,6 +17,7 @@ import {
 } from '@litrpg-cyoa/engine';
 import type { AudioPlayer } from '../audio/player';
 import { deriveCues, musicFor } from '../audio/cues';
+import { stockFightHref, storyFightHref } from './fightLinks';
 import {
   CombatBackdrop,
   CombatEncounter,
@@ -55,6 +56,7 @@ import {
   type PracticeOutcome,
   type PracticeRecord,
 } from './battlerRecords';
+import { describeEnemyAbility } from './combatEffects';
 import { summarizeFight } from './fightStats';
 
 const NO_STOCK_ENEMIES: readonly StockEnemy[] = [];
@@ -78,12 +80,14 @@ export function BattlerPage({
   audio,
   battleParams,
   battleRevision = 0,
+  showBalanceLab = false,
 }: {
   books: BookDef[];
   stockEnemies?: readonly StockEnemy[];
   audio?: AudioPlayer;
   battleParams?: URLSearchParams;
   battleRevision?: number;
+  showBalanceLab?: boolean;
 }) {
   const entries = useMemo<{ book: BookDef; enemy: EnemyDef; stock?: StockEnemy }[]>(
     () => [
@@ -216,6 +220,7 @@ export function BattlerPage({
           Meet the bestiary. Pick a monster, choose your origin, and practice a fight. Each practice
           fight starts fresh. Your adventures and saves stay untouched.
         </p>
+        {showBalanceLab && <a href="#/battler/lab">Balance lab</a>}
       </header>
       {recordsError && (
         <p className="notice" role="status">
@@ -276,6 +281,9 @@ export function BattlerPage({
                               ? `Levels 1–${MAX_ENEMY_LEVEL}`
                               : `${enemy.level ? `Level ${enemy.level} · ` : ''}${enemy.hp} HP · ${enemy.attack} attack · ${enemy.defense} defense · ${formatEnemyDamage(enemy.damage)} damage`}
                           </span>
+                          {enemy.abilities?.some(({ kind }) => kind === 'inflict') && (
+                            <span>{enemy.abilities.map(describeEnemyAbility).join(', ')}</span>
+                          )}
                           <span className="muted">
                             {setup && `${setup}: `}
                             {practiceSummary(records.practice[key])}
@@ -438,12 +446,9 @@ export function BattleSetup({
   const book = useMemo(() => practiceBook(source, enemy.id, enemy), [source, enemy]);
   const preview = useMemo(() => newGame(book, 1, origin || undefined), [book, origin]);
   const odds = useMemo(() => estimatePracticeOdds(book, origin || undefined), [book, origin]);
-  const params = new URLSearchParams(
-    stock
-      ? { stock: enemy.id, level: String(enemy.level) }
-      : { book: source.slug, enemy: enemy.id },
-  );
-  if (origin) params.set('origin', origin);
+  const fightHref = stock
+    ? stockFightHref(enemy.id, enemy.level ?? 1)
+    : storyFightHref(source, enemy, origin);
 
   return (
     <>
@@ -479,8 +484,10 @@ export function BattleSetup({
           {enemy.level !== undefined && `Level ${enemy.level} · `}
           {enemy.hp} HP · Attack +{enemy.attack} · Defense {enemy.defense} · Damage{' '}
           {formatEnemyDamage(enemy.damage)} · Escape difficulty {enemy.fleeDc}
+          {!!enemy.abilities?.length &&
+            ` · Abilities: ${enemy.abilities.map(describeEnemyAbility).join(', ')}`}
         </p>
-        <a className="button" href={`#/battler/fight?${params}`}>
+        <a className="button" href={fightHref}>
           Battle {enemy.name}
         </a>
         <h4>Practice record</h4>

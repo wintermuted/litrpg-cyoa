@@ -6,6 +6,7 @@ import { CampaignView } from './ui/Campaign';
 import { Library } from './ui/Library';
 import { Reader } from './ui/Reader';
 import { BattlerPage } from './ui/BattlerPage';
+import { BalanceLab } from './ui/BalanceLab';
 import { ReadingSettings, useSystemPreferences } from './ui/ReaderPreferences';
 import { OfflineStatus } from './ui/OfflineStatus';
 import { CONTENT_ID, scrollContentToTop } from './ui/layout';
@@ -83,7 +84,9 @@ export function App() {
   const params = new URLSearchParams(hash.split('?')[1]);
 
   const inBattle = /^#\/battler\/fight\/?(?:\?|$)/.test(hash);
-  const inBattler = inBattle || /^#\/battler\/?(?:\?|$)/.test(hash);
+  const labRoute = /^#\/battler\/lab\/?(?:\?|$)/.test(hash);
+  const debug = new URLSearchParams(window.location.search).has('debug');
+  const inBattler = inBattle || labRoute || /^#\/battler\/?(?:\?|$)/.test(hash);
   const inLibrary = !match && !campaignMatch && !inBattler;
 
   useEffect(() => scrollContentToTop('instant'), [revision]);
@@ -122,13 +125,16 @@ export function App() {
       )}
       <div id={CONTENT_ID} className="app-content" tabIndex={-1}>
         {!inBattle && <OfflineStatus />}
-        {inBattler ? (
+        {labRoute && debug ? (
+          <BalanceLab books={books} stockEnemies={stockEnemies} />
+        ) : inBattler ? (
           <BattlerPage
             books={books}
             stockEnemies={stockEnemies}
             audio={audio}
             battleParams={inBattle ? params : undefined}
             battleRevision={revision}
+            showBalanceLab={debug}
           />
         ) : campaignMatch ? (
           campaign ? (
