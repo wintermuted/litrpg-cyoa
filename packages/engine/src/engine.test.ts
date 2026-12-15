@@ -37,6 +37,71 @@ const choiceId = (s: GameState, text: string) => {
 const checkId = (s: GameState, label: string) => s.scene.checks.find((c) => c.label === label)!.id;
 
 describe('engine', () => {
+  it('keeps combatant health independent, targets a selected enemy, and saves group progress', () => {
+    const grouped = combatBook(
+      COMBAT_YAML.replace('hp: 20', 'hp: 1'),
+      COMBAT_MD.replace('combat: goblin ->', 'combat: goblin + goblin ->'),
+    );
+    const start = newGame(grouped, 41);
+    expect(start.combat?.additionalEnemies).toEqual([{ enemy: 'goblin', hp: 1, statuses: [] }]);
+
+    const hitSecond = combatAction(grouped, start, { kind: 'attack', target: 1 }, 'max');
+    expect(hitSecond.scene.passageId).toBe('fight');
+    expect(hitSecond.combat).toMatchObject({
+      hp: 1,
+      additionalEnemies: [{ enemy: 'goblin', hp: 0 }],
+    });
+    expect(hitSecond.combat?.events).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: 'attack', target: 1 })]),
+    );
+    expect(checkSave(grouped, JSON.parse(JSON.stringify(hitSecond)))).toMatchObject({ ok: true });
+
+    const won = combatAction(grouped, hitSecond, { kind: 'attack', target: 0 }, 'max');
+    expect(won.scene.passageId).toBe('win');
+    expect(won.combat).toBeUndefined();
+  });
+
+  it('uses the highest flee difficulty among living group members', () => {
+    const yaml = COMBAT_YAML.replace(
+      '  goblin: { name: Goblin, hp: 20, attack: 0, defense: 10, damage: 2, fleeDc: 10 }',
+      '  goblin: { name: Goblin, hp: 20, attack: 0, defense: 10, damage: 2, fleeDc: 10 }\n  wolf: { name: Wolf, hp: 20, attack: 0, defense: 10, damage: 2, fleeDc: 25 }',
+    );
+    const grouped = combatBook(
+      yaml,
+      COMBAT_MD.replace('combat: goblin ->', 'combat: goblin + wolf ->'),
+    );
+    const state = newGame(grouped, 41);
+    const failedFlee = combatAction(grouped, state, { kind: 'flee' }, 'max');
+    expect(failedFlee.scene.passageId).toBe('fight');
+    const turns = failedFlee.combat!.log.filter((line) => line.includes('attack'));
+    expect(turns[0]).toContain('Goblin attack');
+    expect(turns[1]).toContain('Wolf attack');
+  });
+
+  it('keeps targeted item statuses and enemy ability state independent', () => {
+    const yaml = COMBAT_YAML.replace(
+      '  potion: { name: Potion, heal: 4 }',
+      '  potion: { name: Potion, heal: 4 }\n  venom: { name: Venom, inflicts: { status: poison, rounds: 2, amount: 1 } }',
+    ).replace('inventory: { potion: 1 }', 'inventory: { potion: 1, venom: 1 }');
+    const grouped = combatBook(
+      yaml.replace(
+        'fleeDc: 10 }',
+        'fleeDc: 10, abilities: [{ kind: heavy, every: 2, damageBonus: 2 }] }',
+      ),
+      COMBAT_MD.replace('combat: goblin ->', 'combat: goblin + goblin ->'),
+    );
+    const initial = newGame(grouped, 41);
+    const venom = combatAction(grouped, initial, { kind: 'item', item: 'venom', target: 1 }, 'min');
+    expect(venom.combat?.additionalEnemies?.[0].statuses).toEqual([
+      { kind: 'poison', rounds: 2, amount: 1 },
+    ]);
+
+    const first = combatAction(grouped, initial, { kind: 'defend' }, 'min');
+    const winding = combatAction(grouped, first, { kind: 'defend' }, 'min');
+    expect(winding.combat?.enemyAbilityState?.windingUp).toBe(true);
+    expect(winding.combat?.additionalEnemies?.[0].abilityState?.windingUp).toBe(true);
+  });
+
   it('scales hits by elemental affinity after crits and flat bonuses, and keeps saves valid', () => {
     const elemental = (affinity: string) =>
       combatBook(

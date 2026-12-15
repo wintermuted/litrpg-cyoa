@@ -29,7 +29,8 @@ export function PlaytestPanel({
   const [xp, setXp] = useState(state.xp);
   const [level, setLevel] = useState(state.level);
   const [points, setPoints] = useState(state.statPoints);
-  const enemy = book.enemies.find((entry) => entry.id === state.combat?.enemy);
+  const combat = state.combat;
+  const enemy = book.enemies.find((entry) => entry.id === combat?.enemy);
   const changeXp = (value: number) => {
     const nextLevel =
       book.leveling?.thresholds.filter((threshold) => value >= threshold).length ?? 1;
@@ -46,7 +47,12 @@ export function PlaytestPanel({
       </p>
       {enemy && (
         <p>
-          <TestFightLink book={book} enemy={enemy} origin={state.player.origin} />
+          <TestFightLink
+            book={book}
+            enemy={enemy}
+            enemyGroup={combat?.enemyGroup}
+            origin={state.player.origin}
+          />
         </p>
       )}
       <CoveragePanel book={book} />

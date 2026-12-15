@@ -132,7 +132,9 @@ export function* coverageSteps(
         state.sceneContexts,
         state.combat && {
           ...state.combat,
-          round: state.combat.round % (heavyIntervals.get(state.combat.enemy) ?? 1),
+          round: [state.combat.enemy, ...(state.combat.enemyGroup ?? [])].map(
+            (enemyId) => state.combat!.round % (heavyIntervals.get(enemyId) ?? 1),
+          ),
           log: [],
           events: undefined,
           skillUses: skills.map(({ remaining, cooldown }) => [
@@ -175,11 +177,28 @@ export function* coverageSteps(
         for (const action of actions) {
           const detail =
             action.kind === 'item' ? action.item : action.kind === 'skill' ? action.skill : '';
-          for (const dice of ['max', 'min', undefined] as const)
-            add(
-              combatAction(book, state, action, dice),
-              `${id}: ${action.kind}${detail ? ` ${detail}` : ''} (${dice ?? 'seeded'})`,
-            );
+          const targets = [state.combat.enemy, ...(state.combat.enemyGroup ?? [])].flatMap(
+            (_, index) => {
+              const extra = state.combat!.additionalEnemies?.[index - 1];
+              const hp = index === 0 ? state.combat!.hp : (extra?.hp ?? 0);
+              const retreated = index === 0 ? state.combat!.enemyRetreated : extra?.retreated;
+              return hp > 0 && !retreated ? [index] : [];
+            },
+          );
+          const needsTarget =
+            action.kind === 'attack' ||
+            action.kind === 'skill' ||
+            (action.kind === 'item' &&
+              !!book.items.find((item) => item.id === action.item)?.inflicts);
+          const variants = needsTarget
+            ? targets.map((target): CombatAction => ({ ...action, target }))
+            : [action];
+          for (const variant of variants)
+            for (const dice of ['max', 'min', undefined] as const)
+              add(
+                combatAction(book, state, variant, dice),
+                `${id}: ${action.kind}${detail ? ` ${detail}` : ''}${'target' in variant ? ` target ${variant.target + 1}` : ''} (${dice ?? 'seeded'})`,
+              );
         }
       } else {
         const merchant = book.merchants?.find((entry) => entry.id === state.scene.shop);

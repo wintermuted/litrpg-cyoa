@@ -44,13 +44,19 @@ export function enemyAbilityMessage(text: string): string | undefined {
 }
 
 export type CombatEvent =
-  | { kind: 'enemy-hit'; amount: number; critical?: true; affinity?: ElementAffinity }
-  | { kind: 'player-miss'; fumble?: true }
+  | {
+      kind: 'enemy-hit';
+      amount: number;
+      target?: number;
+      critical?: true;
+      affinity?: ElementAffinity;
+    }
+  | { kind: 'player-miss'; target?: number; fumble?: true }
   | { kind: 'player-hit'; amount: number; critical?: true }
   | { kind: 'dodge'; fumble?: true }
   | { kind: 'defend' }
   | { kind: 'heal'; amount: number }
-  | { kind: 'status-damage'; side: CombatSide; amount: number; label: string }
+  | { kind: 'status-damage'; side: CombatSide; amount: number; label: string; target?: number }
   | { kind: 'enemy-ability'; label: string }
   | { kind: 'flee-failed' }
   | { kind: 'victory'; xp?: number; retreat?: true }
@@ -66,28 +72,37 @@ export function combatEvents(lines: readonly string[]): CombatEvent[] {
   for (const line of lines) {
     const round = /^Round \d+: (.*)$/.exec(line);
     if (!round) continue;
-    const text = round[1];
+    const targetPrefix = /^Target (\d+) \([^)]*\): (.*)$/.exec(round[1]);
+    const text = targetPrefix ? targetPrefix[2] : round[1];
+    const target = targetPrefix ? Number(targetPrefix[1]) - 1 : undefined;
     const ability = enemyAbilityMessage(text);
     let match: RegExpExecArray | null;
     if (ability) {
       events.push({ kind: 'enemy-ability', label: ability });
-      if (ability === enemyAbilityName.flee) events.push({ kind: 'victory', retreat: true });
+      if (ability === enemyAbilityName.flee && !text.includes('(other enemies remain)'))
+        events.push({ kind: 'victory', retreat: true });
     } else if ((match = /^Status: (You take|.+ takes) (\d+) (poison|bleed) damage\.$/.exec(text)))
       events.push({
         kind: 'status-damage',
         side: match[1] === 'You take' ? 'player' : 'enemy',
         amount: Number(match[2]),
         label: match[3] === 'poison' ? statusNames.poison : statusNames.bleed,
+        ...(target !== undefined && match[1] !== 'You take' ? { target } : {}),
       });
     else if ((match = new RegExp(`^Attack -?\\d+ vs -?\\d+: (critical hit, )?${DEALT}`).exec(text)))
       events.push({
         kind: 'enemy-hit',
         amount: Number(match[2]),
+        ...(target !== undefined ? { target } : {}),
         ...critical(match[1]),
         ...(match[3] ? { affinity: affinityOf[match[3]] } : {}),
       });
     else if ((match = /^Attack -?\d+ vs -?\d+: (fumble, )?missed\.$/.exec(text)))
-      events.push({ kind: 'player-miss', ...fumble(match[1]) });
+      events.push({
+        kind: 'player-miss',
+        ...(target !== undefined ? { target } : {}),
+        ...fumble(match[1]),
+      });
     else if ((match = / attack -?\d+ vs -?\d+: (critical hit, )?dealt (\d+) damage\.$/.exec(text)))
       events.push({ kind: 'player-hit', amount: Number(match[2]), ...critical(match[1]) });
     else if ((match = / attack -?\d+ vs -?\d+: (fumble, )?missed\.$/.exec(text)))
@@ -121,8 +136,10 @@ export function centerOf(element: Element | null): Spot | undefined {
   return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
 }
 
-export const enemyElement = () =>
-  document.querySelector('.combat-field header :is(.portrait, .combat-silhouette)');
+export const enemyElement = (index = 0) =>
+  document.querySelector(
+    `[data-combatant-index="${index}"] header :is(.portrait, .combat-silhouette)`,
+  ) ?? document.querySelector('.combat-field header :is(.portrait, .combat-silhouette)');
 const playerElement = () => document.querySelector('.combat-arena .combat-health');
 
 function spawn(layer: HTMLElement, className: string, at: Spot, text = '') {
@@ -201,7 +218,13 @@ export function playCombatEffects(
   if (prefersReducedMotion()) return;
   events.forEach((event, index) => {
     const delay = index * STEP_MS;
-    const enemy = enemyElement();
+    const target =
+      event.kind === 'enemy-hit' ||
+      event.kind === 'player-miss' ||
+      (event.kind === 'status-damage' && event.side === 'enemy')
+        ? (event.target ?? 0)
+        : 0;
+    const enemy = enemyElement(target);
     const enemySpot = centerOf(enemy) ?? lastEnemy;
     const player = playerElement();
     const playerSpot = centerOf(player) ?? {

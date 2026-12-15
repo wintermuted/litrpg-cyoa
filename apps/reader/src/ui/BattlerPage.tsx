@@ -23,7 +23,7 @@ import {
 } from '@litrpg-cyoa/engine';
 import type { AudioPlayer } from '../audio/player';
 import { deriveCues, musicFor } from '../audio/cues';
-import { stockFightHref, storyFightHref, storyLevelOverride } from './fightLinks';
+import { decodeGroupFight, stockFightHref, storyFightHref, storyLevelOverride } from './fightLinks';
 import {
   CombatBackdrop,
   CombatEncounter,
@@ -233,6 +233,7 @@ export function BattlerPage({
     practiceSeed === undefined ||
     (practiceSeed === practiceSeed >>> 0 && battleParams?.getAll('seed').length === 1);
   const inGauntlet = rawGauntletSeed != null;
+  const inGroup = battleParams?.has('group') ?? false;
   const editedFight = useMemo(
     () => battleParams && decodeEditedFight(battleParams, books),
     [battleParams, books],
@@ -249,7 +250,22 @@ export function BattlerPage({
     setRecordsError(!saveBattlerRecords(next));
   }
 
-  if (editedFight && validPracticeSeed && battleParams) {
+  if (inGroup && battleParams && editedFight === undefined && validPracticeSeed) {
+    const groupFight = decodeGroupFight(battleParams, books);
+    if (groupFight) {
+      return (
+        <BattleScreen
+          key={`${battleRevision}:${battleParams}`}
+          {...groupFight}
+          audio={audio}
+          recordsError={false}
+          practice={{ seed: practiceSeed, query: battleParams.toString() }}
+        />
+      );
+    }
+  }
+
+  if (!inGroup && editedFight && validPracticeSeed && battleParams) {
     return (
       <BattleScreen
         key={`${battleRevision}:${battleParams}`}
@@ -266,6 +282,7 @@ export function BattlerPage({
 
   if (
     editedFight === undefined &&
+    !inGroup &&
     inGauntlet &&
     stockEnemies.length &&
     gauntletSeed === gauntletSeed >>> 0
@@ -295,6 +312,7 @@ export function BattlerPage({
     const query = new URLSearchParams(battleParams);
     if (battleEntry?.template && battleLevel === defaultBattleLevel) query.delete('level');
     return editedFight === undefined &&
+      !inGroup &&
       !inGauntlet &&
       battleEntry &&
       battleSource &&
@@ -323,9 +341,11 @@ export function BattlerPage({
           Battle not available
         </h1>
         <p>
-          {editedFight === undefined
-            ? 'Choose an opponent, level, and character from the Battler home screen.'
-            : 'This edited enemy link is invalid or its character is unavailable.'}
+          {inGroup
+            ? 'This group fight link is invalid or its enemies or origin are unavailable.'
+            : editedFight === undefined
+              ? 'Choose an opponent, level, and character from the Battler home screen.'
+              : 'This edited enemy link is invalid or its character is unavailable.'}
         </p>
         <a href="#/battler">Back to Battler</a>
       </main>
@@ -1039,6 +1059,7 @@ function FightStats({ report }: { report: CombatReport }) {
 function BattleScreen({
   source,
   enemy,
+  companions,
   origin,
   prepare,
   audio,
@@ -1049,6 +1070,7 @@ function BattleScreen({
 }: {
   source: BookDef;
   enemy: EnemyDef;
+  companions?: readonly EnemyDef[];
   origin?: string;
   prepare?: (state: GameState) => void;
   audio?: AudioPlayer;
@@ -1059,9 +1081,13 @@ function BattleScreen({
 }) {
   const isGauntlet = !!gauntlet;
   const book = useMemo(
-    () => (isGauntlet ? gauntletBook(enemy) : practiceBook(source, enemy.id, enemy)),
-    [source, enemy, isGauntlet],
+    () =>
+      isGauntlet ? gauntletBook(enemy) : practiceBook(source, enemy.id, enemy, { companions }),
+    [source, enemy, companions, isGauntlet],
   );
+  const opponentName = companions?.length
+    ? [enemy, ...companions].map(({ name }) => name).join(', ')
+    : enemy.name;
   const [seed, setSeed] = useState(() => (practice ? (practice.seed ?? randomSeed()) : undefined));
   const [initial] = useState(() =>
     gauntlet
@@ -1150,10 +1176,13 @@ function BattleScreen({
         </h1>
         <p className="muted">
           {fight.player.name}
-          {originName && ` · ${originName}`} vs. {enemy.name}
+          {originName && ` · ${originName}`} vs. {opponentName}
         </p>
         {practice && seed !== undefined && (
           <PracticeSeed key={seed} seed={seed} query={practice.query} />
+        )}
+        {!!companions?.length && (
+          <p className="muted">Win odds are only available for solo fights.</p>
         )}
         {gauntlet && fight.combat && odds && (
           <details>
@@ -1191,10 +1220,10 @@ function BattleScreen({
               <>
                 <h2 id="battle-result-title">
                   {outcome === 'victory'
-                    ? `You defeated ${enemy.name}`
+                    ? `You defeated ${opponentName}`
                     : outcome === 'fled'
-                      ? `You escaped from ${enemy.name}`
-                      : `${enemy.name} defeated you`}
+                      ? `You escaped from ${opponentName}`
+                      : `${opponentName} defeated you`}
                 </h2>
                 <p>Your remaining health: {fight.stats.hp}.</p>
                 {fight.scene.combatReport && <FightStats report={fight.scene.combatReport} />}

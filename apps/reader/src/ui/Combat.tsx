@@ -139,16 +139,24 @@ export function useCombatFinale(book: BookDef, state: GameState | undefined) {
     const lines = newCombatLines(last.combat.log, log);
     if (state && log && lines.length && lines.length < log.length && !prefersReducedMotion()) {
       const events = combatEvents(lines);
-      const won = events.find((event) => event.kind === 'victory');
-      const dealt = events.reduce(
-        (sum, event) =>
-          sum +
-          (event.kind === 'enemy-hit' || (event.kind === 'status-damage' && event.side === 'enemy')
-            ? event.amount
-            : 0),
-        0,
-      );
-      const enemyHp = Math.max(0, last.combat.hp - dealt);
+      const won = events.some((event) => event.kind === 'victory');
+      const damageTo = (target: number) =>
+        events.reduce(
+          (sum, event) =>
+            sum +
+            ((event.kind === 'enemy-hit' ||
+              (event.kind === 'status-damage' && event.side === 'enemy')) &&
+            (event.target ?? 0) === target
+              ? event.amount
+              : 0),
+          0,
+        );
+      const enemyHp = won ? 0 : Math.max(0, last.combat.hp - damageTo(0));
+      const additionalEnemies = last.combat.additionalEnemies?.map((extra, index) => ({
+        ...extra,
+        hp: won ? 0 : Math.max(0, extra.hp - damageTo(index + 1)),
+        statuses: [],
+      }));
       const hp =
         healthSteps(last.stats.hp, events, maxHealthOf(book, last)).at(-1) ?? last.stats.hp;
       setFinale({
@@ -159,7 +167,8 @@ export function useCombatFinale(book: BookDef, state: GameState | undefined) {
           inventory: state.inventory,
           combat: {
             ...last.combat,
-            hp: won?.kind === 'victory' && !won.retreat ? 0 : enemyHp,
+            hp: enemyHp,
+            ...(additionalEnemies ? { additionalEnemies } : {}),
             log,
             statuses: { player: [], enemy: [] },
           },
@@ -294,6 +303,7 @@ export function CombatEncounter({
   ended?: boolean;
 }) {
   const [logOpen, setLogOpen] = useState(false);
+  const [target, setTarget] = useState(0);
   const [track, setTrack] = useState({ before: previous ?? state, now: state });
   if (state !== track.now) setTrack({ before: track.now, now: state });
   const maxHealth = maxHealthOf(book, state);
@@ -338,9 +348,40 @@ export function CombatEncounter({
   const combat = state.combat;
   const enemy = book.enemies.find((entry) => entry.id === combat?.enemy);
   if (!combat || !enemy) return null;
+  const enemyIds = [combat.enemy, ...(combat.enemyGroup ?? [])];
+  const combatants = enemyIds.flatMap((id, index) => {
+    const definition = book.enemies.find((entry) => entry.id === id);
+    if (!definition) return [];
+    const extra = combat.additionalEnemies?.[index - 1];
+    return [
+      {
+        definition,
+        index,
+        hp: index === 0 ? combat.hp : (extra?.hp ?? definition.hp),
+        statuses: index === 0 ? combat.statuses?.enemy : extra?.statuses,
+        abilityState: index === 0 ? combat.enemyAbilityState : extra?.abilityState,
+        retreated: index === 0 ? combat.enemyRetreated : extra?.retreated,
+      },
+    ];
+  });
+  const livingTargets = combatants.filter(({ hp, retreated }) => hp > 0 && !retreated);
+  const selectedTarget = livingTargets.some(({ index }) => index === target)
+    ? target
+    : (livingTargets[0]?.index ?? 0);
   const combatItems = book.items.filter(isCombatItem);
   const skills = learnedSkills(book, state);
   const attackType = attackElement(book, state);
+  const sendAction = (action: CombatAction) => {
+    if (action.kind === 'attack' || action.kind === 'skill') {
+      onAction({ ...action, target: selectedTarget });
+      return;
+    }
+    if (action.kind === 'item' && book.items.find(({ id }) => id === action.item)?.inflicts) {
+      onAction({ ...action, target: selectedTarget });
+      return;
+    }
+    onAction(action);
+  };
 
   return (
     <section
@@ -350,49 +391,77 @@ export function CombatEncounter({
     >
       <div className="combat-field">
         <CombatBackdrop />
-        <header className={enemy.portrait ? 'portrait-heading combat-portrait-heading' : undefined}>
-          {enemy.portrait && (
-            <img
-              className="portrait"
-              src={`${import.meta.env.BASE_URL}${enemy.portrait}`}
-              alt=""
-              width={112}
-              height={112}
-            />
-          )}
-          {!enemy.portrait && (
-            <svg className="combat-silhouette" viewBox="0 0 96 96" aria-hidden="true">
-              <path
-                fill="#13242a"
-                stroke="#90b6a4"
-                strokeWidth="2"
-                d="M22 39 15 13l25 15h16l25-15-7 26 7 11 3 21-16 13H28L12 71l3-21z"
-              />
-              <path fill="#ffe5a1" d="m27 48 15 5-11 5zm42 0-15 5 11 5z" />
-            </svg>
-          )}
-          <div>
-            <h2>{enemy.name}</h2>
-            <p>
-              {enemy.level !== undefined && `Level ${enemy.level} · `}
-              Enemy health: {combat.hp} / {enemy.hp} · Round {combat.round + 1} · Damage{' '}
-              {formatEnemyDamage(enemy.damage)}
-            </p>
-            {combat.enemyAbilityState?.windingUp && (
-              <p>
-                <strong>Heavy attack incoming.</strong> Defend now to raise your defense.
-              </p>
-            )}
-            <StatusBadges label="Enemy status effects" statuses={combat.statuses?.enemy} />
-          </div>
-        </header>
-        <HealthBar
-          label="Enemy health"
-          value={combat.hp}
-          max={enemy.hp}
-          tone="enemy"
-          from={previous?.combat?.hp}
-        />
+        <div className={combatants.length > 1 ? 'combat-enemy-group' : undefined}>
+          {combatants.map(({ definition, index, hp, statuses, abilityState, retreated }) => {
+            const previousExtra = previous?.combat?.additionalEnemies?.[index - 1];
+            const previousHp =
+              index === 0 ? previous?.combat?.hp : (previousExtra?.hp ?? definition.hp);
+            return (
+              <article
+                key={`${index}:${definition.id}`}
+                className={combatants.length > 1 ? 'combat-enemy' : undefined}
+                data-combatant-index={index}
+                data-selected={selectedTarget === index || undefined}
+              >
+                <header
+                  className={
+                    definition.portrait ? 'portrait-heading combat-portrait-heading' : undefined
+                  }
+                >
+                  {definition.portrait ? (
+                    <img
+                      className="portrait"
+                      src={`${import.meta.env.BASE_URL}${definition.portrait}`}
+                      alt=""
+                      width={112}
+                      height={112}
+                    />
+                  ) : (
+                    <svg className="combat-silhouette" viewBox="0 0 96 96" aria-hidden="true">
+                      <path
+                        fill="#13242a"
+                        stroke="#90b6a4"
+                        strokeWidth="2"
+                        d="M22 39 15 13l25 15h16l25-15-7 26 7 11 3 21-16 13H28L12 71l3-21z"
+                      />
+                      <path fill="#ffe5a1" d="m27 48 15 5-11 5zm42 0-15 5 11 5z" />
+                    </svg>
+                  )}
+                  <div>
+                    <h2>
+                      {definition.name}
+                      {enemyIds.filter((enemyId) => enemyId === definition.id).length > 1
+                        ? ` ${enemyIds.slice(0, index + 1).filter((enemyId) => enemyId === definition.id).length}`
+                        : ''}
+                    </h2>
+                    <p>
+                      {definition.level !== undefined && `Level ${definition.level} · `}
+                      Enemy health: {hp} / {definition.hp} · Round {combat.round + 1} · Damage{' '}
+                      {formatEnemyDamage(definition.damage)}
+                      {retreated && ' · Retreated'}
+                    </p>
+                    {abilityState?.windingUp && (
+                      <p>
+                        <strong>Heavy attack incoming.</strong> Defend now to raise your defense.
+                      </p>
+                    )}
+                    <StatusBadges
+                      label={`${combatants.length > 1 ? `Enemy ${index + 1}` : 'Enemy'} status effects`}
+                      statuses={statuses}
+                    />
+                  </div>
+                </header>
+                <HealthBar
+                  label={combatants.length > 1 ? `Enemy ${index + 1} health` : 'Enemy health'}
+                  value={hp}
+                  max={definition.hp}
+                  tone="enemy"
+                  from={previousHp}
+                />
+              </article>
+            );
+          })}
+        </div>
       </div>
       <div className="combat-hud">
         <div className="combat-health">
@@ -416,8 +485,35 @@ export function CombatEncounter({
           </div>
         </div>
         <div className="combat-commands" role="group" aria-label="Battle commands">
+          {combatants.length > 1 && (
+            <fieldset className="combat-targets" aria-label="Choose an enemy target">
+              <legend>Target</legend>
+              {combatants.map(({ definition, index, hp, retreated }) => (
+                <label key={`${index}:${definition.id}`}>
+                  <input
+                    type="radio"
+                    name="combat-target"
+                    value={index}
+                    checked={selectedTarget === index}
+                    disabled={ended || hp <= 0 || !!retreated}
+                    onChange={() => setTarget(index)}
+                  />
+                  <span>
+                    {definition.name}
+                    {enemyIds.filter((enemyId) => enemyId === definition.id).length > 1
+                      ? ` ${enemyIds.slice(0, index + 1).filter((enemyId) => enemyId === definition.id).length}`
+                      : ''}{' '}
+                    — {hp} / {definition.hp} HP
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          )}
           <div className="toolbar-actions">
-            <button disabled={ended} onClick={() => onAction({ kind: 'attack' })}>
+            <button
+              disabled={ended || !livingTargets.length}
+              onClick={() => sendAction({ kind: 'attack' })}
+            >
               <Sword aria-hidden="true" />
               Attack
               {attackType !== 'physical' && <small> · {elementNames[attackType]}</small>}
@@ -440,7 +536,7 @@ export function CombatEncounter({
                   <button
                     key={skill.id}
                     disabled={ended || !!reason}
-                    onClick={() => onAction({ kind: 'skill', skill: skill.id })}
+                    onClick={() => sendAction({ kind: 'skill', skill: skill.id })}
                   >
                     <span>{skill.name}</span>
                     <small>{skill.description}</small>
@@ -463,7 +559,7 @@ export function CombatEncounter({
                 <button
                   key={item.id}
                   disabled={ended || !!reason}
-                  onClick={() => onAction({ kind: 'item', item: item.id })}
+                  onClick={() => sendAction({ kind: 'item', item: item.id })}
                 >
                   <span>
                     {item.name} ({state.inventory[item.id] ?? 0})
