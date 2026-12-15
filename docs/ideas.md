@@ -41,6 +41,8 @@ special case.
 
 ### 2. Carried consequences on the campaign hub 🚧
 
+Built on branch `wintermuted-campaign-consequences` (not merged yet).
+
 **Why.** Campaign `state` drives everything that crosses between adventures, but the player never
 sees it. The hub shows the shared stats and items and the ending reached in each adventure, but
 not "Vell was exposed" or "Dagny trusts you". Making consequences visible is what makes decisions
