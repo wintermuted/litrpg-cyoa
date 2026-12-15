@@ -1208,8 +1208,8 @@ export function compileBook(
           return;
         case 'combat':
           combats++;
-          if (!enemies.some((enemy) => enemy.id === n.combat.enemy))
-            err(where, `Unknown enemy '${n.combat.enemy}'`);
+          for (const id of [n.combat.enemy, ...(n.combat.enemyGroup ?? [])])
+            if (!enemies.some((enemy) => enemy.id === id)) err(where, `Unknown enemy '${id}'`);
           for (const target of [
             n.combat.victory,
             n.combat.defeat,

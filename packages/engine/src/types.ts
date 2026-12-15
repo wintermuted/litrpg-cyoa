@@ -54,6 +54,8 @@ export interface Check {
 
 export interface Combat {
   enemy: string;
+  /** Additional enemies, in deterministic turn order. Repeated ids are separate enemies. */
+  enemyGroup?: string[];
   victory: string;
   defeat: string;
   flee?: string;
@@ -119,6 +121,9 @@ export interface CombatState extends Combat {
   hp: number;
   round: number;
   log: string[];
+  /** Runtime state for enemies after `enemy`; the first enemy keeps legacy root fields. */
+  additionalEnemies?: CombatEnemyState[];
+  enemyRetreated?: true;
   events?: CombatEvent[];
   statuses?: Record<CombatSide, CombatStatus[]>;
   skillUses?: Record<string, { uses: number; lastRound: number }>;
@@ -129,18 +134,28 @@ export interface CombatState extends Combat {
   };
 }
 
+export interface CombatEnemyState {
+  enemy: string;
+  hp: number;
+  statuses: CombatStatus[];
+  abilityState?: CombatState['enemyAbilityState'];
+  retreated?: true;
+}
+
 export type CombatEvent =
   | {
       kind: 'attack';
       attacker: CombatSide;
       roll: number;
       damage?: number;
+      /** Zero-based target position; omitted on legacy single-enemy events. */
+      target?: number;
       /** Player hits only, when not physical. */
       element?: DamageElement;
       affinity?: ElementAffinity;
     }
   | { kind: 'healing-item' }
-  | { kind: 'status-damage'; side: CombatSide; damage: number };
+  | { kind: 'status-damage'; side: CombatSide; damage: number; target?: number };
 
 export interface CombatReport {
   rounds: number;
@@ -148,9 +163,10 @@ export interface CombatReport {
 }
 
 export type CombatAction =
-  | { kind: 'attack' | 'defend' | 'flee' }
-  | { kind: 'item'; item: string }
-  | { kind: 'skill'; skill: string };
+  | { kind: 'attack'; target?: number }
+  | { kind: 'defend' | 'flee' }
+  | { kind: 'item'; item: string; target?: number }
+  | { kind: 'skill'; skill: string; target?: number };
 
 export type SkillEffect =
   | { kind: 'heal'; amount: number }

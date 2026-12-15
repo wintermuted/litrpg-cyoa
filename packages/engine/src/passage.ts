@@ -17,6 +17,8 @@ export interface ParseError {
   message: string;
 }
 
+export const MAX_ENCOUNTER_ENEMIES = 8;
+
 const HEADING = /^##\s+(\S+)\s*$/;
 const DIRECTIVE =
   /^\{\s*(set|give|take|stat|xp|check|combat|shop|spell|math|if|else|\/if)\s*(:|\})/;
@@ -250,15 +252,19 @@ export function parseCheck(inner: string): Check {
 
 export function parseCombat(inner: string): Combat {
   const match =
-    /^\s*([A-Za-z_]\w*)\s*->\s*([A-Za-z_]\w*)\s*\|\s*([A-Za-z_]\w*)(?:\s*\|\s*([A-Za-z_]\w*))?\s*$/.exec(
+    /^\s*([A-Za-z_]\w*(?:\s*\+\s*[A-Za-z_]\w*)*)\s*->\s*([A-Za-z_]\w*)\s*\|\s*([A-Za-z_]\w*)(?:\s*\|\s*([A-Za-z_]\w*))?\s*$/.exec(
       inner,
     );
   if (!match)
     throw new Error(
-      'Combat needs "{combat: enemy_id -> victory_id | defeat_id | optional_flee_id}"',
+      'Combat needs "{combat: enemy_id [+ enemy_id ...] -> victory_id | defeat_id | optional_flee_id}"',
     );
+  const enemies = match[1].split(/\s*\+\s*/);
+  if (enemies.length > MAX_ENCOUNTER_ENEMIES)
+    throw new Error(`Combat groups can contain at most ${MAX_ENCOUNTER_ENEMIES} enemies`);
   return {
-    enemy: match[1],
+    enemy: enemies[0],
+    ...(enemies.length > 1 ? { enemyGroup: enemies.slice(1) } : {}),
     victory: match[2],
     defeat: match[3],
     ...(match[4] ? { flee: match[4] } : {}),

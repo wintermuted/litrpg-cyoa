@@ -339,7 +339,7 @@ inventory: { potion: 1, antidote: 1, venom: 1, battle-tonic: 1 }
 Lists must be nonempty and contain no duplicates. Cure-only items are disabled if none
 of their statuses are active. Cures take effect before round-opening status damage;
 while stunned, only an item that cures stun can be used. `inflicts` applies one status
-to the enemy automatically, without a hit roll. It starts affecting the enemy on the
+to the targeted enemy automatically, without a hit roll. It starts affecting the enemy on the
 next round. Both fields support `poison`, `bleed`, `stun`, and `weakened`. Use a positive
 whole number for `rounds` and for `amount` (damage per round or attack penalty);
 omit `amount` for stun.
@@ -359,6 +359,23 @@ Health, fixed damage and item healing must be positive whole numbers; other enem
 Both inline and stock enemies can use `NdS` dice damage with an optional flat modifier, for example `1d8+1`, `2d4` or `2d6-1`.
 Use 1 to 100 dice with 2 to 1000 sides each, and make sure the lowest possible total is at least 1.
 Combat requires a player `hp` stat whose minimum permits zero. Player `str` and `dex` are optional (default modifiers are zero).
+
+Use `+` to author an ordered group encounter:
+
+```markdown
+{combat: goblin + archer + goblin -> victory | defeat | escaped}
+```
+
+Groups may contain 1–8 enemies; repeated IDs create separate combatants. The player
+chooses a living target for attacks, skills and enemy-targeting items. Enemies retain
+independent health, statuses and ability state, then take their turns in the order
+listed. Combat ends in victory only after every enemy is defeated or retreats. XP is
+awarded per defeated or retreating enemy. Escape ends the whole encounter and checks
+the highest `fleeDc` among enemies still fighting. Group state is included in saves;
+legacy single-enemy saves keep their existing format. From author playtest mode
+or the story map, **Test group fight** opens the full encounter in Battler for
+seeded practice without recording it as a solo fight. Coverage explores each
+legal target; Battler odds and Balance Lab simulations are solo-only.
 
 For enemies shared across adventures, add templates to `books/bestiary.yaml`:
 

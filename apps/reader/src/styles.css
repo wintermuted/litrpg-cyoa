@@ -1024,6 +1024,43 @@ button.ghost,
   width: min(100%, 16rem);
 }
 
+.combat-enemy-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: start;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.combat-enemy {
+  min-width: 0;
+  padding: 0.6rem;
+  border: 1px solid #90b6a4;
+  border-radius: 0.6rem;
+  background: #122526b8;
+}
+
+.combat-enemy-group .combat-enemy :is(.portrait, .combat-silhouette) {
+  width: clamp(4rem, 12vmin, 7rem);
+  height: clamp(4rem, 12vmin, 7rem);
+}
+
+.combat-enemy[data-selected='true'] {
+  outline: 2px solid #ffe5a1;
+  outline-offset: 1px;
+}
+
+.combat-targets label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+}
+
+.combat-targets input {
+  accent-color: var(--accent);
+}
+
 .combat-arena .combat-hud {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);

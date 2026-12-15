@@ -238,7 +238,12 @@ export function StoryMap({
                     width={NODE_W}
                     height={LINK_H}
                   >
-                    <TestFightLink book={book} enemy={point.enemy} origin={state.player.origin} />
+                    <TestFightLink
+                      book={book}
+                      enemy={point.enemy}
+                      enemyGroup={node.enemyGroup}
+                      origin={state.player.origin}
+                    />
                   </foreignObject>
                 )}
               </g>
