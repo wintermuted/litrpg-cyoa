@@ -392,6 +392,9 @@ describe('battler and shared combat controls', () => {
     applyStatus(state.combat, 'player', { kind: 'poison', rounds: 1, amount: 1 });
     expect(itemButton('Antidote').hasAttribute('disabled')).toBe(false);
     expect(itemButton('Antidote').textContent).toContain('Cures Poison');
+    applyStatus(state.combat, 'player', { kind: 'stun', rounds: 1 });
+    expect(itemButton('Antidote').hasAttribute('disabled')).toBe(true);
+    expect(itemButton('Antidote').textContent).toContain('Stunned: only a stun cure can be used');
   });
 
   it('counts enemy retreat as a win in the attack-only simulator', () => {

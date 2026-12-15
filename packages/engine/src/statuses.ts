@@ -20,11 +20,10 @@ export function combatItemUnavailableReason(item: ItemDef, state: GameState): st
   if (!state.combat || !(item.heal || item.cures || item.inflicts))
     return 'This is not a combat item';
   if (!(state.inventory[item.id] > 0)) return 'None owned';
-  if (
-    !item.heal &&
-    !item.inflicts &&
-    !state.combat.statuses?.player.some(({ kind }) => itemCuresStatus(item, kind))
-  )
+  const statuses = state.combat.statuses?.player ?? [];
+  if (statuses.some(({ kind }) => kind === 'stun') && !itemCuresStatus(item, 'stun'))
+    return 'Stunned: only a stun cure can be used';
+  if (!item.heal && !item.inflicts && !statuses.some(({ kind }) => itemCuresStatus(item, kind)))
     return 'No matching status to cure';
 }
 

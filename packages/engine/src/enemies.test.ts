@@ -107,9 +107,7 @@ describe('combat status items', () => {
     expect(combatAction(book, round, { kind: 'defend' }, 'min').combat?.hp).toBe(7);
     if (!start.combat) throw new Error('Expected combat');
     applyStatus(start.combat, 'player', { kind: 'stun', rounds: 1 });
-    const stunned = combatAction(book, start, venom, 'min');
-    expect(stunned.inventory.venom).toBe(1);
-    expect(stunned.combat?.statuses?.enemy).toEqual([]);
+    expect(() => combatAction(book, start, venom, 'min')).toThrow('Stunned');
   });
 
   it('only uses the healing part of combined items outside combat', () => {
