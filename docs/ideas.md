@@ -8,7 +8,7 @@ Status: 💡 idea · 📐 designed · 🚧 in progress · ✅ shipped
 
 ## Priorities
 
-### 1. A branching campaign 📐
+### 1. A branching campaign 🚧
 
 **Why.** [The Gull Point Affair](../campaigns/gull-point/campaign.yaml) is a straight line: one
 adventure unlocks the next. The campaign engine already supports several adventures available at
@@ -39,7 +39,7 @@ special case.
 - Coverage checks run the finale from every reachable combination of lead outcomes, following
   the pattern in [campaign-format.md#coverage](campaign-format.md#coverage).
 
-### 2. Carried consequences on the campaign hub 📐
+### 2. Carried consequences on the campaign hub 🚧
 
 **Why.** Campaign `state` drives everything that crosses between adventures, but the player never
 sees it. The hub shows the shared stats and items and the ending reached in each adventure, but
@@ -73,7 +73,7 @@ consequences:
 - Reader: hub section with tests, and Gull Point updated with consequences for its existing state.
 - [campaign-format.md](campaign-format.md) documents the new block.
 
-### 3. Procedural dungeon runs 📐
+### 3. Procedural dungeon runs 🚧
 
 **Why.** Books are hand-written and finite. A seeded, roguelite-style run gives endless replay
 using parts that already exist: stock enemies in [books/bestiary.yaml](../books/bestiary.yaml),
