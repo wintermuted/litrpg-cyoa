@@ -818,7 +818,7 @@ export function compileBook(
         if (!['stock', 'level', 'name', 'portrait', 'xp'].includes(key))
           bookError(`Stock enemy reference '${id}' does not support '${key}'`);
       }
-      enemy = { ...scaleEnemy(stock, level), id };
+      enemy = { ...scaleEnemy(stock, level), id, stockId: stock.id };
       if (typeof def.name === 'string') enemy.name = def.name;
       if (def.portrait !== undefined) {
         const portrait = portraitPath(def.portrait, `enemies.${id}`, bookError);

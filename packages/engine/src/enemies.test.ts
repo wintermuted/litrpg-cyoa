@@ -12,6 +12,7 @@ import {
   MAX_ENEMY_LEVEL,
   newGame,
   scaleEnemy,
+  scaleStoryEnemy,
 } from './index';
 
 const yaml = `
@@ -248,6 +249,40 @@ describe('stock enemies', () => {
     expect(
       story('{ stock: goblin, level: 3 }', result.stockEnemies).book?.enemies[0].damage,
     ).toEqual({ count: 2, sides: 4, modifier: 3 });
+  });
+
+  it('rescales a story reference from the template while retaining story fields', () => {
+    const [stock] = compileBestiary(yaml.replace('damage: 2\n', 'damage: 2d4-1\n')).stockEnemies;
+    const { book, errors } = story(
+      '{ stock: goblin, level: 3, name: Gate guard, portrait: guard.png, xp: 3 }',
+      [stock],
+      'leveling: { thresholds: [0, 10], pointsPerLevel: 1 }\n',
+    );
+    expect(errors).toEqual([]);
+    if (!book) throw new Error('Expected compiled book');
+    const enemy = {
+      ...book.enemies[0],
+      weak: ['fire'] as const,
+      abilities: [{ kind: 'heal', below: 0.5, amount: 1 }] as const,
+    };
+    const authored = { ...enemy, weak: [...enemy.weak], abilities: [...enemy.abilities] };
+    expect(scaleStoryEnemy(authored, stock, 3)).toBe(authored);
+    expect(scaleStoryEnemy(authored, stock, 2)).toEqual({
+      ...authored,
+      level: 2,
+      hp: 11,
+      attack: 3,
+      defense: 12,
+      damage: { count: 2, sides: 4, modifier: 1 },
+    });
+    expect(authored).toMatchObject({
+      id: 'guard',
+      stockId: 'goblin',
+      portrait: 'guard.png',
+      xp: 3,
+      level: 3,
+      hp: 14,
+    });
   });
 
   it('rejects growth that would make the highest possible damage unsafe', () => {

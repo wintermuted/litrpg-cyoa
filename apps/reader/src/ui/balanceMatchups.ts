@@ -1,6 +1,7 @@
 import {
   MAX_ENEMY_LEVEL,
   scaleEnemy,
+  scaleStoryEnemy,
   type BookDef,
   type EnemyDef,
   type StockEnemy,
@@ -24,8 +25,13 @@ export type Matchup = {
   origin?: string;
 };
 
-export function balanceGroups(books: readonly BookDef[], stockEnemies: readonly StockEnemy[]) {
+export function balanceGroups(
+  books: readonly BookDef[],
+  stockEnemies: readonly StockEnemy[],
+  storyLevel?: number,
+) {
   const levels = Array.from({ length: MAX_ENEMY_LEVEL }, (_, i) => i + 1);
+  const templates = new Map(stockEnemies.map((stock) => [stock.id, stock]));
   return [
     {
       id: 'stock',
@@ -51,16 +57,22 @@ export function balanceGroups(books: readonly BookDef[], stockEnemies: readonly 
           id: `book:${book.slug}`,
           title: book.title,
           columns: origins.map((origin) => origin.name),
-          rows: book.enemies.map((enemy) => ({
-            id: enemy.id,
-            name: enemy.name,
-            matchups: origins.map((origin): Matchup => ({
-              href: storyFightHref(book, enemy, origin.id),
-              source: book,
-              enemy,
-              origin: origin.id,
-            })),
-          })),
+          rows: book.enemies.map((enemy) => {
+            const template = enemy.stockId ? templates.get(enemy.stockId) : undefined;
+            const level = template ? storyLevel : undefined;
+            const opponent =
+              template && level !== undefined ? scaleStoryEnemy(enemy, template, level) : enemy;
+            return {
+              id: enemy.id,
+              name: enemy.name,
+              matchups: origins.map((origin): Matchup => ({
+                href: storyFightHref(book, enemy, origin.id, level),
+                source: book,
+                enemy: opponent,
+                origin: origin.id,
+              })),
+            };
+          }),
         };
       }),
   ];

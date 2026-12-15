@@ -13,6 +13,7 @@ import {
   newGame,
   randomSeed,
   scaleEnemy,
+  scaleStoryEnemy,
   type BookDef,
   type CombatAction,
   type CombatReport,
@@ -22,7 +23,7 @@ import {
 } from '@litrpg-cyoa/engine';
 import type { AudioPlayer } from '../audio/player';
 import { deriveCues, musicFor } from '../audio/cues';
-import { stockFightHref, storyFightHref } from './fightLinks';
+import { stockFightHref, storyFightHref, storyLevelOverride } from './fightLinks';
 import {
   CombatBackdrop,
   CombatEncounter,
@@ -80,6 +81,23 @@ const NO_STOCK_ENEMIES: readonly StockEnemy[] = [];
 const RECORDS_WARNING = 'Battler records could not be saved to this browser.';
 type GauntletRecords = BattlerRecords['gauntlet'];
 
+type Opponent = { book: BookDef; enemy: EnemyDef; stock?: StockEnemy; template?: StockEnemy };
+
+function practiceEnemy({ enemy, stock, template }: Opponent, level: number) {
+  if (stock && level !== 1) return scaleEnemy(stock, level);
+  return template ? scaleStoryEnemy(enemy, template, level) : enemy;
+}
+
+function opponentRecordKey({ book, enemy, stock }: Opponent, level: number, origin?: string) {
+  return practiceRecordKey(
+    book.slug,
+    enemy.id,
+    stock ? level : undefined,
+    origin,
+    storyLevelOverride(enemy, level),
+  );
+}
+
 function practiceSummary(record?: PracticeRecord) {
   if (!record) return 'Not yet fought';
   return `${record.fights} ${record.fights === 1 ? 'fight' : 'fights'} · ${record.wins} ${record.wins === 1 ? 'win' : 'wins'} · ${record.losses} ${record.losses === 1 ? 'loss' : 'losses'} · ${record.escapes} ${record.escapes === 1 ? 'escape' : 'escapes'}`;
@@ -106,17 +124,23 @@ export function BattlerPage({
   battleRevision?: number;
   showBalanceLab?: boolean;
 }) {
-  const entries = useMemo<{ book: BookDef; enemy: EnemyDef; stock?: StockEnemy }[]>(
-    () => [
-      ...books.flatMap((book) => book.enemies.map((enemy) => ({ book, enemy }))),
+  const entries = useMemo<Opponent[]>(() => {
+    const templates = new Map(stockEnemies.map((stock) => [stock.id, stock]));
+    return [
+      ...books.flatMap((book) =>
+        book.enemies.map((enemy) => ({
+          book,
+          enemy,
+          template: enemy.stockId ? templates.get(enemy.stockId) : undefined,
+        })),
+      ),
       ...stockEnemies.map((stock) => ({
         book: STOCK_CHARACTER,
         enemy: scaleEnemy(stock, 1),
         stock,
       })),
-    ],
-    [books, stockEnemies],
-  );
+    ];
+  }, [books, stockEnemies]);
   const stockId = battleParams?.get('stock');
   const battleIndex = entries.findIndex(({ book, enemy, stock }) =>
     stockId
@@ -129,14 +153,16 @@ export function BattlerPage({
   const battleOrigin = battleParams?.get('origin') || undefined;
   const validOrigin =
     !battleOrigin || battleEntry?.book.origins?.some((option) => option.id === battleOrigin);
-  const rawLevel = battleParams?.get('level');
+  const rawLevels = battleParams?.getAll('level') ?? [];
+  const [rawLevel] = rawLevels;
+  const defaultBattleLevel = battleEntry?.enemy.level ?? 1;
   const battleLevel =
-    rawLevel === undefined || rawLevel === null
-      ? 1
-      : /^\d+$/.test(rawLevel)
-        ? Number(rawLevel)
-        : NaN;
-  const validLevel = battleEntry?.stock ? isEnemyLevel(battleLevel) : rawLevel == null;
+    rawLevel === undefined ? defaultBattleLevel : /^\d+$/.test(rawLevel) ? Number(rawLevel) : NaN;
+  const validLevel =
+    rawLevels.length === 0 ||
+    (rawLevels.length === 1 &&
+      !!(battleEntry?.stock || battleEntry?.template) &&
+      isEnemyLevel(battleLevel));
   const battleCharacter = useMemo(
     () => (stockId && battleParams ? decodePracticeCharacter(battleParams) : undefined),
     [stockId, battleParams],
@@ -150,7 +176,7 @@ export function BattlerPage({
   const [selection, setSelection] = useState(() => ({
     index: Math.max(0, battleIndex),
     origin: validOrigin ? (battleOrigin ?? '') : '',
-    level: battleEntry?.stock && validLevel ? battleLevel : 1,
+    level: battleEntry && validLevel ? battleLevel : undefined,
   }));
   const [sourceFilter, setSourceFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -185,9 +211,10 @@ export function BattlerPage({
 
   const entry = selected === undefined ? undefined : entries[selected];
   const origin = selected === selection.index ? selection.origin : '';
-  const level = selected === selection.index ? selection.level : 1;
+  const level =
+    (selected === selection.index ? selection.level : undefined) ?? entry?.enemy.level ?? 1;
   const setupEnemy = useMemo(
-    () => (entry?.stock && level !== 1 ? scaleEnemy(entry.stock, level) : entry?.enemy),
+    () => (entry ? practiceEnemy(entry, level) : undefined),
     [entry, level],
   );
   const inBattle = battleParams !== undefined;
@@ -240,6 +267,8 @@ export function BattlerPage({
   }
 
   if (inBattle) {
+    const query = new URLSearchParams(battleParams);
+    if (battleEntry?.template && battleLevel === defaultBattleLevel) query.delete('level');
     return !inGauntlet &&
       battleEntry &&
       battleSource &&
@@ -251,19 +280,14 @@ export function BattlerPage({
         key={`${battleRevision}:${battleParams}`}
         source={battleSource}
         prepare={battleCharacter ? equipPracticeWeapon : undefined}
-        enemy={battleEntry.stock ? scaleEnemy(battleEntry.stock, battleLevel) : battleEntry.enemy}
+        enemy={practiceEnemy(battleEntry, battleLevel)}
         origin={battleOrigin}
         audio={audio}
         recordsError={recordsError}
-        practice={{ seed: practiceSeed, query: battleParams.toString() }}
+        practice={{ seed: practiceSeed, query: query.toString() }}
         onPracticeFinish={(outcome, rounds, health) => {
           if (battleCharacter) return;
-          const key = practiceRecordKey(
-            battleEntry.book.slug,
-            battleEntry.enemy.id,
-            battleEntry.stock ? battleLevel : undefined,
-            battleOrigin,
-          );
+          const key = opponentRecordKey(battleEntry, battleLevel, battleOrigin);
           updateRecords(recordPractice(records, key, outcome, rounds, health, Date.now()));
         }}
       />
@@ -307,7 +331,8 @@ export function BattlerPage({
           <section className="bestiary" aria-labelledby="bestiary-heading">
             <h2 id="bestiary-heading">Bestiary</h2>
             <p className="muted">
-              Choose a story opponent or a stock enemy with an adjustable level.
+              Choose a story opponent or a stock enemy. Opponents from the stock bestiary have
+              adjustable levels.
             </p>
             <fieldset className="bestiary-filters">
               <legend className="visually-hidden">Filter and sort the bestiary</legend>
@@ -361,17 +386,21 @@ export function BattlerPage({
               <fieldset>
                 <legend className="visually-hidden">Choose a monster</legend>
                 <ul className="bestiary-list">
-                  {visibleOpponents.map(({ book, enemy, stock, index, fights }) => {
-                    const recordLevel = stock ? (selected === index ? level : 1) : undefined;
+                  {visibleOpponents.map((opponent) => {
+                    const { book, enemy, stock, template, index, fights } = opponent;
+                    const recordLevel = selected === index ? level : (enemy.level ?? 1);
                     const recordOrigin = book === entry?.book ? origin : '';
                     const record =
-                      records.practice[
-                        practiceRecordKey(book.slug, enemy.id, recordLevel, recordOrigin)
-                      ];
-                    const setup = stock
-                      ? `Level ${recordLevel}`
-                      : (book.origins?.find((option) => option.id === recordOrigin)?.name ??
-                        (book.origins?.length ? 'Default character' : undefined));
+                      records.practice[opponentRecordKey(opponent, recordLevel, recordOrigin)];
+                    const originName =
+                      book.origins?.find((option) => option.id === recordOrigin)?.name ??
+                      (book.origins?.length ? 'Default character' : undefined);
+                    const setup = [
+                      stock || template ? `Level ${recordLevel}` : undefined,
+                      originName,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ');
                     return (
                       <li key={stock ? `stock:${stock.id}` : `book:${book.slug}:${enemy.id}`}>
                         <button
@@ -381,7 +410,7 @@ export function BattlerPage({
                             setSelection({
                               index,
                               origin: recordOrigin,
-                              level: recordLevel ?? 1,
+                              level: recordLevel,
                             })
                           }
                         >
@@ -464,7 +493,7 @@ export function BattlerPage({
                   </select>
                 </label>
               )}
-              {entry.stock && (
+              {entry.stock || entry.template ? (
                 <label className="battler-origin">
                   Opponent level
                   <select
@@ -477,11 +506,16 @@ export function BattlerPage({
                       (value) => (
                         <option key={value} value={value}>
                           {value}
+                          {entry.template && value === entry.enemy.level ? ' (authored)' : ''}
                         </option>
                       ),
                     )}
                   </select>
                 </label>
+              ) : (
+                <p className="muted">
+                  This story opponent has fixed stats and no adjustable level.
+                </p>
               )}
               {entry.stock && (
                 <PracticeCharacterEditor character={character} onChange={setCharacter} />
@@ -489,6 +523,7 @@ export function BattlerPage({
               <BattleSetup
                 source={entry.book}
                 enemy={setupEnemy}
+                authoredEnemy={entry.enemy}
                 origin={origin}
                 stock={!!entry.stock}
                 character={entry.stock ? customCharacter : undefined}
@@ -496,14 +531,7 @@ export function BattlerPage({
                 record={
                   entry.stock && customCharacter
                     ? undefined
-                    : records.practice[
-                        practiceRecordKey(
-                          entry.book.slug,
-                          setupEnemy.id,
-                          entry.stock ? level : undefined,
-                          origin,
-                        )
-                      ]
+                    : records.practice[opponentRecordKey(entry, level, origin)]
                 }
               />
             </section>
@@ -686,6 +714,7 @@ function GauntletRun({
 export function BattleSetup({
   source,
   enemy,
+  authoredEnemy = enemy,
   origin,
   stock,
   character,
@@ -694,6 +723,7 @@ export function BattleSetup({
 }: {
   source: BookDef;
   enemy: EnemyDef;
+  authoredEnemy?: EnemyDef;
   origin: string;
   stock: boolean;
   character?: PracticeCharacter;
@@ -716,7 +746,7 @@ export function BattleSetup({
   );
   const fightHref = stock
     ? stockFightHref(enemy.id, enemy.level ?? 1, character)
-    : storyFightHref(source, enemy, origin);
+    : storyFightHref(source, authoredEnemy, origin, enemy.level);
 
   return (
     <>

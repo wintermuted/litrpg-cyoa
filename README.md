@@ -74,7 +74,9 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   lightning or poison damage; enemies can be weak to, resist or be immune to an element, and the log calls out
   super-effective, resisted and immune hits. The Sunken Vault's torch is a fire weapon, and its goblin is weak to fire.
 - **Battler** at `#/battler`: pick a story opponent and its book's character
-  or origin, or choose a [stock enemy](docs/story-format.md#combat-encounters) at level 1–10
+  or origin. Story enemies based on [stock templates](docs/story-format.md#combat-encounters)
+  default to their authored level but can be practiced at levels 1–10; inline enemies have fixed stats.
+  Or choose a stock enemy at level 1–10
   with a default practice character who carries a Battle tonic. For stock fights, customize
   maximum health (1–100), strength and dexterity (0–20), starting item quantities (0–10),
   skills, and weapon element. **Reset to default** restores the original loadout.
@@ -99,7 +101,8 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   Unfought portraits are silhouettes and list stats stay unknown until your first fight;
   battle setup always shows the full stats, but elemental weaknesses and resistances appear only after
   your first fight (the Balance lab always lists them). Filters and sorting stay in place when you return
-  from a fight, and reset when you leave Battler or reload. The bestiary tracks practice results by opponent and setup, and Gauntlet tracks finished
+  from a fight, and reset when you leave Battler or reload. The bestiary tracks practice results by opponent and setup,
+  with alternate story enemy levels recorded separately from the authored level. Gauntlet tracks finished
   runs and your personal best. Battler records are stored in this browser and can be
   reset without affecting story or campaign saves.
 - **XP and leveling** from passage rewards and combat victories, with configurable thresholds and a level-up screen to spend stat points.
@@ -140,7 +143,7 @@ select a passage to jump there, or use **Test this fight** on a combat passage t
 open a fresh Battler fight in a new tab with your current origin, if known.
 With `?debug` on, open **Balance lab** from Battler (`/?debug#/battler/lab`)
 to compare seeded win rates and average rounds by stock enemy level and by story
-origin. Each cell links to its practice fight; the lab flags very easy and
+origin at authored levels or a selected level for template-backed enemies. Each cell links to its practice fight; the lab flags very easy and
 near-impossible matchups. Normal readers never see the panel, map, or lab.
 Debug sessions support in-memory undo but never overwrite autosave or its undo history.
 Remove `?debug` to return to normal rolls; forced dice settings are never saved.
