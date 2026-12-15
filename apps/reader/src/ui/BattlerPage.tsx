@@ -10,6 +10,7 @@ import {
   scaleEnemy,
   type BookDef,
   type CombatAction,
+  type CombatReport,
   type EnemyDef,
   type GameState,
   type StockEnemy,
@@ -56,6 +57,7 @@ import {
   type PracticeRecord,
 } from './battlerRecords';
 import { describeEnemyAbility } from './combatEffects';
+import { summarizeFight } from './fightStats';
 
 const NO_STOCK_ENEMIES: readonly StockEnemy[] = [];
 const RECORDS_WARNING = 'Battler records could not be saved to this browser.';
@@ -646,6 +648,39 @@ function PracticeSeed({ seed, query }: { seed: number; query: string }) {
   );
 }
 
+function FightStats({ report }: { report: CombatReport }) {
+  const stats = summarizeFight(report);
+  const hitRate = stats.attacks
+    ? `${Math.round((stats.hits / stats.attacks) * 100)}% (${stats.hits}/${stats.attacks})`
+    : 'No attacks';
+  const rows = [
+    ['Rounds', stats.rounds],
+    ['Your hit rate', hitRate],
+    ['Damage dealt', stats.damageDealt],
+    ['Damage taken', stats.damageTaken],
+    ['Your critical hits', stats.playerCrits],
+    ['Enemy critical hits', stats.enemyCrits],
+    ['Your fumbles', stats.playerFumbles],
+    ['Enemy fumbles', stats.enemyFumbles],
+    ['Best attack roll (d20)', stats.bestRoll ?? 'No attacks'],
+    ['Worst attack roll (d20)', stats.worstRoll ?? 'No attacks'],
+    ['Healing items used', stats.healingItemsUsed],
+  ];
+  return (
+    <section className="fight-stats" aria-labelledby="fight-stats-title">
+      <h3 id="fight-stats-title">Fight stats</h3>
+      <dl>
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 function BattleScreen({
   source,
   enemy,
@@ -805,6 +840,7 @@ function BattleScreen({
                       : `${enemy.name} defeated you`}
                 </h2>
                 <p>Your remaining health: {fight.stats.hp}.</p>
+                {fight.scene.combatReport && <FightStats report={fight.scene.combatReport} />}
                 <div className="toolbar-actions">
                   {seed !== undefined && (
                     <>

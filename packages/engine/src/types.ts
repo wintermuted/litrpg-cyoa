@@ -101,12 +101,23 @@ export interface CombatState extends Combat {
   hp: number;
   round: number;
   log: string[];
+  events?: CombatEvent[];
   statuses?: Record<CombatSide, CombatStatus[]>;
   enemyAbilityState?: {
     windingUp?: true;
     enraged?: true;
     healed?: true;
   };
+}
+
+export type CombatEvent =
+  | { kind: 'attack'; attacker: CombatSide; roll: number; damage?: number }
+  | { kind: 'healing-item' }
+  | { kind: 'status-damage'; side: CombatSide; damage: number };
+
+export interface CombatReport {
+  rounds: number;
+  events: CombatEvent[];
 }
 
 export type CombatAction = { kind: 'attack' | 'defend' | 'flee' } | { kind: 'item'; item: string };
@@ -302,6 +313,7 @@ export interface Scene {
   shop?: string;
   lastRoll?: RollResult;
   combatLog?: string[];
+  combatReport?: CombatReport;
 }
 
 export interface SceneEvalContext {

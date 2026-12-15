@@ -639,6 +639,18 @@ describe('engine', () => {
       expect(checkSave(testBook(), legacy)).toMatchObject({ ok: true });
     });
 
+    it('resumes legacy combat saves without manufacturing a partial combat report', () => {
+      const book = combatBook(COMBAT_YAML.replace('fleeDc: 10', 'fleeDc: 0'));
+      const state = combatAction(book, newGame(book, 1), { kind: 'attack' }, 'min');
+      delete state.combat!.events;
+      const loaded = checkSave(book, state);
+      if (!loaded.ok) throw new Error(loaded.reason);
+      const escaped = combatAction(book, loaded.state, { kind: 'flee' }, 'max');
+      expect(escaped.scene.passageId).toBe('escape');
+      expect(escaped.scene.combatLog?.at(-1)).toContain('Round 2: Flee');
+      expect(escaped.scene.combatReport).toBeUndefined();
+    });
+
     it('migrates mid-fight saves after a book update', () => {
       const old = { ...newGame(book, 1), bookVersion: 'old' };
       const saved = {
