@@ -10,6 +10,9 @@ Status: 💡 idea · 📐 designed · 🚧 in progress · ✅ shipped
 
 ### 1. A branching campaign 🚧
 
+Built as *The Orrery Job* heist campaign on branch `wintermuted-branching-campaign` (not merged
+yet).
+
 **Why.** [The Gull Point Affair](../campaigns/gull-point/campaign.yaml) is a straight line: one
 adventure unlocks the next. The campaign engine already supports several adventures available at
 once (`start` as a list), adventures that close each other, `ending(id)` checks and chained
