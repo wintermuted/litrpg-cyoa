@@ -8,6 +8,8 @@ export function storyFightHref(book: BookDef, enemy: EnemyDef, origin?: string) 
   return `#/battler/fight?${params}`;
 }
 
-export function stockFightHref(stock: string, level: number) {
-  return `#/battler/fight?${new URLSearchParams({ stock, level: String(level) })}`;
+export function stockFightHref(stock: string, level: number, loadout?: string) {
+  const params = new URLSearchParams({ stock, level: String(level) });
+  if (loadout) params.set('loadout', loadout);
+  return `#/battler/fight?${params}`;
 }

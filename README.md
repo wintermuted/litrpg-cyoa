@@ -75,8 +75,11 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   super-effective, resisted and immune hits. The Sunken Vault's torch is a fire weapon, and its goblin is weak to fire.
 - **Battler** at `#/battler`: pick a story opponent and its book's character
   or origin, or choose a [stock enemy](docs/story-format.md#combat-encounters) at level 1–10
-  with a default practice character who carries a Battle tonic. Preview estimated win/loss odds and average rounds
-  from seeded, attack-only practice fights (the simulation never uses items). Then enter a full-screen battlefield with
+  with the default Adventurer or a custom practice character. Customize health, strength,
+  dexterity, starting item counts, known skills, and weapon element, or reset to the default
+  loadout (which includes a Battle tonic). Custom fights don't count toward bestiary records
+  and don't change story opponents or the Gauntlet. Preview estimated win/loss odds and average
+  rounds from seeded, attack-only fights (the simulation never uses items or skills). Then enter a full-screen battlefield with
   the enemy on the field and your commands and health in a bottom panel.
   Copy a single fight's link to share its setup and seed. The same actions with the
   same seed produce the same rolls; choose **Rematch (same dice)** to replay or

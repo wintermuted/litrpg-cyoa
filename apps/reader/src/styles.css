@@ -771,6 +771,7 @@ button.ghost,
   margin-top: 1.25rem;
 }
 
+.practice-loadout select,
 .battler-origin select,
 .bestiary-filters select {
   width: 100%;
@@ -781,6 +782,41 @@ button.ghost,
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 0.5rem;
+}
+
+.practice-loadout {
+  margin-top: 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.practice-loadout summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.practice-loadout fieldset,
+.practice-loadout-element {
+  margin: 0.75rem 0;
+}
+
+.practice-loadout-options,
+.practice-loadout-skills {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: 0.5rem;
+}
+
+.practice-loadout-options label,
+.practice-loadout-element {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.practice-loadout-options input {
+  width: 100%;
+  margin: 0;
 }
 
 .practice-character {

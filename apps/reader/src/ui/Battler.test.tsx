@@ -603,6 +603,85 @@ describe('battler and shared combat controls', () => {
     expect(winPercent(lowLevel)).toBeGreaterThan(winPercent(highLevel));
   });
 
+  it('updates the odds and shares the selected health with the fight, then resets the setup', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const setup = <BattlerPage books={[]} stockEnemies={stockEnemies} />;
+    const originalUrl = window.location.href;
+    const link = () =>
+      container.querySelector<HTMLAnchorElement>('.battle-ready a[href*="stock="]');
+    const winOdds = () =>
+      Number.parseFloat(container.querySelector('.battle-odds dd')!.textContent!);
+    try {
+      act(() => root.render(setup));
+      const defaultOdds = winOdds();
+      const health = container.querySelector<HTMLInputElement>('input[type="range"]')!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+          health,
+          '30',
+        );
+        health.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(winOdds()).toBeGreaterThan(defaultOdds);
+      expect(container.textContent).toContain(
+        'Custom practice fights do not count toward records.',
+      );
+      const params = new URLSearchParams(link()!.getAttribute('href')!.split('?')[1]);
+      expect(params.has('loadout')).toBe(true);
+      params.set('seed', '41');
+
+      const reset = [...container.querySelectorAll('button')].find(
+        (button) => button.textContent === 'Reset to default',
+      );
+      act(() => reset!.click());
+      expect(health.value).toBe('10');
+      expect(winOdds()).toBe(defaultOdds);
+      expect(link()?.getAttribute('href')).toBe('#/battler/fight?stock=wolf&level=1');
+
+      act(() =>
+        root.render(<BattlerPage books={[]} stockEnemies={stockEnemies} battleParams={params} />),
+      );
+      expect(container.textContent).toContain('Your health: 30 / 30');
+      expect(container.textContent).toContain('Seed 41');
+      expect(window.location.hash).toBe(`#/battler/fight?${params}`);
+
+      const recordsBeforeFight = loadBattlerRecords();
+      const button = (label: string) =>
+        [...container.querySelectorAll('button')].find((entry) => entry.textContent === label);
+      for (let round = 0; round < 20 && button('Attack'); round++) {
+        act(() => button('Attack')!.click());
+      }
+      expect(button('Rematch (same dice)')).toBeDefined();
+      expect(loadBattlerRecords()).toEqual(recordsBeforeFight);
+      act(() => button('Rematch (same dice)')!.click());
+      expect(container.textContent).toContain('Your health: 30 / 30');
+      expect(window.location.hash).toBe(`#/battler/fight?${params}`);
+    } finally {
+      act(() => root.unmount());
+      window.history.replaceState(null, '', originalUrl);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    'stock=wolf&loadout=bad',
+    'stock=wolf&loadout=1a2311100&loadout=1a2311100',
+    'book=practice&enemy=rat&loadout=1a2311100',
+    'gauntlet=41&loadout=1a2311100',
+  ])('does not open a battle for an invalid loadout route (%s)', (query) => {
+    const html = renderToStaticMarkup(
+      <BattlerPage
+        books={[source]}
+        stockEnemies={stockEnemies}
+        battleParams={new URLSearchParams(query)}
+      />,
+    );
+    expect(html).toContain('Battle not available');
+  });
+
   it('rejects an unsupported stock battle level instead of starting another fight', () => {
     const battleParams = new URLSearchParams({ stock: 'wolf', level: '0' });
     const html = renderToStaticMarkup(
