@@ -552,15 +552,44 @@ describe('The Orrery Job campaign', () => {
     expect(ghost.inventory.orrery_heart).toBe(1);
   });
 
-  it('finishes the campaign after the gala and closes any lead left open', () => {
-    const one = combos.get('market:invited')!;
-    const started = startAdventure(campaign, books, one, 'gala', 1);
-    const caught = check(started.current!.game, 'min');
-    expect(caught.scene.passageId).toBe('caught');
-    const done = commitAdventure(campaign, books, updateAdventure(started, caught));
-    expect(done.adventures.sergeant.status).toBe('closed');
-    expect(campaignFinished(done)).toBe(true);
-  });
+  it.each([
+    {
+      lead: 'sergeant:squeezed',
+      closedByGala: 'plans',
+      finish: (game: GameState) => path(game, 'servants', 'betrayed'),
+      ending: 'betrayed',
+      closedText: "The architect's plans are locked in the Spire vault, out of reach.",
+    },
+    {
+      lead: 'market:invited',
+      closedByGala: 'sergeant',
+      finish: (game: GameState) => check(game, 'min'),
+      ending: 'caught',
+      closedText: 'Venn is no longer available for a private word.',
+    },
+    {
+      lead: 'plans:copied',
+      closedByGala: 'market',
+      finish: (game: GameState) => check(path(game, 'roof', 'hall', 'smashed', 'prize'), 'max'),
+      ending: 'escape',
+      closedText: 'Mother Sallow has gone to ground. Her stall at the Lantern Market stands empty.',
+    },
+  ])(
+    'closes $closedByGala after the $lead gala route without crediting an unplayed lead',
+    ({ lead, closedByGala, finish, ending, closedText }) => {
+      const one = combos.get(lead)!;
+      expect(one.adventures[closedByGala].status).toBe('available');
+      const started = startAdventure(campaign, books, one, 'gala', 1);
+      const result = finish(started.current!.game);
+      expect(result.scene.passageId).toBe(ending);
+      const done = commitAdventure(campaign, books, updateAdventure(started, result));
+      expect(done.adventures[closedByGala].status).toBe('closed');
+      expect(campaign.adventures.find((adventure) => adventure.id === closedByGala)?.closedText).toBe(
+        closedText,
+      );
+      expect(campaignFinished(done)).toBe(true);
+    },
+  );
 
   it('covers every gala ending and choice from every combination of lead outcomes', () => {
     const starts = [...combos.values()].map((save) => enter(save));
