@@ -28,6 +28,7 @@ import {
   type CombatEvent,
   type CombatSide,
   type CombatState,
+  type CombatStatus,
   type DamageElement,
   type DiceRoll,
   type Effect,
@@ -748,7 +749,16 @@ export function combatAction(
           combat.victory,
           combat.enemyRetreated ? `${enemyList[0].name} fled` : `Defeated ${enemyList[0].name}`,
         )
-      : victory('All enemies defeated');
+      : victory(
+          combat.enemyRetreated || combat.additionalEnemies?.some(({ retreated }) => retreated)
+            ? 'All enemies defeated or retreated'
+            : 'All enemies defeated',
+        );
+  const defeatedEnemy = (index: number) => {
+    const label = labelAt(index);
+    log(`${enemyList.length > 1 ? `Target ${index + 1} (${label}): ` : ''}Defeated ${label}.`);
+    grantXp(index);
+  };
   const defeat = () => {
     log('You were defeated.');
     return finish(
@@ -819,10 +829,7 @@ export function combatAction(
   const enemyStatuses = enemyList.map((_, index) => {
     if (!isActive(index)) return { stunned: false, penalty: 0, strengthBonus: 0, defenseBonus: 0 };
     const status = tick('enemy', index);
-    if (hpAt(index) === 0) {
-      log(`Defeated ${labelAt(index)}.`);
-      grantXp(index);
-    }
+    if (hpAt(index) === 0) defeatedEnemy(index);
     return status;
   });
   if (!activeIndices().length) return completeVictory();
@@ -855,10 +862,7 @@ export function combatAction(
         ...(element === 'physical' ? {} : { element }),
         ...(affinity ? { affinity } : {}),
       });
-      if (hpAt(targetIndex) === 0) {
-        log(`Defeated ${labelAt(targetIndex)}.`);
-        grantXp(targetIndex);
-      }
+      if (hpAt(targetIndex) === 0) defeatedEnemy(targetIndex);
       return true;
     }
     attackRoll(
@@ -1010,7 +1014,7 @@ export function combatAction(
         if (index === 0) combat.enemyRetreated = true;
         else extraAt(index)!.retreated = true;
         log(
-          `Enemy retreat: ${labelAt(index)} fled${enemyList.length > 1 && activeIndices().length ? ' (other enemies remain)' : ''}.`,
+          `${enemyList.length > 1 ? `Target ${index + 1} (${labelAt(index)}): ` : ''}Enemy retreat: ${labelAt(index)} fled${enemyList.length > 1 && activeIndices().length ? ' (other enemies remain)' : ''}.`,
         );
         grantXp(index);
         continue;
@@ -1351,11 +1355,11 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
                     (!ability.healed || supported.healed) &&
                     (c!.round !== 0 || Object.keys(ability).length === 0))));
             return (
-              !!member &&
+              (updated || !!member) &&
               saved.enemy === savedEnemyGroup[index] &&
               Number.isSafeInteger(saved.hp) &&
               saved.hp >= 0 &&
-              (updated || saved.hp <= member.hp) &&
+              (updated || (!!member && saved.hp <= member.hp)) &&
               Array.isArray(saved.statuses) &&
               validCombatStatuses({ player: [], enemy: saved.statuses }) &&
               validAbility &&
@@ -1382,7 +1386,10 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
       (c.events !== undefined && !validCombatEvents(c.events)) ||
       (c.events !== undefined &&
         c.events.some(
-          (event) => event.target !== undefined && event.target >= savedEnemyGroup.length + 1,
+          (event) =>
+            'target' in event &&
+            event.target !== undefined &&
+            event.target > savedEnemyGroup.length,
         )) ||
       typeof s.stats?.hp !== 'number' ||
       !Number.isFinite(s.stats.hp) ||
@@ -1403,15 +1410,18 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
       combat.additionalEnemies = declaredGroup.map((id, index) => {
         const member = book.enemies.find((entry) => entry.id === id)!;
         const saved = c.additionalEnemies?.[index];
-        if (!updated || saved?.enemy === id)
-          return {
-            ...saved!,
-            enemy: id,
-            hp: Math.min(saved!.hp, member.hp),
-          };
+        if (saved?.enemy === id) return { ...saved, hp: Math.min(saved.hp, member.hp) };
         return { enemy: id, hp: member.hp, statuses: [] };
       });
     } else delete combat.additionalEnemies;
+    if (updated && combat.events) {
+      combat.events = combat.events.filter(
+        (event) =>
+          !('target' in event) ||
+          event.target === undefined ||
+          event.target <= declaredGroup.length,
+      );
+    }
     if (c.statuses !== undefined && !validCombatStatuses(c.statuses))
       return { ok: false, reason: 'This save has damaged or incompatible combat status data.' };
     combat.statuses ??= { player: [], enemy: [] };

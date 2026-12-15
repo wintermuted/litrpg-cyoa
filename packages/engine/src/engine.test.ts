@@ -78,6 +78,28 @@ describe('engine', () => {
     expect(turns[1]).toContain('Wolf attack');
   });
 
+  it('initializes new encounter members when loading an older save', () => {
+    const makeBook = (group: string, version: string) => ({
+      ...combatBook(COMBAT_YAML, COMBAT_MD.replace('combat: goblin ->', `combat: ${group} ->`)),
+      version,
+    });
+    const solo = makeBook('goblin', 'solo');
+    const pair = makeBook('goblin + goblin', 'pair');
+    const trio = makeBook('goblin + goblin + goblin', 'trio');
+    const added = checkSave(pair, newGame(solo, 41));
+    expect(added).toMatchObject({
+      ok: true,
+      state: { combat: { additionalEnemies: [{ enemy: 'goblin', hp: 20, statuses: [] }] } },
+    });
+    const pairState = combatAction(pair, newGame(pair, 41), { kind: 'attack', target: 1 }, 'max');
+    const damaged = pairState.combat!.additionalEnemies![0].hp;
+    expect(damaged).toBeLessThan(20);
+    expect(checkSave(trio, pairState)).toMatchObject({
+      ok: true,
+      state: { combat: { additionalEnemies: [{ hp: damaged }, { hp: 20, statuses: [] }] } },
+    });
+  });
+
   it('keeps targeted item statuses and enemy ability state independent', () => {
     const yaml = COMBAT_YAML.replace(
       '  potion: { name: Potion, heal: 4 }',

@@ -139,7 +139,14 @@ export function useCombatFinale(book: BookDef, state: GameState | undefined) {
     const lines = newCombatLines(last.combat.log, log);
     if (state && log && lines.length && lines.length < log.length && !prefersReducedMotion()) {
       const events = combatEvents(lines);
-      const won = events.some((event) => event.kind === 'victory');
+      const terminal = [...events]
+        .reverse()
+        .find(
+          (event) => event.kind === 'victory' || event.kind === 'defeat' || event.kind === 'fled',
+        );
+      const soloKnockout = terminal?.kind === 'victory' && !terminal.retreat && !terminal.group;
+      const retreated = (target: number) =>
+        events.some((event) => event.kind === 'enemy-retreat' && event.target === target);
       const damageTo = (target: number) =>
         events.reduce(
           (sum, event) =>
@@ -151,10 +158,11 @@ export function useCombatFinale(book: BookDef, state: GameState | undefined) {
               : 0),
           0,
         );
-      const enemyHp = won ? 0 : Math.max(0, last.combat.hp - damageTo(0));
+      const enemyHp = soloKnockout ? 0 : Math.max(0, last.combat.hp - damageTo(0));
       const additionalEnemies = last.combat.additionalEnemies?.map((extra, index) => ({
         ...extra,
-        hp: won ? 0 : Math.max(0, extra.hp - damageTo(index + 1)),
+        hp: Math.max(0, extra.hp - damageTo(index + 1)),
+        ...(retreated(index + 1) ? { retreated: true as const } : {}),
         statuses: [],
       }));
       const hp =
@@ -168,6 +176,7 @@ export function useCombatFinale(book: BookDef, state: GameState | undefined) {
           combat: {
             ...last.combat,
             hp: enemyHp,
+            ...(retreated(0) ? { enemyRetreated: true as const } : {}),
             ...(additionalEnemies ? { additionalEnemies } : {}),
             log,
             statuses: { player: [], enemy: [] },

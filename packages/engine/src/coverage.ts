@@ -132,7 +132,9 @@ export function* coverageSteps(
         state.sceneContexts,
         state.combat && {
           ...state.combat,
-          round: [state.combat.enemy, ...(state.combat.enemyGroup ?? [])].map(
+          // Only the search key uses phases; the engine keeps the absolute numeric round.
+          round: undefined,
+          heavyPhases: [state.combat.enemy, ...(state.combat.enemyGroup ?? [])].map(
             (enemyId) => state.combat!.round % (heavyIntervals.get(enemyId) ?? 1),
           ),
           log: [],
@@ -197,7 +199,7 @@ export function* coverageSteps(
             for (const dice of ['max', 'min', undefined] as const)
               add(
                 combatAction(book, state, variant, dice),
-                `${id}: ${action.kind}${detail ? ` ${detail}` : ''}${'target' in variant ? ` target ${variant.target + 1}` : ''} (${dice ?? 'seeded'})`,
+                `${id}: ${action.kind}${detail ? ` ${detail}` : ''}${'target' in variant && variant.target !== undefined ? ` target ${variant.target + 1}` : ''} (${dice ?? 'seeded'})`,
               );
         }
       } else {

@@ -36,6 +36,21 @@ describe('coverage checker', () => {
     expect(report.reachedEndings).toEqual(['lost']);
   });
 
+  it('explores a companion heavy attack on its own cadence', () => {
+    const fight = book(
+      `title: Heavy group
+start: arena
+stats: { hp: 20 }
+enemies:
+  guard: { hp: 100, damage: 1, abilities: [{ kind: heavy, every: 2, damageBonus: 1 }] }
+  captain: { hp: 100, damage: 1, abilities: [{ kind: heavy, every: 3, damageBonus: 20 }] }
+endings: { lost: Defeat }`,
+      `## arena\n{combat: guard + captain -> won | lost}\n## won\nWon.\n## lost\nLost.`,
+    );
+    expect(checkCoverage(fight, { seeds: [1], maxDepth: 3 }).reachedEndings).not.toContain('lost');
+    expect(checkCoverage(fight, { seeds: [1], maxDepth: 4 }).reachedEndings).toContain('lost');
+  });
+
   it('distinguishes status countdowns even when neither combatant can act', () => {
     const fight = book(
       `title: Stun\nstart: arena\nstats: { hp: 10 }\nenemies:\n  guard: { hp: 1 }\nendings: { won: Victory }`,

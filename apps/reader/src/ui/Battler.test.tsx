@@ -11,6 +11,7 @@ import {
   compileBook,
   newGame,
   scaleEnemy,
+  type GameState,
 } from '@litrpg-cyoa/engine';
 import { BattlerPage, BattleSetup } from './BattlerPage';
 import { summarizeFight } from './fightStats';
@@ -22,7 +23,14 @@ import {
   recordPractice,
   saveBattlerRecords,
 } from './battlerRecords';
-import { CombatEncounter, CombatFeedback, CombatLog, healthSteps, newCombatLines } from './Combat';
+import {
+  CombatEncounter,
+  CombatFeedback,
+  CombatLog,
+  healthSteps,
+  newCombatLines,
+  useCombatFinale,
+} from './Combat';
 import { combatEvents } from './combatEffects';
 import {
   applyGauntletReward,
@@ -1220,6 +1228,81 @@ enemies:
       ],
     );
   });
+
+  it('only emits group victory at the end of the encounter', () => {
+    const knockedOut = 'Round 1: Target 1 (Giant rat 1): Defeated Giant rat 1.';
+    expect(combatEvents([knockedOut, 'Round 1: Gained 10 XP.'])).toEqual([]);
+    expect(combatEvents([knockedOut, 'Round 1: You were defeated.'])).toEqual([{ kind: 'defeat' }]);
+    expect(combatEvents([knockedOut, 'Round 1: Flee 19 vs 12: escaped.'])).toEqual([
+      { kind: 'fled' },
+    ]);
+    expect(
+      combatEvents([
+        knockedOut,
+        'Round 1: Gained 10 XP.',
+        'Round 1: Target 2 (Giant rat 2): Enemy retreat: Giant rat 2 fled.',
+        'Round 1: All enemies defeated or retreated.',
+      ]),
+    ).toEqual([
+      { kind: 'enemy-ability', label: 'Enemy retreat' },
+      { kind: 'enemy-retreat', target: 1 },
+      { kind: 'victory', group: true, xp: 10 },
+    ]);
+  });
+
+  it.each(['loss', 'solo retreat', 'group retreat'] as const)(
+    'preserves surviving enemy HP in the finale after %s',
+    (outcome) => {
+      const rat = source.enemies[0];
+      const runner = {
+        ...rat,
+        hp: 20,
+        damage: 0,
+        abilities: [{ kind: 'flee' as const, below: 0.9 }],
+      };
+      const solo = outcome === 'solo retreat';
+      const first = solo ? runner : { ...rat, hp: 1 };
+      const companion = outcome === 'loss' ? { ...rat, hp: 20 } : runner;
+      const book = practiceBook(source, first.id, first, {
+        companions: solo ? [] : [{ ...companion, id: 'companion' }],
+      });
+      const start = newGame(book, 1);
+      const before =
+        outcome === 'group retreat'
+          ? combatAction(book, start, { kind: 'attack', target: 0 }, 'max')
+          : start;
+      const after = combatAction(
+        book,
+        before,
+        { kind: 'attack', target: outcome === 'group retreat' ? 1 : 0 },
+        'max',
+      );
+      expect(after.scene.passageId).toBe(outcome === 'loss' ? 'defeat' : 'victory');
+      if (outcome === 'group retreat')
+        expect(after.scene.combatLog?.at(-1)).toContain('All enemies defeated or retreated.');
+
+      function Finale({ state }: { state: GameState }) {
+        const combat = useCombatFinale(book, state)?.state.combat;
+        const survivor = solo ? combat : combat?.additionalEnemies?.[0];
+        return <output>{survivor?.hp}</output>;
+      }
+
+      vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+      const container = document.createElement('div');
+      const root = createRoot(container);
+      try {
+        act(() => root.render(<Finale state={before} />));
+        act(() => root.render(<Finale state={after} />));
+        const hp = Number(container.textContent);
+        expect(hp).toBeGreaterThan(0);
+        if (outcome === 'loss') expect(hp).toBe(20);
+        else expect(hp).toBeLessThan(20);
+      } finally {
+        act(() => root.unmount());
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 
   it('marks critical hits and fumbles from real combat rounds', () => {
     const book = practiceBook(source, 'rat');
