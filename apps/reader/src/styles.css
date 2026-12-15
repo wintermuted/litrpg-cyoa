@@ -665,6 +665,19 @@ button.ghost,
   margin: 0;
 }
 
+.bestiary .bestiary-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.bestiary-filters label {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
 .bestiary-list {
   list-style: none;
   padding: 0;
@@ -698,14 +711,51 @@ button.ghost,
   border-radius: 6px;
 }
 
-.bestiary-monster > span {
+.bestiary-unknown-portrait {
+  display: grid;
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 6px;
+  background: var(--border);
+}
+
+.bestiary-unknown-portrait::before,
+.bestiary-unknown-portrait img {
+  grid-area: 1 / 1;
+  clip-path: polygon(
+    20% 12%,
+    42% 31%,
+    58% 31%,
+    80% 12%,
+    74% 44%,
+    86% 62%,
+    79% 81%,
+    62% 91%,
+    38% 91%,
+    21% 81%,
+    14% 62%,
+    26% 44%
+  );
+}
+
+.bestiary-unknown-portrait::before {
+  content: '';
+  background: #000;
+}
+
+.bestiary-unknown-portrait img {
+  filter: brightness(0);
+}
+
+.bestiary-monster-details {
   min-width: 0;
   display: grid;
   gap: 0.35rem;
   overflow-wrap: anywhere;
 }
 
-.bestiary-monster span span {
+.bestiary-monster-details > span {
   font-size: 0.875rem;
 }
 
@@ -715,7 +765,8 @@ button.ghost,
   margin-top: 1.25rem;
 }
 
-.battler-origin select {
+.battler-origin select,
+.bestiary-filters select {
   width: 100%;
   min-height: 2.75rem;
   font: inherit;
@@ -1263,9 +1314,38 @@ button.ghost,
   text-align: start;
 }
 
-.battle-result .combat-log h3 {
+.battle-result .combat-log h3,
+.fight-stats h3 {
   margin: 0 0 0.35rem;
   font-size: 1rem;
+}
+
+.fight-stats {
+  margin-block: 1.25rem;
+  text-align: start;
+}
+
+.fight-stats dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  column-gap: 1.25rem;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.fight-stats dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block: 0.3rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.fight-stats dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
 }
 
 .battle-result .combat-log ol {

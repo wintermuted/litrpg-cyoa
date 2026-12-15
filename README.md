@@ -74,7 +74,9 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   the enemy on the field and your commands and health in a bottom panel.
   Copy a single fight's link to share its setup and seed. The same actions with the
   same seed produce the same rolls; choose **Rematch (same dice)** to replay or
-  **New dice** for a fresh seed. Return to Battler to change your setup.
+  **New dice** for a fresh seed. After a single fight, see rounds, damage dealt and
+  taken, hit rate, both sides' critical hits and fumbles, healing items used, and your
+  best and worst natural attack rolls. Return to Battler to change your setup.
   Each fight and rematch restores starting
   stats and inventory; practice never reads or writes story saves, ending collections
   or campaign progress. The arena uses the same combat engine, controls and log as
@@ -82,7 +84,11 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   Or start a **Gauntlet**: five seeded encounters at rising levels. Health, items, and
   reward bonuses carry forward between fights. Fleeing is disabled, and leaving or
   reloading the arena ends the current run. Share the arena URL to replay its lineup.
-  The bestiary tracks practice results by opponent and setup, and Gauntlet tracks finished
+  Filter the bestiary by source and fight status, or sort by name, starting HP or fight count.
+  Undefeated means fought at least once with no losses across levels or origins.
+  Unfought portraits are silhouettes and list stats stay unknown until your first fight;
+  battle setup always shows the full stats. Filters and sorting stay in place when you return
+  from a fight, and reset when you leave Battler or reload. The bestiary tracks practice results by opponent and setup, and Gauntlet tracks finished
   runs and your personal best. Battler records are stored in this browser and can be
   reset without affecting story or campaign saves.
 - **XP and leveling** from passage rewards and combat victories, with configurable thresholds and a level-up screen to spend stat points.

@@ -25,15 +25,39 @@ export function emptyBattlerRecords(): BattlerRecords {
   return { practice: {}, gauntlet: { runs: 0, completed: 0, best: null } };
 }
 
+function practiceOpponentScope(bookSlug: string, enemyId: string, stock: boolean) {
+  return stock ? ['stock', enemyId] : ['book', bookSlug, enemyId];
+}
+
 export function practiceRecordKey(
   bookSlug: string,
   enemyId: string,
   stockLevel: number | undefined,
   origin = '',
 ) {
-  return JSON.stringify(
-    stockLevel === undefined ? ['book', bookSlug, enemyId, origin] : ['stock', enemyId, stockLevel],
-  );
+  return JSON.stringify([
+    ...practiceOpponentScope(bookSlug, enemyId, stockLevel !== undefined),
+    stockLevel ?? origin,
+  ]);
+}
+
+export function practiceOpponentTotals(
+  practice: BattlerRecords['practice'],
+  bookSlug: string,
+  enemyId: string,
+  stock: boolean,
+) {
+  // Match the exact opponent across all stored levels or origins, including retired origins.
+  const prefix = `${JSON.stringify(practiceOpponentScope(bookSlug, enemyId, stock)).slice(0, -1)},`;
+  let fights = 0;
+  let losses = 0;
+  for (const [key, record] of Object.entries(practice)) {
+    if (key.startsWith(prefix)) {
+      fights += record.fights;
+      losses += record.losses;
+    }
+  }
+  return { fights, losses };
 }
 
 export function recordPractice(

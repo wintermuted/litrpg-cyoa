@@ -127,6 +127,7 @@ export function* coverageSteps(
           ...state.combat,
           round: state.combat.round % (heavyIntervals.get(state.combat.enemy) ?? 1),
           log: [],
+          events: undefined,
         },
       ]);
       if (seen.has(key)) continue;
