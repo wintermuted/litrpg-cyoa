@@ -139,7 +139,7 @@ A guard blocks the gate. You have {{gold}} gold.
 {check: dex + 2d6 >= 9 -> inside | caught | Sneak past}
 ```
 
-See [docs/story-format.md](docs/story-format.md) for the full syntax, [books/sunken-vault](books/sunken-vault) for a complete dungeon example and [books/gull-point-light](books/gull-point-light) for a short mystery driven by clues, favors and time instead of combat. Books can be chained into campaigns where decisions carry forward; see [docs/campaign-format.md](docs/campaign-format.md) and [campaigns/gull-point](campaigns/gull-point/campaign.yaml). [campaigns/orrery-job](campaigns/orrery-job/campaign.yaml) is a branching heist where each lead you follow closes another.
+See [docs/story-format.md](docs/story-format.md) for the full syntax, [books/sunken-vault](books/sunken-vault) for a complete dungeon example and [books/gull-point-light](books/gull-point-light) for a short mystery driven by clues, favors and time instead of combat. Books can be chained into campaigns where decisions carry forward; see [docs/campaign-format.md](docs/campaign-format.md) and [campaigns/gull-point](campaigns/gull-point/campaign.yaml). [campaigns/orrery-job](campaigns/orrery-job/campaign.yaml) is a branching heist where each lead you follow closes another. [campaigns/tidewardens](campaigns/tidewardens/campaign.yaml) follows The Sunken Vault with [The Tide Bell](books/sunken-vault-bell), where the chalice, sigil, gold and the chapel guard's trust you carry out of the vault change how the sequel plays.
 
 ## Playtesting
 
