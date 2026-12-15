@@ -473,6 +473,37 @@ describe('battler and shared combat controls', () => {
     }
   });
 
+  it('describes every skill effect in resolution order and animates skill healing', () => {
+    const book = practiceBook(source, source.enemies[0].id);
+    book.skills = [
+      {
+        id: 'heavy_swing',
+        name: 'Heavy swing',
+        description: 'Regain your footing, then swing.',
+        effects: [
+          { kind: 'inflict', status: { kind: 'stun', rounds: 1 } },
+          { kind: 'strike', attackBonus: 0, damageBonus: 2, element: 'frost' },
+          { kind: 'buff', status: { kind: 'fortified', rounds: 2, amount: 3 } },
+          { kind: 'heal', amount: 4 },
+        ],
+      },
+    ];
+    const start = newGame(book, 1, 'fighter');
+    start.stats.hp = 5;
+    const html = renderBattleMarkup(
+      <CombatEncounter book={book} state={start} onAction={() => undefined} />,
+    );
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    expect(container.querySelector('fieldset[aria-label="Skills"] button')?.textContent).toContain(
+      'Heals 4 HP · Grants Fortified (2 rounds, +3 defense) · Strike: +2 damage (Frost damage) · On hit: Inflicts Stun on enemy (1 round)',
+    );
+    const next = combatAction(book, start, { kind: 'skill', skill: 'heavy_swing' }, 'min');
+    const events = combatEvents(newCombatLines(start.combat?.log, next.combat?.log));
+    expect(healthSteps(start.stats.hp, events, 10)).toEqual([9]);
+    expect(next.combat?.events?.map(({ kind }) => kind)).toEqual(['attack', 'attack']);
+  });
+
   it('hides elemental weaknesses until fought and calls out super-effective and resisted hits', () => {
     const enemy = {
       id: 'imp',

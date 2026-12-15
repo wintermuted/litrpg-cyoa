@@ -28,7 +28,7 @@ export {
 } from './engine';
 export { journalView, type JournalView, type JournalLead } from './journal';
 export { npcStanding, knownNpcs } from './standing';
-export { combatSkillAvailability, learnedSkills } from './skills';
+export { combatSkillAvailability, learnedSkills, skillEffects } from './skills';
 export {
   affinityPhrases,
   applyAffinity,
