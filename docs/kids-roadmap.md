@@ -64,6 +64,16 @@ interface?
 | T4.3 Curate word lists and number ranges per skill level   | [#104](https://github.com/wintermuted/litrpg-cyoa/issues/104) | #103          |
 | T4.4 Playtest The Lantern Library                          | [#105](https://github.com/wintermuted/litrpg-cyoa/issues/105) | #103          |
 
+**Prototype findings (#102):**
+
+- Ordinary choices could model an answer-specific first hint, an immediate retry or an opt-in
+  demonstration, and a demonstration after a second miss.
+- Correct and demonstrated outcomes rejoin the same exploration choices without a penalty.
+- The tradeoff was duplicated answer choices and retry routing for each hint. The pilot should keep
+  the immediate retry and shared continuation, and move that plumbing into the exercise component.
+- These are authoring and flow findings. Whether children can recover without help still needs
+  playtesting in #105.
+
 ### F5. Adult skill level and privacy: [#106](https://github.com/wintermuted/litrpg-cyoa/issues/106)
 
 | Task                                             | Issue                                                         | Depends on |
