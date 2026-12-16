@@ -1,10 +1,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 // Vite 5 bundles relative imports in its config but externalizes bare package imports.
 import { compileBestiary, compileBook } from '../../../../packages/engine/src/compile';
 import { compileCampaign } from '../../../../packages/engine/src/campaign';
 import type { BookDef, CampaignDef, StockEnemy } from '@litrpg-cyoa/engine';
 import { MUSIC } from '../audio/catalog';
+
+const coversDir = fileURLToPath(new URL('../../public/covers/', import.meta.url));
+
+function missingArtwork({ artwork }: BookDef['cover'], source: string): string[] {
+  if (!artwork) return [];
+  const file = `${artwork}.webp`;
+  if (fs.statSync(path.join(coversDir, file), { throwIfNoEntry: false })?.isFile()) return [];
+  return [`${source}: 'cover.artwork' names missing bitmap '${file}'`];
+}
 
 /** Reports book audio settings that name tracks missing from the catalog. */
 export function unknownTracks(book: BookDef): string[] {
@@ -81,9 +91,12 @@ export function compileBooks(dir: string): CompileBooksResult {
     result.errors.push(...out.errors);
     result.warnings.push(...out.warnings);
     if (out.book) {
-      const trackErrors = unknownTracks(out.book);
-      result.errors.push(...trackErrors);
-      if (!trackErrors.length) result.books.push(out.book);
+      const errors = [
+        ...unknownTracks(out.book),
+        ...missingArtwork(out.book.cover, `${slug}/book.yaml`),
+      ];
+      result.errors.push(...errors);
+      if (!errors.length) result.books.push(out.book);
     }
   }
   result.books.sort((a, b) => a.title.localeCompare(b.title));
@@ -116,7 +129,11 @@ export function compileCampaigns(dir: string, books: BookDef[]): CompileCampaign
     const out = compileCampaign(slug, fs.readFileSync(yamlPath, 'utf8'), books);
     result.errors.push(...out.errors);
     result.warnings.push(...out.warnings);
-    if (out.campaign) result.campaigns.push(out.campaign);
+    if (out.campaign) {
+      const errors = missingArtwork(out.campaign.cover, `campaigns/${slug}/campaign.yaml`);
+      result.errors.push(...errors);
+      if (!errors.length) result.campaigns.push(out.campaign);
+    }
   }
   result.campaigns.sort((a, b) => a.title.localeCompare(b.title));
   return result;

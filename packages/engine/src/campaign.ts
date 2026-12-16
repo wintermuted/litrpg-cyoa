@@ -1,5 +1,6 @@
 import { parse as parseYaml } from 'yaml';
 import { compileCatalog } from './catalog';
+import { compileCoverArtwork } from './cover';
 import { checkSave, newGame } from './engine';
 import {
   evaluate,
@@ -200,6 +201,7 @@ export function compileCampaign(
   const description = text(meta.description, 'description');
   const catalog = compileCatalog(meta.catalog, err);
   const coverRaw = mapping(meta.cover, 'cover');
+  const artwork = compileCoverArtwork(coverRaw.artwork, err);
   const cover = {
     emoji: typeof coverRaw.emoji === 'string' ? coverRaw.emoji : '🗺️',
     color: typeof coverRaw.color === 'string' ? coverRaw.color : '#3a3f58',
@@ -514,12 +516,18 @@ export function compileCampaign(
     state,
     adventures,
   };
-  // Consequences and catalog metadata are display-only and don't invalidate saves.
+  // Consequences, catalog metadata, and cover artwork don't invalidate saves.
   const version = hash(
     JSON.stringify([content, campaignBooks.map((book) => [book.slug, book.version])]),
   );
   return {
-    campaign: { ...content, consequences, ...(catalog ? { catalog } : {}), version },
+    campaign: {
+      ...content,
+      cover: artwork ? { ...cover, artwork } : cover,
+      consequences,
+      ...(catalog ? { catalog } : {}),
+      version,
+    },
     errors,
     warnings,
   };

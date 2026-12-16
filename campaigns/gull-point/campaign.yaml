@@ -3,6 +3,7 @@ catalog: { genres: [mystery], length: medium, difficulty: challenging }
 author: wintermuted
 description: Two adventures, one investigator. Solve the wreck at Gull Point, then face the Admiralty inquest. What you prove, who trusts you and what you take all carry forward, and one bad bargain closes the inquest for good.
 cover:
+  artwork: moonrise
   emoji: '⚓'
   color: '#33415c'
 start: light

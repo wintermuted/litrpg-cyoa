@@ -3,6 +3,7 @@ catalog: { genres: [fantasy, heist], length: long, difficulty: challenging }
 author: wintermuted
 description: Three nights until the Archon's gala, and three leads worth chasing. Each one you follow closes another, so choose which to chase before you climb the Brass Spire to steal the orrery's heart.
 cover:
+  artwork: orrery
   emoji: '🔭'
   color: '#2e3f4a'
 # Every lead is available from the start. Finishing one closes another, so a crew can follow at

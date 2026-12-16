@@ -3,6 +3,7 @@ author: wintermuted
 description: A month after the wreck, the Admiralty sits in judgment of the Marigold's insurance claim. Everything you found at Gull Point is evidence now, and so is everything you missed.
 campaignOnly: true
 cover:
+  artwork: moonrise
   emoji: "⚖️"
   color: "#4a3b2a"
 start: chamber

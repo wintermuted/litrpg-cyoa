@@ -3,6 +3,7 @@ author: wintermuted
 description: A lead for The Orrery Job. The Brass Spire's architect keeps its floor plans in her drafting house. Copy them quietly, or take them and run.
 campaignOnly: true
 cover:
+  artwork: orrery
   emoji: "📐"
   color: "#3b4a5c"
 start: drafting_house

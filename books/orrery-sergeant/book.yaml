@@ -3,6 +3,7 @@ author: wintermuted
 description: A lead for The Orrery Job. A sergeant of the Spire Guard owes money to the wrong people. Help her or squeeze her.
 campaignOnly: true
 cover:
+  artwork: orrery
   emoji: "🍺"
   color: "#5c3b2e"
 start: tavern

@@ -26,6 +26,25 @@ import {
 } from '@litrpg-cyoa/engine';
 import { compileBooks, compileCampaigns } from './compileBooks';
 
+it('reports missing cover bitmaps with the authored source location', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cyoa-cover-'));
+  try {
+    const bookDir = join(dir, 'trail');
+    mkdirSync(bookDir);
+    writeFileSync(join(bookDir, 'story.md'), '## start\nYou found the trail.');
+    writeFileSync(
+      join(bookDir, 'book.yaml'),
+      'title: Trail\nstart: start\ncover: { artwork: no-such-cover }\n',
+    );
+    expect(compileBooks(dir)).toMatchObject({
+      books: [],
+      errors: ["trail/book.yaml: 'cover.artwork' names missing bitmap 'no-such-cover.webp'"],
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 it('preserves kids metadata and reports an invalid audience with its source location', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cyoa-audience-'));
   try {
