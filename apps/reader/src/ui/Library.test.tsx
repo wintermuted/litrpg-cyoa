@@ -1,9 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { renderToStaticMarkup } from 'react-dom/server';
+// @vitest-environment jsdom
+
+import { act, type ComponentProps } from 'react';
+import { createRoot } from 'react-dom/client';
 import {
   choose,
   commitAdventure,
-  compileBestiary,
   compileBook,
   compileCampaign,
   newCampaign,
@@ -12,6 +13,7 @@ import {
   updateAdventure,
 } from '@litrpg-cyoa/engine';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import stockEnemies from 'virtual:bestiary';
 import { Library } from './Library';
 import { generateDelve } from './delve';
 import { DELVE_STORAGE_KEY, delveSummary, recordDelve, saveDelve } from './delveStorage';
@@ -39,10 +41,6 @@ const compiled = compileCampaign(
 );
 if (!compiled.campaign) throw new Error(compiled.errors.join('\n'));
 const campaign = compiled.campaign;
-const { stockEnemies, errors } = compileBestiary(
-  readFileSync(new URL('../../../../books/bestiary.yaml', import.meta.url), 'utf8'),
-);
-if (errors.length) throw new Error(errors.join('\n'));
 
 const move = (definition: typeof book, state: ReturnType<typeof newGame>) =>
   choose(definition, state, state.scene.choices[0].id);
@@ -55,27 +53,105 @@ const pending = updateAdventure(started, move(adventure, crossing));
 const records = { runs: 0, cleared: 0, best: null };
 const dungeon = generateDelve(stockEnemies, 0);
 
-const renderLibrary = () =>
-  renderToStaticMarkup(
-    <Library books={books} campaigns={[campaign]} stockEnemies={stockEnemies} />,
+let container: HTMLDivElement;
+let root: ReturnType<typeof createRoot>;
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  container = document.createElement('div');
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+function renderLibrary(props: Partial<ComponentProps<typeof Library>> = {}) {
+  act(() =>
+    root.render(
+      <Library books={books} campaigns={[campaign]} stockEnemies={stockEnemies} {...props} />,
+    ),
   );
+  return container.innerHTML;
+}
+
 const shelf = (html: string) =>
   /<section aria-labelledby="continue-playing-heading">.*?<\/section>/.exec(html)?.[0];
 
-describe('Continue playing shelf', () => {
-  let storage: Map<string, string>;
+describe('Library filters', () => {
+  const tagged = {
+    ...book,
+    catalog: { genres: ['mystery', 'dark-fantasy'], length: 'short' as const },
+  };
+  const kidsBook = {
+    ...makeBook('fox', 'The Fox'),
+    audience: 'kids' as const,
+    catalog: { genres: ['cozy'] },
+  };
 
-  beforeEach(() => {
-    storage = new Map();
-    const localStorage = {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => storage.set(key, value),
+  it('combines filters, preserves resume links, and restores both shelves when cleared', () => {
+    writeSave(book.slug, '2', road);
+    writeCampaign(campaign.slug, updateAdventure(started, crossing));
+    const taggedCampaign = {
+      ...campaign,
+      catalog: { genres: ['mystery'], length: 'medium' as const, difficulty: 'easy' as const },
     };
-    vi.stubGlobal('localStorage', localStorage);
-    vi.stubGlobal('window', { localStorage });
-  });
-  afterEach(() => vi.unstubAllGlobals());
+    renderLibrary({ books: [tagged, otherBook, adventure], campaigns: [taggedCampaign] });
+    function select(name: string, value: string) {
+      const control = container.querySelector<HTMLSelectElement>(`select[name="${name}"]`)!;
+      act(() => {
+        control.value = value;
+        control.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    }
+    const status = () => container.querySelector('[role="status"]')?.textContent;
+    const untaggedLink = () => container.querySelector('[href="#/book/river?new"]');
+    const campaignLink = () => container.querySelector('[href="#/campaign/journey"]');
 
+    select('type', 'book');
+    expect(untaggedLink()).not.toBeNull();
+    expect(campaignLink()).toBeNull();
+    select('genre', 'dark-fantasy');
+    expect(untaggedLink()).toBeNull();
+    expect(status()).toBe('1 title');
+    select('length', 'medium');
+    expect(status()).toContain('No books or campaigns match');
+    select('length', 'short');
+    expect(status()).toBe('1 title');
+    select('difficulty', 'easy');
+    expect(status()).toContain('No books or campaigns match');
+    expect(shelf(container.innerHTML)).toContain('href="#/book/trail?slot=2"');
+    expect(shelf(container.innerHTML)).toContain('href="#/campaign/journey/play"');
+
+    act(() => container.querySelector<HTMLButtonElement>('.library-filters button')!.click());
+    expect(status()).toBe('3 titles');
+    expect(untaggedLink()).not.toBeNull();
+    expect(campaignLink()).not.toBeNull();
+  });
+
+  it('offers only main-shelf metadata and keeps untagged books and campaigns visible initially', () => {
+    const html = renderLibrary({
+      books: [tagged, otherBook, kidsBook, { ...adventure, catalog: { genres: ['hidden'] } }],
+    });
+    expect(html).toContain('value="dark-fantasy"');
+    expect(html).toContain('value="campaign"');
+    expect(html).toContain('href="#/book/river?new"');
+    expect(html).toContain('href="#/campaign/journey"');
+    expect(html).toContain('Clear filters');
+    expect(html).not.toContain('value="cozy"');
+    expect(html).not.toContain('value="hidden"');
+    expect(html).not.toContain('href="#/book/fox');
+
+    const kidsHtml = renderLibrary({ books: [tagged, kidsBook], kids: true });
+    expect(kidsHtml).toContain('href="#/book/fox?new"');
+    expect(kidsHtml).not.toContain('Browse the Library');
+    expect(kidsHtml).not.toContain('href="#/campaign/journey"');
+  });
+});
+
+describe('Continue playing shelf', () => {
   it('links to the saved book slot, current campaign adventure, and matching Delve seed', () => {
     writeSave(book.slug, AUTOSAVE, done);
     writeSave(book.slug, '2', road);
@@ -128,9 +204,9 @@ describe('Continue playing shelf', () => {
     });
     writeSave(book.slug, '2', missingPassage(road));
     writeCampaign(campaign.slug, updateAdventure(started, missingPassage(crossing)));
-    storage.set(DELVE_STORAGE_KEY, '{bad json');
-    const before = [...storage];
+    localStorage.setItem(DELVE_STORAGE_KEY, '{bad json');
+    const before = Object.entries(localStorage);
     expect(shelf(renderLibrary())).toBeUndefined();
-    expect([...storage]).toEqual(before);
+    expect(Object.entries(localStorage)).toEqual(before);
   });
 });

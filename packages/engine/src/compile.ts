@@ -6,6 +6,7 @@ import {
   parseDocument,
   stringify as stringifyYaml,
 } from 'yaml';
+import { compileCatalog } from './catalog';
 import { evaluate, FUNCTIONS, nameArg, parseExpr, splitRef, walkExpr } from './expr';
 import { parsePassages, walkNodes } from './passage';
 import { isBuffKind, isDebuffKind, positiveWhole } from './statuses';
@@ -461,6 +462,7 @@ export function compileBook(
   const title = text('title');
   const author = text('author', '');
   const description = text('description', '');
+  const catalog = compileCatalog(meta.catalog, (msg) => err('book.yaml', msg));
   const start = text('start');
   if (Object.hasOwn(meta, 'audience') && meta.audience !== 'kids' && meta.audience !== 'general') {
     const key = isMap(document.contents)
@@ -1361,6 +1363,7 @@ export function compileBook(
     book: {
       ...content,
       audience,
+      ...(catalog ? { catalog } : {}),
       ...(audio ? { audio } : {}),
       version: hash(JSON.stringify(content)),
     },

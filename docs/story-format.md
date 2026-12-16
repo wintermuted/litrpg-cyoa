@@ -23,6 +23,7 @@ shows each passage in full without a typing animation.
 title: The Sunken Vault # required
 author: wintermuted
 description: Shown on the library card.
+catalog: { genres: [fantasy, dungeon-crawl], length: short, difficulty: easy }
 cover: { emoji: '🗝️', color: '#2f3b5c' }
 start: chapel # required: the first passage id
 player:
@@ -53,6 +54,17 @@ Stats, items and flags share one namespace, so an id can only be used once. Ids 
 Set `campaignOnly: true` to hide a book from the library's book list so it can be reached
 only through a [campaign](campaign-format.md), for example a sequel that imports earlier
 decisions.
+
+`catalog` is optional metadata for browsing the main Library. Each field is optional:
+
+- `genres`: a list of unique lowercase tags (letters and digits, with hyphens between words).
+  Reuse existing tags when they fit.
+- `length`: `short`, `medium`, or `long`. Estimate a typical playthrough, not the size of all branches.
+- `difficulty`: `easy`, `standard`, or `challenging`. This describes the expected challenge; it
+  does not change gameplay.
+
+Entries without a field still appear unless that field is filtered. Catalog edits do not affect
+save compatibility, and the Kids' Adventures shelf does not use these filters.
 
 The optional `portrait` on the player or an enemy points to an image under `apps/reader/public/`.
 Use a relative AVIF, JPEG, PNG or WebP path. The reader shows the player portrait on the character

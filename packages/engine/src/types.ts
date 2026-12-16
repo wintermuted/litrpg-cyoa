@@ -336,6 +336,16 @@ export const KIDS_SKILL_LEVELS = ['level-1', 'level-2'] as const;
 export type KidsSkillLevel = (typeof KIDS_SKILL_LEVELS)[number];
 export const DEFAULT_KIDS_SKILL_LEVEL: KidsSkillLevel = 'level-1';
 
+export const CATALOG_LENGTHS = ['short', 'medium', 'long'] as const;
+export const CATALOG_DIFFICULTIES = ['easy', 'standard', 'challenging'] as const;
+
+/** Browse metadata; does not affect gameplay or save compatibility. */
+export interface CatalogMetadata {
+  genres?: string[];
+  length?: (typeof CATALOG_LENGTHS)[number];
+  difficulty?: (typeof CATALOG_DIFFICULTIES)[number];
+}
+
 export interface BookDef {
   slug: string;
   title: string;
@@ -362,6 +372,7 @@ export interface BookDef {
   audio?: BookAudio;
   /** Compiled books default to general; synthetic books may omit it. */
   audience?: 'general' | 'kids';
+  catalog?: CatalogMetadata;
   /** Runtime reader preference, not authored content or saved game state. */
   kidsSkillLevel?: KidsSkillLevel;
   /** Hidden from the library shelf; the book is meant to be played inside a campaign. */
@@ -520,6 +531,7 @@ export interface CampaignDef {
   title: string;
   author: string;
   description: string;
+  catalog?: CatalogMetadata;
   cover: { emoji: string; color: string };
   /** Adventures available when the campaign begins. */
   start: string[];

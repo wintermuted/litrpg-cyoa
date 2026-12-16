@@ -14,6 +14,36 @@ import {
 const errorsFor = (md: string, yaml = TEST_YAML) => compileFixture(yaml, md).errors.join('\n');
 
 describe('book compiler', () => {
+  it('keeps catalog metadata separate from the book save version', () => {
+    const untagged = compileFixture().book;
+    const result = compileFixture(
+      `catalog: { genres: [mystery, dark-fantasy], length: short, difficulty: easy }\n${TEST_YAML}`,
+      TEST_MD,
+    );
+    expect(result.errors).toEqual([]);
+    expect(untagged?.catalog).toBeUndefined();
+    expect(result.book?.catalog).toEqual({
+      genres: ['mystery', 'dark-fantasy'],
+      length: 'short',
+      difficulty: 'easy',
+    });
+    expect(result.book?.version).toBe(untagged?.version);
+  });
+
+  it.each([
+    ['null', "'catalog' must be a mapping"],
+    ['{ genres: mystery }', "'catalog.genres' must be a list"],
+    ['{ genres: [Dark-Fantasy] }', "'catalog.genres' must be a list"],
+    ['{ genres: [mystery, mystery] }', "'catalog.genres' must not contain duplicate tags"],
+    ['{ length: 10 }', "'catalog.length' must be one of"],
+    ['{ difficulty: null }', "'catalog.difficulty' must be one of"],
+    ['{ genre: [mystery] }', "Unknown catalog field 'genre'"],
+  ])('rejects malformed catalog metadata %s', (catalog, message) => {
+    const result = compileFixture(`catalog: ${catalog}\n${TEST_YAML}`, TEST_MD);
+    expect(result.book).toBeUndefined();
+    expect(result.errors.join('\n')).toContain(`test-book/book.yaml: ${message}`);
+  });
+
   it('defaults the audience to general without changing the saved book version', () => {
     const defaultBook = compileFixture().book;
     expect(defaultBook?.audience).toBe('general');
