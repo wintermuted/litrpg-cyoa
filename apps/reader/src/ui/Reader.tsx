@@ -28,6 +28,7 @@ import { Journal } from './Journal';
 import { StoryMap } from './StoryMap';
 import { Shop } from './Shop';
 import { LearningInteraction } from './LearningInteraction';
+import { ReadAloudButton, speechText } from './ReadAloud';
 import { Typewriter } from './Typewriter';
 import { RunIdentity, SeededRunForm } from './SeededRun';
 import { clearSeededRunLink, readSeededRun } from './seededRuns';
@@ -233,6 +234,18 @@ export function Reader({
     [state?.scene.markdown],
   );
   const passageKey = `${state?.scene.passageId}\u0000${html}`;
+  const choiceList = state?.scene.choices
+    .filter((c) => !c.locked)
+    .map((c) => c.text)
+    .join('\n');
+  const showsChoices = !!state && !state.combat && !state.scene.learning && !!choiceList;
+  const passageSpeech = useMemo(() => {
+    if (!kids) return '';
+    const story = speechText(html);
+    if (!showsChoices || !choiceList) return story;
+    const options = choiceList.split('\n').map(speechText);
+    return `${story} You can choose: ${options.join('. Or, ')}.`;
+  }, [kids, html, showsChoices, choiceList]);
   const [typedPassage, setTypedPassage] = useState<string>();
   const instantText = kids || reducedMotion;
   const textRevealed = instantText || typedPassage === passageKey;
@@ -568,7 +581,14 @@ export function Reader({
           />
         )}
         {finale ? null : instantText ? (
-          <article className="passage" dangerouslySetInnerHTML={{ __html: html }} />
+          <>
+            {kids && (
+              <ReadAloudButton text={passageSpeech} className="read-aloud-passage">
+                Read to me
+              </ReadAloudButton>
+            )}
+            <article className="passage" dangerouslySetInnerHTML={{ __html: html }} />
+          </>
         ) : (
           <Typewriter html={html} skip={textRevealed} onDone={finishTyping} />
         )}

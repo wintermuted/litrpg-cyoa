@@ -386,7 +386,8 @@ button.ghost,
   margin: 0 0 2rem;
 }
 
-.kids-skill-level {
+.kids-skill-level,
+.kids-read-aloud {
   display: grid;
   justify-items: start;
   gap: 0.5rem;
@@ -394,7 +395,9 @@ button.ghost,
 }
 
 .kids-skill-level h2,
-.kids-skill-level p {
+.kids-skill-level p,
+.kids-read-aloud h2,
+.kids-read-aloud p {
   margin: 0;
 }
 
@@ -567,6 +570,20 @@ button.ghost,
 .kids-reader .passage {
   font-size: 1.25rem;
   overflow-wrap: anywhere;
+}
+
+.read-aloud {
+  gap: 0.4rem;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+
+.read-aloud-passage {
+  margin-top: 1rem;
+}
+
+.learning-actions:empty {
+  display: none;
 }
 
 .kids-mode :is(button, .button, select) {

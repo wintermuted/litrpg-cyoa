@@ -37,6 +37,11 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   in this browser. Progress includes the current story state and bounded Undo snapshots; entered
   answers, accounts, child identifiers and analytics are not stored or collected. Reading-setting
   changes made in Kids' Adventures apply for the visit and are not saved. There is no backend.
+  **Read-aloud** 🔊 buttons read the story and its choices, clues, the word being built and math
+  problems when a child taps them. They use the browser's built-in speech with an on-device English
+  voice only, so no text is sent online and nothing extra is stored. They follow the Sound on/off
+  setting and are hidden when sound is off or the browser has no on-device voice; the kids shelf
+  tells a grown-up which applies.
   See the [Kids' Adventures roadmap](https://github.com/wintermuted/litrpg-cyoa/blob/5649874ab4b509dd607f3bf0d4b45b323a74e058/docs/kids-roadmap.md).
 - **Reading settings** for app-wide text size, line spacing, light/dark/sepia themes and reduced
   motion. Theme and motion follow your system preference by default and update when it changes.

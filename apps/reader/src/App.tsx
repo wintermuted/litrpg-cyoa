@@ -15,6 +15,8 @@ import { CONTENT_ID, scrollContentToTop } from './ui/layout';
 import { SoundSettings } from './ui/SoundSettings';
 import { readKidsSkillLevel, writeKidsSkillLevel, type KidsSkillLevel } from './ui/kidsSettings';
 import { AudioPlayer } from './audio/player';
+import { ReadAloud } from './audio/speech';
+import { ReadAloudProvider } from './ui/ReadAloud';
 import { readAudioSettings, writeAudioSettings, type AudioSettings } from './audio/audioSettings';
 import {
   readReadingSettings,
@@ -76,6 +78,7 @@ export function App() {
   const [sound, setSound] = useState(readAudioSettings);
   const [runSlot, setRunSlot] = useState<HTMLDivElement | null>(null);
   const [audio] = useState(() => new AudioPlayer(import.meta.env.BASE_URL));
+  const [speaker] = useState(() => new ReadAloud());
   useEffect(() => audio.setSettings(sound.settings), [audio, sound.settings]);
   useEffect(() => {
     window.addEventListener('pointerdown', audio.unlock, true);
@@ -133,7 +136,7 @@ export function App() {
     }
   }, [inLibrary, kidsShelf]);
 
-  return (
+  const app = (
     <div className={inKids ? 'app kids-mode' : 'app'}>
       {!inBattle && (
         <header className="topbar">
@@ -251,5 +254,10 @@ export function App() {
         </footer>
       )}
     </div>
+  );
+  return (
+    <ReadAloudProvider speaker={speaker} soundOn={sound.settings.enabled}>
+      {app}
+    </ReadAloudProvider>
   );
 }

@@ -244,4 +244,35 @@ describe("Kids' Adventures", () => {
     click('Watch the river');
     expect(passage()).toContain('You find its nest.');
   });
+
+  it('reads the story and choices aloud with an on-device voice and stores nothing new', () => {
+    const speak = vi.fn();
+    vi.stubGlobal('speechSynthesis', {
+      getVoices: () => [{ lang: 'en-US', localService: true, default: true }],
+      speak,
+      cancel: vi.fn(),
+      addEventListener: vi.fn(),
+    });
+    vi.stubGlobal(
+      'SpeechSynthesisUtterance',
+      class {
+        constructor(readonly text: string) {}
+      },
+    );
+    act(() => root.unmount());
+    root = createRoot(container);
+    act(() => root.render(<App />));
+    navigate(shelfLink());
+    expect(container.querySelector('.kids-read-aloud')?.textContent).toContain(
+      'nothing is sent online',
+    );
+    navigate(bookLink());
+    click('Read to me');
+    expect(speak.mock.calls[0][0].text).toBe(
+      'A bird calls. You can choose: Follow the bird. Or, Visit the stream.',
+    );
+    expect(Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))).toEqual([
+      'litrpg-cyoa:little-trail:auto',
+    ]);
+  });
 });

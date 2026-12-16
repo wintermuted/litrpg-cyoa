@@ -3,9 +3,11 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { compileBook, continueLearning, newGame, submitLearningAnswer } from '@litrpg-cyoa/engine';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { ReadAloud } from '../audio/speech';
 import { CountAnswer } from './CountAnswer';
 import { LearningInteraction } from './LearningInteraction';
+import { ReadAloudProvider, speechText } from './ReadAloud';
 
 const compiled = compileBook('learning-test', 'title: Shell Trail\nstart: start', [
   {
@@ -30,26 +32,57 @@ describe('learning interactions', () => {
   let node: HTMLDivElement;
   let root: Root;
   let state: ReturnType<typeof newGame>;
+  let speaker: ReadAloud | undefined;
+  let soundOn = true;
+  let synth: {
+    getVoices: () => SpeechSynthesisVoice[];
+    speak: Mock;
+    cancel: Mock;
+  };
 
   const render = () => {
     act(() =>
       root.render(
-        <LearningInteraction
-          key={state.scene.passageId}
-          book={book}
-          state={state}
-          onAnswer={(answer) => {
-            state = submitLearningAnswer(book, state, answer);
-            render();
-          }}
-          onContinue={() => {
-            state = continueLearning(book, state);
-            render();
-          }}
-        />,
+        <ReadAloudProvider speaker={speaker} soundOn={soundOn}>
+          <LearningInteraction
+            key={state.scene.passageId}
+            book={book}
+            state={state}
+            onAnswer={(answer) => {
+              state = submitLearningAnswer(book, state, answer);
+              render();
+            }}
+            onContinue={() => {
+              state = continueLearning(book, state);
+              render();
+            }}
+          />
+        </ReadAloudProvider>,
       ),
     );
   };
+  const withSpeech = () => {
+    const voices = [
+      {
+        lang: 'en-US',
+        localService: true,
+        default: true,
+      } as SpeechSynthesisVoice,
+    ];
+    synth = { getVoices: () => voices, speak: vi.fn(), cancel: vi.fn() };
+    speaker = new ReadAloud(
+      synth as unknown as SpeechSynthesis,
+      class {
+        constructor(readonly text: string) {}
+      } as unknown as typeof SpeechSynthesisUtterance,
+      ['en-US'],
+    );
+  };
+  const spoken = () => synth.speak.mock.calls.map(([utterance]) => utterance.text as string);
+  const button = (text: string) =>
+    [...node.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes(text),
+    );
   const click = (selector: string) => {
     const button = node.querySelector<HTMLButtonElement>(selector);
     if (!button) throw new Error(`Missing button: ${selector}`);
@@ -68,6 +101,58 @@ describe('learning interactions', () => {
   afterEach(() => {
     if (root) act(() => root.unmount());
     vi.unstubAllGlobals();
+    speaker = undefined;
+    soundOn = true;
+  });
+
+  it('shows no read-aloud buttons without a voice or when sound is off', () => {
+    start();
+    expect(node.querySelector('.read-aloud')).toBeNull();
+    act(() => root.unmount());
+    withSpeech();
+    soundOn = false;
+    start();
+    click('button[aria-label="Letter c"]');
+    expect(node.querySelector('.read-aloud')).toBeNull();
+  });
+
+  it('reads the built word, never the hidden answer, and Enter on it does not submit', () => {
+    withSpeech();
+    start();
+    expect(button('Hear my word')).toBeUndefined();
+    click('button[aria-label="Letter c"]');
+    click('button[aria-label="Letter a"]');
+    click('button[aria-label="Letter t"]');
+    const hear = button('Hear my word')!;
+    key(hear, 'Enter');
+    expect(state.scene.passageId).toBe('start');
+    act(() => hear.click());
+    expect(spoken()).toEqual(['cat']);
+    expect(hear.textContent).toContain('Stop reading');
+    act(() => hear.click());
+    expect(hear.textContent).toContain('Hear my word');
+    expect(synth.cancel).toHaveBeenCalled();
+  });
+
+  it('reads clues and the math problem aloud', () => {
+    withSpeech();
+    start();
+    click('button[aria-label="Letter m"]');
+    click('button[aria-label="Letter a"]');
+    click('button[aria-label="Letter c"]');
+    click('.learning-submit');
+    act(() => button('Hear the clue')!.click());
+    expect(spoken().at(-1)).toBe('Good try! Here’s a clue: Listen for /k/.');
+    state = submitLearningAnswer(book, state, 'cat');
+    render();
+    act(() => button('Hear the problem')!.click());
+    expect(spoken().at(-1)).toBe('7 shells, with 2 taken away. 7 minus 2 equals what?');
+  });
+
+  it('turns passage HTML into speech without emoji or images loading', () => {
+    expect(
+      speechText('<p>🏮 Build <strong>map</strong>.</p><p>Pip waits.<img src="x.png" alt=""></p>'),
+    ).toBe('Build map. Pip waits.');
   });
 
   it('builds and submits a word with the keyboard', () => {

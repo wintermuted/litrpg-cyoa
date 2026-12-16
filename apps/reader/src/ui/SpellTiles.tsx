@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { ReadAloudButton, isReadAloud } from './ReadAloud';
 
 export interface SpellTilesProps {
   tiles: string[];
@@ -74,7 +75,7 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
       if (last < 0) return;
       event.preventDefault();
       remove(last);
-    } else if (event.key === 'Enter' && full) {
+    } else if (event.key === 'Enter' && full && !isReadAloud(event.target)) {
       event.preventDefault();
       submit();
     }
@@ -134,6 +135,11 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
           </li>
         ))}
       </ol>
+      {shown && (
+        <div className="learning-actions">
+          <ReadAloudButton text={solution}>Hear the word</ReadAloudButton>
+        </div>
+      )}
       {!shown && (
         <>
           <ul className="spell-bank" aria-label="Letter tiles">
@@ -172,6 +178,7 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
             >
               Check my word
             </button>
+            <ReadAloudButton text={letters.join('')}>Hear my word</ReadAloudButton>
             <button
               type="button"
               className="ghost"
