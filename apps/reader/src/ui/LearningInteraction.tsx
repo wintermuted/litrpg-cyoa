@@ -80,7 +80,12 @@ export function LearningInteraction({
       </div>
       {reveal && (
         <div className="learning-actions">
-          <button type="button" ref={continueButton} className="learning-submit" onClick={onContinue}>
+          <button
+            type="button"
+            ref={continueButton}
+            className="learning-submit"
+            onClick={onContinue}
+          >
             Continue the story
           </button>
         </div>

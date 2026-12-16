@@ -7,13 +7,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CountAnswer } from './CountAnswer';
 import { LearningInteraction } from './LearningInteraction';
 
-const compiled = compileBook(
-  'learning-test',
-  'title: Shell Trail\nstart: start',
-  [
-    {
-      file: 'story.md',
-      text: `## start
+const compiled = compileBook('learning-test', 'title: Shell Trail\nstart: start', [
+  {
+    file: 'story.md',
+    text: `## start
 Mina points to a cat.
 {spell: cat -> garden | tiles: t a c | distractors: m s | hint: Listen for /k/. | hint: Listen for /a/ in the middle. | reveal: Mina arranges the letters for you.}
 
@@ -24,9 +21,8 @@ Mina sets out some shells.
 ## shore
 The path opens!
 `,
-    },
-  ],
-);
+  },
+]);
 if (!compiled.book) throw new Error(compiled.errors.join('\n'));
 const book = compiled.book;
 

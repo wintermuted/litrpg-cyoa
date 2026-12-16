@@ -145,9 +145,9 @@ describe("Kids' Adventures", () => {
     click('Visit the stream');
     expect(container.querySelector('.learning h2')?.textContent).toBe('Count and answer');
     for (let attempt = 0; attempt < 3; attempt++) {
-      const one = Array.from(container.querySelectorAll<HTMLButtonElement>('.number-pad button')).find(
-        (button) => button.textContent === '1',
-      );
+      const one = Array.from(
+        container.querySelectorAll<HTMLButtonElement>('.number-pad button'),
+      ).find((button) => button.textContent === '1');
       if (!one) throw new Error('Missing number 1');
       act(() => one.click());
       click('Check my answer');
@@ -158,7 +158,9 @@ describe("Kids' Adventures", () => {
         );
       }
     }
-    expect(container.querySelector('.learning-feedback')?.textContent).toContain('The bird counts one, two.');
+    expect(container.querySelector('.learning-feedback')?.textContent).toContain(
+      'The bird counts one, two.',
+    );
     click('Continue the story');
     expect(passage()).toContain('You cross the stream.');
     click('Follow the bird');

@@ -693,7 +693,11 @@ export function Reader({
           onToggleFlags={setShowFlags}
           onSpendPoints={() => setDeferredLevelUp(null)}
           onEquipmentChange={(itemId) =>
-            attempt(() => setEquipment(book, state, itemId), { keepScroll: true }, { kind: 'equip' })
+            attempt(
+              () => setEquipment(book, state, itemId),
+              { keepScroll: true },
+              { kind: 'equip' },
+            )
           }
           onUseItem={(itemId) =>
             attempt(() => consumeItem(book, state, itemId), { keepScroll: true })

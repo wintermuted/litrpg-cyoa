@@ -159,7 +159,9 @@ export function Library({
                     {b.description && <p>{b.description}</p>}
                     <div className="book-progress">
                       {!kids && (
-                        <p>{run ? `Run in progress · ${bookRunText(run)}` : 'No run in progress'}</p>
+                        <p>
+                          {run ? `Run in progress · ${bookRunText(run)}` : 'No run in progress'}
+                        </p>
                       )}
                       {!kids && progress.total > 0 && !progress.error && (
                         <p>
