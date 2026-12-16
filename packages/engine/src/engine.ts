@@ -28,11 +28,15 @@ import {
   type CombatEvent,
   type CombatSide,
   type CombatState,
+  type CombatStatus,
   type DamageElement,
   type DiceRoll,
   type Effect,
   type Expr,
   type GameState,
+  type LearningFeedback,
+  type LearningInteraction,
+  type SceneLearning,
   type JournalEntry,
   type RollResult,
   type Scene,
@@ -44,6 +48,7 @@ import {
 } from './types';
 
 const MAX_TRIGGER_DEPTH = 5;
+const LEARNING_ATTEMPT_LIMIT = 3;
 const COMPARISONS = ['<', '<=', '>', '>=', '==', '!='];
 export const MAX_JOURNAL = 200;
 
@@ -105,6 +110,32 @@ function clampStat(book: BookDef, id: string, value: number): number {
   if (def?.min !== undefined) v = Math.max(def.min, v);
   if (def?.max !== undefined) v = Math.min(def.max, v);
   return v;
+}
+
+function initializeCombat(book: BookDef, definition: Combat): CombatState {
+  const enemy = book.enemies.find((entry) => entry.id === definition.enemy);
+  if (!enemy) throw new Error(`Unknown enemy '${definition.enemy}'`);
+  const additionalEnemies = (definition.enemyGroup ?? []).map((id) => {
+    const member = book.enemies.find((entry) => entry.id === id);
+    if (!member) throw new Error(`Unknown enemy '${id}'`);
+    return { enemy: id, hp: member.hp, statuses: [] };
+  });
+  const names = [
+    enemy.name,
+    ...additionalEnemies.map(
+      ({ enemy: id }) => book.enemies.find((entry) => entry.id === id)!.name,
+    ),
+  ];
+  return {
+    ...definition,
+    hp: enemy.hp,
+    round: 0,
+    log: [`${names.join(', ')} ${names.length === 1 ? 'blocks' : 'block'} your path.`],
+    events: [],
+    statuses: { player: [], enemy: [] },
+    ...(additionalEnemies.length ? { additionalEnemies } : {}),
+    ...(book.skills?.length ? { skillUses: {} } : {}),
+  };
 }
 
 function clearUnownedEquipment(state: GameState): void {
@@ -171,15 +202,31 @@ function snapshotSceneContext(state: GameState): SceneEvalContext {
   };
 }
 
-type RenderContext = EvalContext & { state: GameState; resnapshotGates?: boolean };
+type RenderContext = EvalContext & {
+  state: GameState;
+  resnapshotGates?: boolean;
+  learningGates?: 'capture' | 'validate';
+};
 
 function evaluateGate(expr: Expr, ctx: RenderContext, key: string, refresh: boolean): boolean {
   let state = ctx.state;
   if (refresh && !ctx.resnapshotGates) {
     const saved = state.sceneContexts[key];
-    if (saved) state = { ...state, ...structuredClone(saved), stats: state.stats };
+    if (saved) {
+      state = { ...state, ...structuredClone(saved), stats: state.stats };
+      if (ctx.learningGates === 'validate' && saved.learningStats) {
+        state.stats = saved.learningStats;
+        delete state.equipment;
+      }
+    }
   } else {
     state.sceneContexts[key] = snapshotSceneContext(state);
+  }
+  if (ctx.learningGates === 'capture') {
+    const snapshot = (ctx.state.sceneContexts[key] ??= snapshotSceneContext(state));
+    snapshot.learningStats = Object.fromEntries(
+      Object.keys(state.stats).map((id) => [id, effectiveStat(ctx.book, state, id)]),
+    );
   }
   return truthy(
     evaluate(expr, {
@@ -320,11 +367,18 @@ export function trade(
 
 function refreshChoices(book: BookDef, next: GameState, resnapshotGates = false): void {
   // Refresh requirements and conditional choices without replaying effects, combat or text dice.
+  const { body } = book.passages[next.scene.passageId];
   const out: RenderOut = { markdown: '', choices: [], checks: [] };
   render(
-    book.passages[next.scene.passageId].body,
+    body,
     book,
-    { book, state: next, rng: createRng(next.sceneSeed), resnapshotGates },
+    {
+      book,
+      state: next,
+      rng: createRng(next.sceneSeed),
+      resnapshotGates,
+      learningGates: hasLearning(body) ? 'capture' : undefined,
+    },
     out,
     true,
   );
@@ -332,21 +386,21 @@ function refreshChoices(book: BookDef, next: GameState, resnapshotGates = false)
   next.scene.checks = out.checks;
   if (out.shop) next.scene.shop = out.shop;
   else delete next.scene.shop;
+  if (out.learning) {
+    const attempts =
+      next.scene.learning?.kind === out.learning.kind ? next.scene.learning.attempts : 0;
+    next.scene.learning = learningPrompt(out.learning, attempts);
+  } else delete next.scene.learning;
   if (!next.combat && out.combat) {
-    const enemy = book.enemies.find((entry) => entry.id === out.combat!.enemy);
-    if (!enemy) throw new Error(`Unknown enemy '${out.combat.enemy}'`);
-    next.combat = {
-      ...out.combat,
-      hp: enemy.hp,
-      round: 0,
-      log: [`${enemy.name} blocks your path.`],
-      events: [],
-      statuses: { player: [], enemy: [] },
-      ...(book.skills?.length ? { skillUses: {} } : {}),
-    };
+    next.combat = initializeCombat(book, out.combat);
   }
   next.scene.ending =
-    !next.combat && !out.combat && !out.shop && !out.choices.length && !out.checks.length;
+    !next.combat &&
+    !out.combat &&
+    !out.shop &&
+    !out.learning &&
+    !out.choices.length &&
+    !out.checks.length;
 }
 
 export interface PlaytestEdits {
@@ -425,10 +479,19 @@ export function escapeHtml(s: string): string {
 
 interface RenderOut {
   shop?: string;
+  learning?: LearningInteraction;
   markdown: string;
   choices: SceneChoice[];
   checks: SceneCheck[];
   combat?: Combat;
+}
+
+function hasLearning(nodes: StoryNode[]): boolean {
+  return nodes.some(
+    (node) =>
+      node.kind === 'learning' ||
+      (node.kind === 'if' && (hasLearning(node.then) || hasLearning(node.else))),
+  );
 }
 
 function render(
@@ -491,6 +554,9 @@ function render(
       case 'shop':
         out.shop = n.merchant;
         break;
+      case 'learning':
+        out.learning = n.interaction;
+        break;
     }
   });
 }
@@ -517,7 +583,13 @@ export function enterPassage(
   state.visited[id] = (state.visited[id] ?? 0) + 1;
   state.turn++;
   const rng = createRng(state.rng);
-  const ctx = { book, state, rng, rolls: [] as DiceRoll[] };
+  const ctx: RenderContext = {
+    book,
+    state,
+    rng,
+    rolls: [],
+    learningGates: hasLearning(passage.body) ? 'capture' : undefined,
+  };
   const out: RenderOut = { markdown: '', choices: [], checks: [] };
   render(passage.body, book, ctx, out);
   state.rng = rng.seed;
@@ -526,23 +598,19 @@ export function enterPassage(
     markdown: out.markdown.trim(),
     choices: out.choices,
     checks: out.checks,
-    ending: !out.combat && !out.shop && out.choices.length === 0 && out.checks.length === 0,
+    ending:
+      !out.combat &&
+      !out.shop &&
+      !out.learning &&
+      out.choices.length === 0 &&
+      out.checks.length === 0,
     ...(out.shop ? { shop: out.shop } : {}),
+    ...(out.learning ? { learning: learningPrompt(out.learning, 0) } : {}),
   };
   if (lastRoll) scene.lastRoll = lastRoll;
   state.scene = scene;
   if (out.combat) {
-    const enemy = book.enemies.find((e) => e.id === out.combat!.enemy);
-    if (!enemy) throw new Error(`Unknown enemy '${out.combat.enemy}'`);
-    state.combat = {
-      ...out.combat,
-      hp: enemy.hp,
-      round: 0,
-      log: [`${enemy.name} blocks your path.`],
-      events: [],
-      statuses: { player: [], enemy: [] },
-      ...(book.skills?.length ? { skillUses: {} } : {}),
-    };
+    state.combat = initializeCombat(book, out.combat);
     if (state.stats.hp <= 0) {
       if (depth >= MAX_TRIGGER_DEPTH) throw new Error('Combat defeat passages form a loop');
       return enterPassage(book, state, out.combat.defeat, lastRoll, depth + 1);
@@ -557,6 +625,75 @@ export function enterPassage(
     }
   }
   return state;
+}
+
+function learningPrompt(interaction: LearningInteraction, attempts: number): SceneLearning {
+  if (interaction.kind === 'spell')
+    return { kind: 'spell', tiles: [...interaction.tiles], length: interaction.length, attempts };
+  const { left, operator, right, objects, max } = interaction;
+  return { kind: 'math', left, operator, right, objects, max, attempts };
+}
+
+function passageLearning(book: BookDef, state: GameState): LearningInteraction | undefined {
+  const out: RenderOut = { markdown: '', choices: [], checks: [] };
+  // Validate against the last rendered gates without replaying effects or mutating cached dice.
+  const replay = { ...state, sceneDice: { ...state.sceneDice } };
+  render(
+    book.passages[state.scene.passageId].body,
+    book,
+    { book, state: replay, learningGates: 'validate' },
+    out,
+    true,
+  );
+  return out.learning;
+}
+
+export function activeLearning(book: BookDef, state: GameState) {
+  const prompt = state.scene.learning;
+  const interaction = prompt && passageLearning(book, state);
+  if (!prompt || !interaction || prompt.kind !== interaction.kind)
+    throw new Error('No learning interaction is active');
+  return { prompt, interaction };
+}
+
+/** Feedback is derived from the book at display time, not stored in saves or undo frames. */
+export function getLearningFeedback(book: BookDef, state: GameState): LearningFeedback | undefined {
+  if (!state.scene.learning || state.scene.learning.attempts === 0) return undefined;
+  const { prompt, interaction } = activeLearning(book, state);
+  if (prompt.attempts === LEARNING_ATTEMPT_LIMIT)
+    return { kind: 'reveal', text: interaction.demonstration, solution: interaction.solution };
+  return {
+    kind: 'hint',
+    text: interaction.hints[Math.min(prompt.attempts, interaction.hints.length) - 1],
+  };
+}
+
+export function submitLearningAnswer(
+  book: BookDef,
+  state: GameState,
+  answer: string | number,
+): GameState {
+  const { prompt, interaction } = activeLearning(book, state);
+  if (prompt.attempts === LEARNING_ATTEMPT_LIMIT)
+    throw new Error('Continue after the learning demonstration');
+  const normalized = typeof answer === 'string' ? answer.trim().toLowerCase() : answer;
+  const value =
+    interaction.kind === 'math' && typeof normalized === 'string' && /^\d+$/.test(normalized)
+      ? Number(normalized)
+      : normalized;
+  if (value === interaction.solution) return enterPassage(book, state, interaction.target);
+  return {
+    ...state,
+    turn: state.turn + 1,
+    scene: { ...state.scene, learning: learningPrompt(interaction, prompt.attempts + 1) },
+  };
+}
+
+export function continueLearning(book: BookDef, state: GameState): GameState {
+  const { prompt, interaction } = activeLearning(book, state);
+  if (prompt.attempts !== LEARNING_ATTEMPT_LIMIT)
+    throw new Error('The learning demonstration is not available yet');
+  return enterPassage(book, state, interaction.target);
 }
 
 export function choose(book: BookDef, state: GameState, choiceId: number): GameState {
@@ -626,10 +763,37 @@ export function combatAction(
   override?: DiceOverride,
 ): GameState {
   if (!state.combat) throw new Error('No combat is active');
-  const enemy = book.enemies.find((e) => e.id === state.combat!.enemy);
-  if (!enemy) throw new Error(`Unknown enemy '${state.combat.enemy}'`);
-  if (action.kind === 'flee' && !state.combat.flee) throw new Error('You cannot flee this fight');
+  const enemyList = [state.combat.enemy, ...(state.combat.enemyGroup ?? [])].map((id) => {
+    const enemy = book.enemies.find((entry) => entry.id === id);
+    if (!enemy) throw new Error(`Unknown enemy '${id}'`);
+    return enemy;
+  });
   const item = action.kind === 'item' ? book.items.find((i) => i.id === action.item) : undefined;
+  const isLiving = (index: number) =>
+    index === 0
+      ? state.combat!.hp > 0 && !state.combat!.enemyRetreated
+      : (state.combat!.additionalEnemies?.[index - 1]?.hp ?? 0) > 0 &&
+        !state.combat!.additionalEnemies?.[index - 1]?.retreated;
+  const firstActive = enemyList.findIndex((_, index) => isLiving(index));
+  let targetIndex =
+    action.kind === 'attack' || action.kind === 'skill' || action.kind === 'item'
+      ? (action.target ?? Math.max(0, firstActive))
+      : 0;
+  const requiresTarget =
+    action.kind === 'attack' ||
+    action.kind === 'skill' ||
+    (action.kind === 'item' && !!item?.inflicts) ||
+    (action.kind === 'item' && action.target !== undefined);
+  if (
+    requiresTarget &&
+    (!Number.isSafeInteger(targetIndex) ||
+      targetIndex < 0 ||
+      targetIndex >= enemyList.length ||
+      !isLiving(targetIndex))
+  )
+    throw new Error('That enemy is not a valid target');
+  let enemy = enemyList[targetIndex];
+  if (action.kind === 'flee' && !state.combat.flee) throw new Error('You cannot flee this fight');
   if (action.kind === 'item') {
     const reason = item ? combatItemUnavailableReason(item, state) : 'Unknown item';
     if (reason) throw new Error(`That combat item is not available: ${reason}`);
@@ -650,13 +814,50 @@ export function combatAction(
   next.turn++;
   delete next.scene.lastRoll;
   const log = (text: string) => combat.log.push(`Round ${combat.round}: ${text}`);
-  const attackRoll = (attacker: CombatSide, roll: number, text: string, damage?: number) => {
+  const extraAt = (index: number) => combat.additionalEnemies?.[index - 1];
+  const hpAt = (index: number) => (index === 0 ? combat.hp : extraAt(index)!.hp);
+  const setHp = (index: number, hp: number) => {
+    if (index === 0) combat.hp = hp;
+    else extraAt(index)!.hp = hp;
+  };
+  const statusesAt = (index: number) =>
+    index === 0 ? (combat.statuses ??= { player: [], enemy: [] }).enemy : extraAt(index)!.statuses;
+  const setStatuses = (index: number, statuses: CombatStatus[]) => {
+    if (index === 0) (combat.statuses ??= { player: [], enemy: [] }).enemy = statuses;
+    else extraAt(index)!.statuses = statuses;
+  };
+  const abilityStateAt = (index: number) =>
+    index === 0 ? combat.enemyAbilityState : extraAt(index)?.abilityState;
+  const isActive = (index: number) =>
+    hpAt(index) > 0 && !(index === 0 ? combat.enemyRetreated : extraAt(index)?.retreated);
+  const activeIndices = () => enemyList.map((_, index) => index).filter(isActive);
+  const labelAt = (index: number) => {
+    const member = enemyList[index];
+    const repeated = enemyList.filter(({ id }) => id === member.id).length > 1;
+    const ordinal = enemyList.slice(0, index + 1).filter(({ id }) => id === member.id).length;
+    return repeated ? `${member.name} ${ordinal}` : member.name;
+  };
+  const grantXp = (index: number) => {
+    const xp = enemyList[index].xp;
+    if (xp) {
+      awardXp(book, next, xp);
+      log(`Gained ${xp} XP.`);
+    }
+  };
+  const attackRoll = (
+    attacker: CombatSide,
+    roll: number,
+    text: string,
+    damage?: number,
+    target?: number,
+  ) => {
     log(text);
     combat.events?.push({
       kind: 'attack',
       attacker,
       roll,
       ...(damage === undefined ? {} : { damage }),
+      ...(target !== undefined && enemyList.length > 1 ? { target } : {}),
     });
   };
   const finish = (target: string, outcome: string) => {
@@ -670,30 +871,53 @@ export function combatAction(
   };
   const victory = (outcome: string, label = '') => {
     log(`${label}${outcome}.`);
-    if (enemy.xp) {
-      awardXp(book, next, enemy.xp);
-      log(`Gained ${enemy.xp} XP.`);
-    }
     return finish(combat.victory, outcome);
+  };
+  const completeVictory = () =>
+    enemyList.length === 1
+      ? finish(
+          combat.victory,
+          combat.enemyRetreated ? `${enemyList[0].name} fled` : `Defeated ${enemyList[0].name}`,
+        )
+      : victory(
+          combat.enemyRetreated || combat.additionalEnemies?.some(({ retreated }) => retreated)
+            ? 'All enemies defeated or retreated'
+            : 'All enemies defeated',
+        );
+  const defeatedEnemy = (index: number) => {
+    const label = labelAt(index);
+    log(`${enemyList.length > 1 ? `Target ${index + 1} (${label}): ` : ''}Defeated ${label}.`);
+    grantXp(index);
   };
   const defeat = () => {
     log('You were defeated.');
-    return finish(combat.defeat, `Defeated by ${enemy.name}`);
+    return finish(
+      combat.defeat,
+      `Defeated by ${enemyList
+        .filter((_, index) => isActive(index))
+        .map(({ name }) => name)
+        .join(', ')}`,
+    );
   };
-  const tick = (side: CombatSide) => {
-    const statuses = combat.statuses?.[side] ?? [];
+  const tick = (side: CombatSide, index = 0) => {
+    const statuses = side === 'player' ? (combat.statuses?.player ?? []) : statusesAt(index);
     for (const status of statuses) {
       if (status.kind !== 'poison' && status.kind !== 'bleed') continue;
       const player = side === 'player';
-      const hp = player ? next.stats.hp : combat.hp;
+      const hp = player ? next.stats.hp : hpAt(index);
       const damage = Math.min(hp, status.amount);
       if (player) next.stats.hp = clampStat(book, 'hp', hp - damage);
-      else combat.hp = hp - damage;
+      else setHp(index, hp - damage);
       log(
-        `Status: ${player ? 'You take' : `${enemy.name} takes`} ${damage} ${status.kind} damage.`,
+        `${!player && enemyList.length > 1 ? `Target ${index + 1} (${labelAt(index)}): ` : ''}Status: ${player ? 'You take' : `${labelAt(index)} takes`} ${damage} ${status.kind} damage.`,
       );
-      combat.events?.push({ kind: 'status-damage', side, damage });
-      if ((player ? next.stats.hp : combat.hp) <= 0) break;
+      combat.events?.push({
+        kind: 'status-damage',
+        side,
+        damage,
+        ...(!player && enemyList.length > 1 ? { target: index } : {}),
+      });
+      if ((player ? next.stats.hp : hpAt(index)) <= 0) break;
     }
     const regen = statuses.find(({ kind }) => kind === 'regen')?.amount ?? 0;
     if (side === 'player' && regen && next.stats.hp > 0) {
@@ -702,10 +926,12 @@ export function combatAction(
       if (next.stats.hp > before)
         log(`Status: ${statusNames.regen} restored ${next.stats.hp - before} health.`);
     }
-    if (combat.statuses)
-      combat.statuses[side] = statuses
-        .filter(({ rounds }) => rounds > 1)
-        .map((status) => ({ ...status, rounds: status.rounds - 1 }));
+    const remaining = statuses
+      .filter(({ rounds }) => rounds > 1)
+      .map((status) => ({ ...status, rounds: status.rounds - 1 }));
+    if (side === 'player') {
+      if (combat.statuses) combat.statuses.player = remaining;
+    } else setStatuses(index, remaining);
     return {
       stunned: statuses.some(({ kind }) => kind === 'stun'),
       penalty: statuses.find(({ kind }) => kind === 'weakened')?.amount ?? 0,
@@ -730,8 +956,15 @@ export function combatAction(
   }
   const playerStatus = tick('player');
   if (next.stats.hp <= 0) return defeat();
-  const enemyStatus = tick('enemy');
-  if (combat.hp <= 0) return victory(`Defeated ${enemy.name}`);
+  const enemyStatuses = enemyList.map((_, index) => {
+    if (!isActive(index)) return { stunned: false, penalty: 0, strengthBonus: 0, defenseBonus: 0 };
+    const status = tick('enemy', index);
+    if (hpAt(index) === 0) defeatedEnemy(index);
+    return status;
+  });
+  if (!activeIndices().length) return completeVictory();
+  if (!isActive(targetIndex)) targetIndex = activeIndices()[0];
+  enemy = enemyList[targetIndex];
 
   const playerAttack = (attackBonus = 0, damageBonus = 0, element: DamageElement = 'physical') => {
     const strength = effectiveStat(book, next, 'str') + playerStatus.strengthBonus;
@@ -745,34 +978,39 @@ export function combatAction(
         Math.max(1, dice + strength - playerStatus.penalty + damageBonus),
         affinity,
       );
-      combat.hp = Math.max(0, combat.hp - damage);
+      setHp(targetIndex, Math.max(0, hpAt(targetIndex) - damage));
       const typed = element !== 'physical' || affinity ? ` ${element}` : '';
       log(
-        `Attack ${hit} vs ${enemy.defense}: ${critical ? CRITICAL_PREFIX : ''}dealt ${damage}${typed} damage${affinity ? ` (${affinityPhrases[affinity]})` : ''}.`,
+        `${enemyList.length > 1 ? `Target ${targetIndex + 1} (${labelAt(targetIndex)}): ` : ''}Attack ${hit} vs ${enemy.defense}: ${critical ? CRITICAL_PREFIX : ''}dealt ${damage}${typed} damage${affinity ? ` (${affinityPhrases[affinity]})` : ''}.`,
       );
       combat.events?.push({
         kind: 'attack',
         attacker: 'player',
         roll: natural,
         damage,
+        ...(enemyList.length > 1 ? { target: targetIndex } : {}),
         ...(element === 'physical' ? {} : { element }),
         ...(affinity ? { affinity } : {}),
       });
+      if (hpAt(targetIndex) === 0) defeatedEnemy(targetIndex);
       return true;
     }
     attackRoll(
       'player',
       natural,
-      `Attack ${hit} vs ${enemy.defense}: ${natural === 1 ? FUMBLE_PREFIX : ''}missed.`,
+      `${enemyList.length > 1 ? `Target ${targetIndex + 1} (${labelAt(targetIndex)}): ` : ''}Attack ${hit} vs ${enemy.defense}: ${natural === 1 ? FUMBLE_PREFIX : ''}missed.`,
+      undefined,
+      targetIndex,
     );
     return false;
   };
   const playerAction = playerStatus.stunned ? undefined : action;
+  const allDefeated = () => activeIndices().length === 0;
   if (!playerAction) log('Status: You are stunned and skip your action.');
   switch (playerAction?.kind) {
     case 'attack':
       playerAttack(0, 0, attackElement(book, next));
-      if (combat.hp === 0) return victory(`Defeated ${enemy.name}`);
+      if (allDefeated()) return completeVictory();
       break;
     case 'skill': {
       if (!skill) throw new Error('Unknown combat skill');
@@ -792,11 +1030,25 @@ export function combatAction(
             effect.damageBonus,
             attackElement(book, next, skill),
           );
-          if (combat.hp === 0) return victory(`Defeated ${enemy.name}`);
+          if (allDefeated()) return completeVictory();
         } else if (effect.kind === 'buff' || landed) {
-          const side = effect.kind === 'buff' ? 'player' : 'enemy';
-          const active = applyStatus(combat, side, effect.status);
-          const target = side === 'player' ? 'you' : enemy.name;
+          let active: CombatStatus | undefined;
+          if (effect.kind === 'buff') active = applyStatus(combat, 'player', effect.status);
+          else if (isActive(targetIndex)) {
+            const statuses = statusesAt(targetIndex);
+            const existing = statuses.find(({ kind }) => kind === effect.status.kind);
+            if (existing) {
+              existing.rounds = Math.max(existing.rounds, effect.status.rounds);
+              if (existing.kind !== 'stun' && effect.status.kind !== 'stun')
+                existing.amount = Math.max(existing.amount, effect.status.amount);
+              active = existing;
+            } else {
+              statuses.push({ ...effect.status });
+              active = effect.status;
+            }
+          }
+          if (!active) continue;
+          const target = effect.kind === 'buff' ? 'you' : labelAt(targetIndex);
           log(
             `Skill: ${skill.name} applied ${statusNames[active.kind]} to ${target} (${active.rounds} ${active.rounds === 1 ? 'round' : 'rounds'} remaining).`,
           );
@@ -817,10 +1069,21 @@ export function combatAction(
         combat.events?.push({ kind: 'healing-item' });
       }
       if (item.inflicts) {
-        const active = applyStatus(combat, 'enemy', item.inflicts);
-        log(
-          `Status: ${item.name} inflicted ${statusNames[active.kind]} on ${enemy.name} (${active.rounds} ${active.rounds === 1 ? 'round' : 'rounds'} remaining).`,
-        );
+        if (isActive(targetIndex)) {
+          const statuses = statusesAt(targetIndex);
+          const existing = statuses.find(({ kind }) => kind === item.inflicts!.kind);
+          const active = existing
+            ? existing
+            : (statuses.push({ ...item.inflicts }), statuses[statuses.length - 1]);
+          if (existing) {
+            existing.rounds = Math.max(existing.rounds, item.inflicts.rounds);
+            if (existing.kind !== 'stun' && item.inflicts.kind !== 'stun')
+              existing.amount = Math.max(existing.amount, item.inflicts.amount);
+          }
+          log(
+            `Status: ${item.name} inflicted ${statusNames[active.kind]} on ${labelAt(targetIndex)} (${active.rounds} ${active.rounds === 1 ? 'round' : 'rounds'} remaining).`,
+          );
+        }
       }
       if (item.buffs) {
         const active = applyStatus(combat, 'player', item.buffs);
@@ -832,8 +1095,16 @@ export function combatAction(
     }
     case 'flee': {
       const escape = roll(20) + effectiveStat(book, next, 'dex');
-      log(`Flee ${escape} vs ${enemy.fleeDc}: ${escape >= enemy.fleeDc ? 'escaped' : 'failed'}.`);
-      if (escape >= enemy.fleeDc) return finish(combat.flee!, `Fled from ${enemy.name}`);
+      const fleeDc = Math.max(...activeIndices().map((index) => enemyList[index].fleeDc));
+      log(`Flee ${escape} vs ${fleeDc}: ${escape >= fleeDc ? 'escaped' : 'failed'}.`);
+      if (escape >= fleeDc)
+        return finish(
+          combat.flee!,
+          `Fled from ${enemyList
+            .filter((_, index) => isActive(index))
+            .map(({ name }) => name)
+            .join(', ')}`,
+        );
       break;
     }
     case undefined:
@@ -841,89 +1112,110 @@ export function combatAction(
     default:
       throw new Error('Unknown combat action');
   }
-  if (enemyStatus.stunned) {
-    log(`Status: ${enemy.name} is stunned and skips its action.`);
-    next.rng = rng.seed;
-    return next;
-  }
-  const heavy = enemy.abilities?.find((ability) => ability.kind === 'heavy');
-  const enrage = enemy.abilities?.find((ability) => ability.kind === 'enrage');
-  const heal = enemy.abilities?.find((ability) => ability.kind === 'heal');
-  const flee = enemy.abilities?.find((ability) => ability.kind === 'flee');
-  const below = (fraction: number) => combat.hp / enemy.hp < fraction;
-  if (enrage && !combat.enemyAbilityState?.enraged && below(enrage.below)) {
-    (combat.enemyAbilityState ??= {}).enraged = true;
-    log(`Enrage: ${enemy.name} becomes enraged.`);
-  }
-  const enraged = combat.enemyAbilityState?.enraged ? enrage : undefined;
-  let damageBonus = enraged?.damageBonus ?? 0;
-  if (heavy && combat.enemyAbilityState?.windingUp) {
-    delete combat.enemyAbilityState.windingUp;
-    damageBonus += heavy.damageBonus;
-    log(`Heavy attack: ${enemy.name} unleashes a heavy attack.`);
-  } else {
-    if (flee && below(flee.below)) return victory(`${enemy.name} fled`, 'Enemy retreat: ');
-    if (heal && !combat.enemyAbilityState?.healed && below(heal.below)) {
-      (combat.enemyAbilityState ??= {}).healed = true;
-      const restored = Math.min(heal.amount, enemy.hp - combat.hp);
-      combat.hp += restored;
-      log(`Self-heal: ${enemy.name} regained ${restored} health.`);
-      next.rng = rng.seed;
-      return next;
+  for (const index of activeIndices()) {
+    const actingEnemy = enemyList[index];
+    const enemyStatus = enemyStatuses[index];
+    if (enemyStatus.stunned) {
+      log(`Status: ${labelAt(index)} is stunned and skips its action.`);
+      continue;
     }
-    if (heavy && combat.round % heavy.every === 0) {
-      (combat.enemyAbilityState ??= {}).windingUp = true;
-      log(`Heavy attack: ${enemy.name} winds up. Defend next round to raise your defense.`);
-      next.rng = rng.seed;
-      return next;
+    const abilities = actingEnemy.abilities ?? [];
+    const heavy = abilities.find((ability) => ability.kind === 'heavy');
+    const enrage = abilities.find((ability) => ability.kind === 'enrage');
+    const heal = abilities.find((ability) => ability.kind === 'heal');
+    const flee = abilities.find((ability) => ability.kind === 'flee');
+    const abilityState = abilityStateAt(index) ?? {};
+    const below = (fraction: number) => hpAt(index) / actingEnemy.hp < fraction;
+    if (enrage && !abilityState.enraged && below(enrage.below)) {
+      (index === 0
+        ? (combat.enemyAbilityState ??= {})
+        : (extraAt(index)!.abilityState ??= {})
+      ).enraged = true;
+      log(`Enrage: ${labelAt(index)} becomes enraged.`);
     }
-  }
-  const defense =
-    10 +
-    effectiveStat(book, next, 'dex') +
-    playerStatus.defenseBonus +
-    (playerAction?.kind === 'defend' ? 5 : 0);
-  const natural = roll(20);
-  const hit = natural + enemy.attack + (enraged?.attackBonus ?? 0) - enemyStatus.penalty;
-  const critical = natural === 20;
-  if (critical || (natural !== 1 && hit >= defense)) {
-    const rolledDamage = rollEnemyDamage(enemy.damage, roll, critical) + damageBonus;
-    const damage = enemyStatus.penalty
-      ? Math.max(1, rolledDamage - enemyStatus.penalty)
-      : rolledDamage;
-    next.stats.hp = clampStat(book, 'hp', Math.max(0, next.stats.hp - damage));
-    attackRoll(
-      'enemy',
-      natural,
-      `${enemy.name} attack ${hit} vs ${defense}: ${critical ? CRITICAL_PREFIX : ''}dealt ${damage} damage.`,
-      damage,
-    );
-    if (next.stats.hp <= 0) return defeat();
-    const inflict = enemy.abilities?.find((ability) => ability.kind === 'inflict');
-    if (inflict) {
-      const chanceRoll = inflict.chance === 1 ? 0 : rng.next();
-      if (
-        inflict.chance === 1 ||
-        override === 'max' ||
-        (override !== 'min' && chanceRoll < inflict.chance)
-      ) {
-        const { status: kind, rounds, amount } = inflict;
-        const active = applyStatus(
-          combat,
-          'player',
-          kind === 'stun' ? { kind, rounds } : { kind, rounds, amount },
-        );
+    const enraged = abilityState.enraged ? enrage : undefined;
+    let damageBonus = enraged?.damageBonus ?? 0;
+    if (heavy && abilityState.windingUp) {
+      delete abilityState.windingUp;
+      damageBonus += heavy.damageBonus;
+      log(`Heavy attack: ${labelAt(index)} unleashes a heavy attack.`);
+    } else {
+      if (flee && below(flee.below)) {
+        if (index === 0) combat.enemyRetreated = true;
+        else extraAt(index)!.retreated = true;
         log(
-          `Status: ${enemy.name} inflicted ${statusNames[kind]} on you (${active.rounds} ${active.rounds === 1 ? 'round' : 'rounds'} remaining).`,
+          `${enemyList.length > 1 ? `Target ${index + 1} (${labelAt(index)}): ` : ''}Enemy retreat: ${labelAt(index)} fled${enemyList.length > 1 && activeIndices().length ? ' (other enemies remain)' : ''}.`,
         );
+        grantXp(index);
+        continue;
+      }
+      if (heal && !abilityState.healed && below(heal.below)) {
+        (index === 0
+          ? (combat.enemyAbilityState ??= {})
+          : (extraAt(index)!.abilityState ??= {})
+        ).healed = true;
+        const restored = Math.min(heal.amount, actingEnemy.hp - hpAt(index));
+        setHp(index, hpAt(index) + restored);
+        log(`Self-heal: ${labelAt(index)} regained ${restored} health.`);
+        continue;
+      }
+      if (heavy && combat.round % heavy.every === 0) {
+        (index === 0
+          ? (combat.enemyAbilityState ??= {})
+          : (extraAt(index)!.abilityState ??= {})
+        ).windingUp = true;
+        log(`Heavy attack: ${labelAt(index)} winds up. Defend next round to raise your defense.`);
+        continue;
       }
     }
-  } else
-    attackRoll(
-      'enemy',
-      natural,
-      `${enemy.name} attack ${hit} vs ${defense}: ${natural === 1 ? FUMBLE_PREFIX : ''}missed.`,
-    );
+    const defense =
+      10 +
+      effectiveStat(book, next, 'dex') +
+      playerStatus.defenseBonus +
+      (playerAction?.kind === 'defend' ? 5 : 0);
+    const natural = roll(20);
+    const hit = natural + actingEnemy.attack + (enraged?.attackBonus ?? 0) - enemyStatus.penalty;
+    const critical = natural === 20;
+    if (critical || (natural !== 1 && hit >= defense)) {
+      const rolledDamage = rollEnemyDamage(actingEnemy.damage, roll, critical) + damageBonus;
+      const damage = enemyStatus.penalty
+        ? Math.max(1, rolledDamage - enemyStatus.penalty)
+        : rolledDamage;
+      next.stats.hp = clampStat(book, 'hp', Math.max(0, next.stats.hp - damage));
+      attackRoll(
+        'enemy',
+        natural,
+        `${labelAt(index)} attack ${hit} vs ${defense}: ${critical ? CRITICAL_PREFIX : ''}dealt ${damage} damage.`,
+        damage,
+      );
+      if (next.stats.hp <= 0) return defeat();
+      const inflict = abilities.find((ability) => ability.kind === 'inflict');
+      if (inflict) {
+        const chanceRoll = inflict.chance === 1 ? 0 : rng.next();
+        if (
+          inflict.chance === 1 ||
+          override === 'max' ||
+          (override !== 'min' && chanceRoll < inflict.chance)
+        ) {
+          const { status: kind, rounds, amount } = inflict;
+          const active = applyStatus(
+            combat,
+            'player',
+            kind === 'stun' ? { kind, rounds } : { kind, rounds, amount },
+          );
+          log(
+            `Status: ${labelAt(index)} inflicted ${statusNames[kind]} on you (${active.rounds} ${active.rounds === 1 ? 'round' : 'rounds'} remaining).`,
+          );
+        }
+      }
+    } else
+      attackRoll(
+        'enemy',
+        natural,
+        `${labelAt(index)} attack ${hit} vs ${defense}: ${natural === 1 ? FUMBLE_PREFIX : ''}missed.`,
+      );
+  }
+  if (!activeIndices().length) return completeVictory();
   next.rng = rng.seed;
   return next;
 }
@@ -941,13 +1233,17 @@ function validCombatEvents(events: unknown): events is CombatEvent[] {
         (event?.kind === 'status-damage' &&
           (event.side === 'player' || event.side === 'enemy') &&
           Number.isFinite(event.damage) &&
-          event.damage >= 0) ||
+          event.damage >= 0 &&
+          (event.target === undefined ||
+            (Number.isSafeInteger(event.target) && event.target >= 0))) ||
         (event?.kind === 'attack' &&
           (event.attacker === 'player' || event.attacker === 'enemy') &&
           Number.isInteger(event.roll) &&
           event.roll >= 1 &&
           event.roll <= 20 &&
           (event.damage === undefined || (Number.isFinite(event.damage) && event.damage >= 0)) &&
+          (event.target === undefined ||
+            (Number.isSafeInteger(event.target) && event.target >= 0)) &&
           (event.element === undefined || isDamageElement(event.element)) &&
           (event.affinity === undefined ||
             ELEMENT_AFFINITIES.some((affinity) => affinity === event.affinity))),
@@ -1002,6 +1298,11 @@ function validSceneCaches(
       !!candidate && typeof candidate === 'object' && !Array.isArray(candidate);
     return (
       (snapshot.standing === undefined || validStanding(snapshot.standing)) &&
+      (snapshot.learningStats === undefined ||
+        (record(snapshot.learningStats) &&
+          Object.values(snapshot.learningStats as Record<string, unknown>).every(
+            (n) => typeof n === 'number' && Number.isFinite(n),
+          ))) &&
       record(snapshot.flags) &&
       Object.values(snapshot.flags as Record<string, unknown>).every(
         (v) =>
@@ -1141,29 +1442,90 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
   if (s.combat !== undefined) {
     const c = s.combat;
     const enemy = c && book.enemies.find((e) => e.id === c.enemy);
+    const enemyGroupIsValid =
+      c?.enemyGroup === undefined ||
+      (Array.isArray(c.enemyGroup) &&
+        c.enemyGroup.length > 0 &&
+        c.enemyGroup.every((id) => typeof id === 'string'));
+    const savedEnemyGroup = c?.enemyGroup ?? [];
     let declared = undefined as Combat | undefined;
     walkNodes(book.passages[scene.passageId].body, (n) => {
       if (declared || n.kind !== 'combat' || n.combat.enemy !== c?.enemy) return;
       // Same book version: targets must match exactly. After a book update, adopt the current targets.
       if (
         updated ||
-        (n.combat.victory === c.victory && n.combat.defeat === c.defeat && n.combat.flee === c.flee)
+        (n.combat.victory === c.victory &&
+          n.combat.defeat === c.defeat &&
+          n.combat.flee === c.flee &&
+          JSON.stringify(n.combat.enemyGroup ?? []) === JSON.stringify(savedEnemyGroup))
       )
         declared = n.combat;
     });
+    const declaredGroup = declared?.enemyGroup ?? [];
+    const additionalIsValid =
+      c?.additionalEnemies === undefined
+        ? !declaredGroup.length || updated
+        : Array.isArray(c.additionalEnemies) &&
+          c.additionalEnemies.length === savedEnemyGroup.length &&
+          c.additionalEnemies.every((saved, index) => {
+            if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return false;
+            const member = book.enemies.find((entry) => entry.id === savedEnemyGroup[index]);
+            const ability = saved?.abilityState;
+            const supported = {
+              windingUp: member?.abilities?.some((entry) => entry.kind === 'heavy'),
+              enraged: member?.abilities?.some((entry) => entry.kind === 'enrage'),
+              healed: member?.abilities?.some((entry) => entry.kind === 'heal'),
+            };
+            const validAbility =
+              ability === undefined ||
+              (!!ability &&
+                typeof ability === 'object' &&
+                !Array.isArray(ability) &&
+                Object.entries(ability).every(
+                  ([key, value]) => Object.hasOwn(supported, key) && value === true,
+                ) &&
+                (updated ||
+                  ((!ability.windingUp || supported.windingUp) &&
+                    (!ability.enraged || supported.enraged) &&
+                    (!ability.healed || supported.healed) &&
+                    (c!.round !== 0 || Object.keys(ability).length === 0))));
+            return (
+              (updated || !!member) &&
+              saved.enemy === savedEnemyGroup[index] &&
+              Number.isSafeInteger(saved.hp) &&
+              saved.hp >= 0 &&
+              (updated || (!!member && saved.hp <= member.hp)) &&
+              Array.isArray(saved.statuses) &&
+              validCombatStatuses({ player: [], enemy: saved.statuses }) &&
+              validAbility &&
+              (saved.retreated === undefined || saved.retreated === true)
+            );
+          });
     if (
       !c ||
       !enemy ||
       !declared ||
+      !enemyGroupIsValid ||
       typeof c.hp !== 'number' ||
       !Number.isFinite(c.hp) ||
-      c.hp <= 0 ||
+      c.hp < 0 ||
+      (!declaredGroup.length && c.hp === 0) ||
       (!updated && c.hp > enemy.hp) ||
+      (!updated && JSON.stringify(declaredGroup) !== JSON.stringify(savedEnemyGroup)) ||
+      !additionalIsValid ||
+      (c.enemyRetreated !== undefined && (c.enemyRetreated !== true || !declaredGroup.length)) ||
       !Number.isSafeInteger(c.round) ||
       c.round < 0 ||
       !Array.isArray(c.log) ||
       !c.log.every((line) => typeof line === 'string') ||
       (c.events !== undefined && !validCombatEvents(c.events)) ||
+      (c.events !== undefined &&
+        c.events.some(
+          (event) =>
+            'target' in event &&
+            event.target !== undefined &&
+            event.target > savedEnemyGroup.length,
+        )) ||
       typeof s.stats?.hp !== 'number' ||
       !Number.isFinite(s.stats.hp) ||
       s.stats.hp <= 0
@@ -1171,7 +1533,30 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
       return { ok: false, reason: 'This save has damaged or incompatible combat data.' };
     }
     const { victory, defeat, flee } = declared as Combat;
-    combat = { ...structuredClone(c), victory, defeat, hp: Math.min(c.hp, enemy.hp) };
+    combat = {
+      ...structuredClone(c),
+      victory,
+      defeat,
+      ...(declaredGroup.length ? { enemyGroup: declaredGroup } : {}),
+      hp: Math.min(c.hp, enemy.hp),
+    };
+    if (!declaredGroup.length) delete combat.enemyGroup;
+    if (declaredGroup.length) {
+      combat.additionalEnemies = declaredGroup.map((id, index) => {
+        const member = book.enemies.find((entry) => entry.id === id)!;
+        const saved = c.additionalEnemies?.[index];
+        if (saved?.enemy === id) return { ...saved, hp: Math.min(saved.hp, member.hp) };
+        return { enemy: id, hp: member.hp, statuses: [] };
+      });
+    } else delete combat.additionalEnemies;
+    if (updated && combat.events) {
+      combat.events = combat.events.filter(
+        (event) =>
+          !('target' in event) ||
+          event.target === undefined ||
+          event.target <= declaredGroup.length,
+      );
+    }
     if (c.statuses !== undefined && !validCombatStatuses(c.statuses))
       return { ok: false, reason: 'This save has damaged or incompatible combat status data.' };
     combat.statuses ??= { player: [], enemy: [] };
@@ -1358,6 +1743,25 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     journal: journal.map(({ turn, passage, kind, text }) => ({ turn, passage, kind, text })),
     ...(combat ? { combat } : {}),
   };
+  if (scene.learning !== undefined) {
+    const saved = scene.learning;
+    const interaction = passageLearning(book, state);
+    if (
+      !record(saved) ||
+      !interaction ||
+      saved.kind !== interaction.kind ||
+      !Number.isInteger(saved.attempts) ||
+      saved.attempts < 0 ||
+      saved.attempts > LEARNING_ATTEMPT_LIMIT ||
+      s.combat ||
+      scene.shop !== undefined ||
+      scene.checks.length ||
+      scene.choices.length ||
+      scene.ending !== false
+    )
+      return { ok: false, reason: 'This save has damaged or incompatible learning data.' };
+    state.scene.learning = learningPrompt(interaction, saved.attempts);
+  }
   const warning = updated
     ? 'This book was updated after this save was made. You can keep playing, but some text may differ.'
     : undefined;

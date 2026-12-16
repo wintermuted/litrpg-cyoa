@@ -66,6 +66,27 @@ export function testBook(): BookDef {
   return out.book;
 }
 
+export const LEARNING_YAML = `
+title: Shell Trail
+start: start
+stats:
+  hp: { name: Health, default: 5, min: 0, max: 5 }
+endings:
+  shore: Shell Collector
+`;
+
+export const LEARNING_MD = `## start
+Mina points to the animal.
+{spell: cat -> garden | tiles: t a c | distractors: m s | hint: Listen for /k/. | hint: Listen for /a/ in the middle. | reveal: Mina arranges the letters.}
+
+## garden
+Mina sets out some shells.
+{math: 7 - 2 -> shore | objects: shells | hint: Take two away. | reveal: Mina counts the remaining shells.}
+
+## shore
+The path opens!
+`;
+
 export const COMBAT_YAML = `
 title: Combat book
 start: fight

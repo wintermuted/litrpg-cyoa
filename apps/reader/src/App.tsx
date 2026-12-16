@@ -23,7 +23,9 @@ import {
 } from './ui/readingSettings';
 
 const generalBooks = books.filter((book) => book.audience !== 'kids');
-const kidsSlugs = new Set(books.filter((book) => book.audience === 'kids').map((book) => book.slug));
+const kidsSlugs = new Set(
+  books.filter((book) => book.audience === 'kids').map((book) => book.slug),
+);
 const generalCampaigns = campaigns.filter(
   (campaign) => !campaign.adventures.some((adventure) => kidsSlugs.has(adventure.book)),
 );
@@ -135,7 +137,10 @@ export function App() {
                 <a href="#/battler" aria-current={inBattler ? 'page' : undefined}>
                   Battler
                 </a>
-                <a className="art-credits-link" href={`${import.meta.env.BASE_URL}art-credits.html`}>
+                <a
+                  className="art-credits-link"
+                  href={`${import.meta.env.BASE_URL}art-credits.html`}
+                >
                   Credits
                 </a>
               </>

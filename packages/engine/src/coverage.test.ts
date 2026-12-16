@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { checkCoverage } from './coverage';
-import { newGame } from './engine';
+import { newGame, submitLearningAnswer } from './engine';
 import { applyStatus } from './statuses';
-import { combatBook, compileFixture, COMBAT_MD, COMBAT_YAML, SKILLS_YAML } from './testFixtures';
+import {
+  combatBook,
+  compileFixture,
+  COMBAT_MD,
+  COMBAT_YAML,
+  LEARNING_MD,
+  LEARNING_YAML,
+  SKILLS_YAML,
+} from './testFixtures';
 
 function book(yaml: string, md: string) {
   const result = compileFixture(yaml, md);
@@ -11,6 +19,22 @@ function book(yaml: string, md: string) {
 }
 
 describe('coverage checker', () => {
+  it('reaches the kids book ending through both fresh and revealed learning interactions', () => {
+    const adventure = book(LEARNING_YAML, LEARNING_MD);
+    const start = newGame(adventure, 42);
+    let revealed = start;
+    for (let i = 0; i < 3; i++) revealed = submitLearningAnswer(adventure, revealed, 'mat');
+    for (const state of [start, revealed]) {
+      expect(checkCoverage(adventure, { starts: [state], maxDepth: 3 })).toMatchObject({
+        reachedPassages: ['garden', 'shore', 'start'],
+        reachedEndings: ['shore'],
+        uncoveredEndings: [],
+        softLocks: [],
+        limited: false,
+      });
+    }
+  });
+
   it('explores learned multi-effect skills when a normal attack cannot reach victory in time', () => {
     const fight = combatBook(
       COMBAT_YAML.replace('hp: 20, attack', 'hp: 17, attack') +
@@ -34,6 +58,21 @@ describe('coverage checker', () => {
       { seeds: [1], maxDepth: 3 },
     );
     expect(report.reachedEndings).toEqual(['lost']);
+  });
+
+  it('explores a companion heavy attack on its own cadence', () => {
+    const fight = book(
+      `title: Heavy group
+start: arena
+stats: { hp: 20 }
+enemies:
+  guard: { hp: 100, damage: 1, abilities: [{ kind: heavy, every: 2, damageBonus: 1 }] }
+  captain: { hp: 100, damage: 1, abilities: [{ kind: heavy, every: 3, damageBonus: 20 }] }
+endings: { lost: Defeat }`,
+      `## arena\n{combat: guard + captain -> won | lost}\n## won\nWon.\n## lost\nLost.`,
+    );
+    expect(checkCoverage(fight, { seeds: [1], maxDepth: 3 }).reachedEndings).not.toContain('lost');
+    expect(checkCoverage(fight, { seeds: [1], maxDepth: 4 }).reachedEndings).toContain('lost');
   });
 
   it('distinguishes status countdowns even when neither combatant can act', () => {

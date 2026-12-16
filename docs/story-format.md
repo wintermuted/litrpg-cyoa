@@ -70,7 +70,7 @@ Rain hammers the broken roof. You have {{gold}} gold.
 [[Approach the guard -> guard]]
 ```
 
-A passage with no choices, checks, combat or shop is an **ending**. The reader shows "The End" with a "Play again" button, or an authored title if you list the passage in `book.yaml`:
+A passage with no choices, checks, combat, shop or learning interaction is an **ending**. The reader shows "The End" with a "Play again" button, or an authored title if you list the passage in `book.yaml`:
 
 ```yaml
 endings:
@@ -78,7 +78,7 @@ endings:
   death: Taken by the Tide
 ```
 
-Named endings cannot contain choices, checks, combat or shops, even in conditional branches. The reader
+Named endings cannot contain choices, checks, combat, shops or learning interactions, even in conditional branches. The reader
 remembers discovered endings for each book in browser storage, separately from saves. Restarting
 or undoing a move doesn't erase a discovery. Undiscovered titles stay hidden.
 
@@ -276,6 +276,54 @@ only on victory, before entering the victory passage, never on defeat or fleeing
 
 The reader shows a 🎲 button with the label (the third part is optional). Clicking it rolls the dice, shows the result and goes to the success or failure passage. When the check is a comparison, the reader shows both sides, for example `dex + 2d6 → 10 >= 9`.
 
+## Learning interactions
+
+Use `{spell: ...}` to build a word from letter tiles or `{math: ...}` to count
+objects and answer an addition or subtraction problem. Like combat, both use
+`->` to name a destination, but there is only one continue passage and no dice.
+
+```markdown
+## gate
+
+Mina points to the picture of a small animal with whiskers. Build its name.
+
+{spell: cat -> garden | tiles: t a c | distractors: m s | hint: Start with the /k/ sound. | hint: The middle sound is /a/. | reveal: Mina arranges the letters for you.}
+
+## garden
+
+Mina puts two shells beside three more. How many are there altogether?
+
+{math: 2 + 3 -> fountain | objects: shells | hint: Count the first group, then count on. | reveal: Mina counts both groups together.}
+
+## fountain
+
+Two of the seven shells go back into the water. How many are left?
+
+{math: 7 - 2 -> shore | objects: shells | max: 10 | hint: Take two away before counting. | reveal: Mina shows you which shells remain.}
+
+## shore
+
+The path opens.
+```
+
+- **Spelling:** Use a 2–8-letter ASCII word. Supply each letter once per
+  occurrence in `tiles`, preferably out of word order. Optional `distractors`
+  add extra single-letter tiles. Tile lists are space-separated.
+- **Math:** `objects` names what to count. Operands and results must be whole
+  numbers from 0 through `max` (default 10, configurable from 1 through 100).
+  The engine accepts number values or text containing decimal digits for answers.
+- **Feedback:** Provide one or two `hint` fields in retry order and a `reveal`
+  field narrating a character's demonstration. The engine supplies the solution
+  separately during the demonstration. A correct answer advances immediately.
+  The first two misses give hints (reusing the first if there is only one).
+  After the third miss, the player can continue from the demonstration to the
+  same destination. Misses do not change health or consume dice.
+- **Placement:** Use at most one learning interaction per passage, including
+  conditional branches. It cannot share a passage with choices, checks, combat
+  or shops. As with other directives, `|` separates fields and `}` closes the
+  directive; keep those characters out of the feedback text. Saves and undo
+  frames keep the attempt count but not submitted answers or the solution.
+
 ## Combat encounters
 
 Declare enemies and optional combat consumables in `book.yaml`:
@@ -297,7 +345,7 @@ inventory: { potion: 1, antidote: 1, venom: 1, battle-tonic: 1 }
 Lists must be nonempty and contain no duplicates. Cure-only items are disabled if none
 of their statuses are active. Cures take effect before round-opening status damage;
 while stunned, only an item that cures stun can be used. `inflicts` applies one status
-to the enemy automatically, without a hit roll. It starts affecting the enemy on the
+to the targeted enemy automatically, without a hit roll. It starts affecting the enemy on the
 next round. Both fields support `poison`, `bleed`, `stun`, and `weakened`. Use a positive
 whole number for `rounds` and for `amount` (damage per round or attack penalty);
 omit `amount` for stun.
@@ -317,6 +365,23 @@ Health, fixed damage and item healing must be positive whole numbers; other enem
 Both inline and stock enemies can use `NdS` dice damage with an optional flat modifier, for example `1d8+1`, `2d4` or `2d6-1`.
 Use 1 to 100 dice with 2 to 1000 sides each, and make sure the lowest possible total is at least 1.
 Combat requires a player `hp` stat whose minimum permits zero. Player `str` and `dex` are optional (default modifiers are zero).
+
+Use `+` to author an ordered group encounter:
+
+```markdown
+{combat: goblin + archer + goblin -> victory | defeat | escaped}
+```
+
+Groups may contain 1–8 enemies; repeated IDs create separate combatants. The player
+chooses a living target for attacks, skills and enemy-targeting items. Enemies retain
+independent health, statuses and ability state, then take their turns in the order
+listed. Combat ends in victory only after every enemy is defeated or retreats. XP is
+awarded per defeated or retreating enemy. Escape ends the whole encounter and checks
+the highest `fleeDc` among enemies still fighting. Group state is included in saves;
+legacy single-enemy saves keep their existing format. From author playtest mode
+or the story map, **Test group fight** opens the full encounter in Battler for
+seeded practice without recording it as a solo fight. Coverage explores each
+legal target; Battler odds and Balance Lab simulations are solo-only.
 
 For enemies shared across adventures, add templates to `books/bestiary.yaml`:
 

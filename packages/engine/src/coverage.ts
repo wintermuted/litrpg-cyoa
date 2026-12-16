@@ -1,10 +1,14 @@
 import {
+  activeLearning,
   choose,
   combatAction,
+  continueLearning,
+  getLearningFeedback,
   newGame,
   rollCheck,
   setEquipment,
   spendStatPoints,
+  submitLearningAnswer,
   trade,
   consumeItem,
 } from './engine';
@@ -128,11 +132,16 @@ export function* coverageSteps(
         state.scene.passageId,
         state.scene.choices,
         state.scene.checks,
+        state.scene.learning,
         state.sceneDice,
         state.sceneContexts,
         state.combat && {
           ...state.combat,
-          round: state.combat.round % (heavyIntervals.get(state.combat.enemy) ?? 1),
+          // Only the search key uses phases; the engine keeps the absolute numeric round.
+          round: undefined,
+          heavyPhases: [state.combat.enemy, ...(state.combat.enemyGroup ?? [])].map(
+            (enemyId) => state.combat!.round % (heavyIntervals.get(enemyId) ?? 1),
+          ),
           log: [],
           events: undefined,
           skillUses: skills.map(({ remaining, cooldown }) => [
@@ -175,12 +184,38 @@ export function* coverageSteps(
         for (const action of actions) {
           const detail =
             action.kind === 'item' ? action.item : action.kind === 'skill' ? action.skill : '';
-          for (const dice of ['max', 'min', undefined] as const)
-            add(
-              combatAction(book, state, action, dice),
-              `${id}: ${action.kind}${detail ? ` ${detail}` : ''} (${dice ?? 'seeded'})`,
-            );
+          const targets = [state.combat.enemy, ...(state.combat.enemyGroup ?? [])].flatMap(
+            (_, index) => {
+              const extra = state.combat!.additionalEnemies?.[index - 1];
+              const hp = index === 0 ? state.combat!.hp : (extra?.hp ?? 0);
+              const retreated = index === 0 ? state.combat!.enemyRetreated : extra?.retreated;
+              return hp > 0 && !retreated ? [index] : [];
+            },
+          );
+          const needsTarget =
+            action.kind === 'attack' ||
+            action.kind === 'skill' ||
+            (action.kind === 'item' &&
+              !!book.items.find((item) => item.id === action.item)?.inflicts);
+          const variants = needsTarget
+            ? targets.map((target): CombatAction => ({ ...action, target }))
+            : [action];
+          for (const variant of variants)
+            for (const dice of ['max', 'min', undefined] as const)
+              add(
+                combatAction(book, state, variant, dice),
+                `${id}: ${action.kind}${detail ? ` ${detail}` : ''}${'target' in variant && variant.target !== undefined ? ` target ${variant.target + 1}` : ''} (${dice ?? 'seeded'})`,
+              );
         }
+      } else if (state.scene.learning) {
+        const { interaction } = activeLearning(book, state);
+        const revealed = getLearningFeedback(book, state)?.kind === 'reveal';
+        add(
+          revealed
+            ? continueLearning(book, state)
+            : submitLearningAnswer(book, state, interaction.solution),
+          `${id}: ${interaction.kind} ${revealed ? 'continue' : 'solve'} -> ${interaction.target}`,
+        );
       } else {
         const merchant = book.merchants?.find((entry) => entry.id === state.scene.shop);
         if (merchant) {
@@ -229,11 +264,14 @@ export function* coverageSteps(
       }
       const canLeave =
         !state.combat &&
-        (state.scene.checks.length > 0 || state.scene.choices.some((choice) => !choice.locked));
+        (!!state.scene.learning ||
+          state.scene.checks.length > 0 ||
+          state.scene.choices.some((choice) => !choice.locked));
       const canPrepare = successors.some(
         (next) =>
           !!next.state.scene.shop ||
           !!next.state.combat ||
+          !!next.state.scene.learning ||
           next.state.scene.checks.length > 0 ||
           next.state.scene.choices.some((choice) => !choice.locked),
       );

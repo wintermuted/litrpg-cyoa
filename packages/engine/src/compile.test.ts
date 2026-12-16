@@ -4,6 +4,8 @@ import {
   compileFixture,
   COMBAT_MD,
   COMBAT_YAML,
+  LEARNING_MD,
+  LEARNING_YAML,
   SKILLS_YAML,
   TEST_MD,
   TEST_YAML,
@@ -26,7 +28,41 @@ describe('book compiler', () => {
   it.each(['teen', 'null', 'true', '[kids]'])('rejects audience %s at the YAML key', (value) => {
     const result = compileFixture(`# Book settings\n'audience': ${value}\n${TEST_YAML}`, TEST_MD);
     expect(result.book).toBeUndefined();
-    expect(result.errors).toEqual(["test-book/book.yaml:2: 'audience' must be 'general' or 'kids'"]);
+    expect(result.errors).toEqual([
+      "test-book/book.yaml:2: 'audience' must be 'general' or 'kids'",
+    ]);
+  });
+
+  it('reports exact learning directive locations for unknown targets and conflicting actions', () => {
+    expect(compileFixture(LEARNING_YAML, LEARNING_MD).errors).toEqual([]);
+    expect(errorsFor(LEARNING_MD.replace('-> garden', '-> nowhere'), LEARNING_YAML)).toContain(
+      "story.md:3 (start): Learning interaction goes to unknown passage 'nowhere'",
+    );
+    expect(errorsFor(LEARNING_MD.replace('spell: cat', 'spell:'), LEARNING_YAML)).toContain(
+      'story.md:3: Spell needs a target word',
+    );
+    expect(errorsFor(LEARNING_MD, `${LEARNING_YAML}  start: Starting Gate\n`)).toContain(
+      "story.md:3 (start): Ending 'start' cannot contain a learning interaction",
+    );
+    const spell = LEARNING_MD.split('\n')[2];
+    expect(
+      errorsFor(
+        LEARNING_MD.replace(spell, `${spell}\n{if: false}\n${spell}\n{/if}`),
+        LEARNING_YAML,
+      ),
+    ).toContain('story.md:5 (start): Only one learning interaction');
+    for (const action of [
+      '[[Walk -> garden]]',
+      '{check: true -> garden | shore}',
+      '{combat: guard -> garden | shore}',
+      '{shop: merchant}',
+    ])
+      expect(
+        errorsFor(
+          LEARNING_MD.replace(spell, `${spell}\n{if: false}\n${action}\n{/if}`),
+          LEARNING_YAML,
+        ),
+      ).toContain('story.md:3 (start): Learning interactions cannot share a passage');
   });
 
   it('compiles skill effects and rejects invalid skill settings or grants', () => {
@@ -362,5 +398,34 @@ endings: { start: Just Beginning, missing: Vanished, win: "" }
     expect(compile(COMBAT_YAML, '## fight\n{combat: goblin -> win | lose')).toContain(
       'Unclosed directive',
     );
+  });
+
+  it('compiles ordered combat groups, including repeated enemy ids', () => {
+    const markdown = COMBAT_MD.replace(
+      '{combat: goblin -> win | lose | escape}',
+      '{combat: goblin + goblin -> win | lose | escape}',
+    );
+    const { book, errors } = compileFixture(COMBAT_YAML, markdown);
+    expect(errors).toEqual([]);
+    const combat = book?.passages.fight.body.find((node) => node.kind === 'combat');
+    expect(combat).toMatchObject({
+      kind: 'combat',
+      combat: { enemy: 'goblin', enemyGroup: ['goblin'] },
+    });
+    expect(
+      compileFixture(
+        COMBAT_YAML,
+        markdown.replace('goblin + goblin', 'goblin + missing'),
+      ).errors.join('\n'),
+    ).toContain("Unknown enemy 'missing'");
+    expect(
+      compileFixture(
+        COMBAT_YAML,
+        markdown.replace(
+          'goblin + goblin',
+          'goblin + goblin + goblin + goblin + goblin + goblin + goblin + goblin + goblin',
+        ),
+      ).errors.join('\n'),
+    ).toContain('at most 8 enemies');
   });
 });

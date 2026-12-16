@@ -7,6 +7,7 @@ import {
   type Effect,
   type Expr,
   type IfNode,
+  type LearningInteraction,
   type Passage,
   type StoryNode,
 } from './types';
@@ -16,8 +17,11 @@ export interface ParseError {
   message: string;
 }
 
+export const MAX_ENCOUNTER_ENEMIES = 8;
+
 const HEADING = /^##\s+(\S+)\s*$/;
-const DIRECTIVE = /^\{\s*(set|give|take|stat|xp|check|combat|shop|if|else|\/if)\s*(:|\})/;
+const DIRECTIVE =
+  /^\{\s*(set|give|take|stat|xp|check|combat|shop|spell|math|if|else|\/if)\s*(:|\})/;
 // A single `|` (not part of `||`) followed by `if:` or `req:`.
 const CHOICE_COND = /(?<!\|)\|(?!\|)\s*(if|req)\s*:/;
 
@@ -184,6 +188,12 @@ export function parseBody(
         const merchant = inner.trim();
         if (!ID_RE.test(merchant)) throw new Error('Shop needs "{shop: merchant_id}"');
         out().push({ kind: 'shop', merchant });
+      } else if (keyword === 'spell' || keyword === 'math') {
+        out().push({
+          kind: 'learning',
+          interaction: parseLearning(keyword, inner),
+          line: lineAt(start),
+        });
       } else {
         out().push({ kind: 'effect', effect: parseEffect(keyword, inner) });
       }
@@ -242,19 +252,84 @@ export function parseCheck(inner: string): Check {
 
 export function parseCombat(inner: string): Combat {
   const match =
-    /^\s*([A-Za-z_]\w*)\s*->\s*([A-Za-z_]\w*)\s*\|\s*([A-Za-z_]\w*)(?:\s*\|\s*([A-Za-z_]\w*))?\s*$/.exec(
+    /^\s*([A-Za-z_]\w*(?:\s*\+\s*[A-Za-z_]\w*)*)\s*->\s*([A-Za-z_]\w*)\s*\|\s*([A-Za-z_]\w*)(?:\s*\|\s*([A-Za-z_]\w*))?\s*$/.exec(
       inner,
     );
   if (!match)
     throw new Error(
-      'Combat needs "{combat: enemy_id -> victory_id | defeat_id | optional_flee_id}"',
+      'Combat needs "{combat: enemy_id [+ enemy_id ...] -> victory_id | defeat_id | optional_flee_id}"',
     );
+  const enemies = match[1].split(/\s*\+\s*/);
+  if (enemies.length > MAX_ENCOUNTER_ENEMIES)
+    throw new Error(`Combat groups can contain at most ${MAX_ENCOUNTER_ENEMIES} enemies`);
   return {
-    enemy: match[1],
+    enemy: enemies[0],
+    ...(enemies.length > 1 ? { enemyGroup: enemies.slice(1) } : {}),
     victory: match[2],
     defeat: match[3],
     ...(match[4] ? { flee: match[4] } : {}),
   };
+}
+
+function parseLearning(kind: 'spell' | 'math', inner: string): LearningInteraction {
+  const [main, ...fields] = inner.split('|').map((part) => part.trim());
+  const [problem, target, ...extra] = main.split('->').map((part) => part.trim());
+  if (!target || !ID_RE.test(target) || extra.length)
+    throw new Error(`{${kind}: ...} needs "-> continue_id"`);
+  const options = new Map<string, string>();
+  const hints: string[] = [];
+  const allowed = kind === 'spell' ? ['tiles', 'distractors'] : ['objects', 'max'];
+  for (const field of fields) {
+    const match = /^(\w+):\s*(\S.*)$/s.exec(field);
+    if (!match) throw new Error(`Invalid ${kind} option '${field}'; expected "name: value"`);
+    const [, name, value] = match;
+    if (name === 'hint') {
+      hints.push(value);
+    } else {
+      if (name !== 'reveal' && !allowed.includes(name))
+        throw new Error(`Unknown ${kind} option '${name}'`);
+      if (options.has(name)) throw new Error(`Duplicate ${kind} option '${name}'`);
+      options.set(name, value);
+    }
+  }
+  const demonstration = options.get('reveal');
+  if (!demonstration || !hints.length || hints.length > 2)
+    throw new Error(`{${kind}: ...} needs one or two hints and a reveal`);
+  const common = { target, hints, demonstration };
+  if (kind === 'spell') {
+    if (!/^[a-z]{2,8}$/i.test(problem))
+      throw new Error('Spell needs a target word of 2 to 8 ASCII letters');
+    const solution = problem.toLowerCase();
+    const letters = options.get('tiles')?.toLowerCase().split(/\s+/) ?? [];
+    const distractors = options.get('distractors')?.toLowerCase().split(/\s+/) ?? [];
+    const tiles = [...letters, ...distractors];
+    if (
+      tiles.some((tile) => !/^[a-z]$/.test(tile)) ||
+      [...letters].sort().join('') !== [...solution].sort().join('')
+    )
+      throw new Error(
+        'Spell tiles must contain exactly the word letters; add extras as distractors',
+      );
+    // Interleave distractors without consuming story RNG or relying on a stable random shuffle.
+    distractors.forEach((tile, i) => letters.splice((i * 2) % (letters.length + 1), 0, tile));
+    return { ...common, kind, solution, tiles: letters, length: solution.length };
+  }
+  const equation = /^(\d+)\s*([+-])\s*(\d+)$/.exec(problem);
+  if (!equation) throw new Error('Math needs an addition or subtraction of whole numbers');
+  const [, lhs, op, rhs] = equation;
+  const operator = op === '+' ? '+' : '-';
+  const left = Number(lhs);
+  const right = Number(rhs);
+  const solution = operator === '+' ? left + right : left - right;
+  const limit = options.get('max') ?? '10';
+  const max = Number(limit);
+  if (!/^\d+$/.test(limit) || max < 1 || max > 100)
+    throw new Error('Math max must be a whole number from 1 to 100');
+  if ([left, right, solution].some((value) => value < 0 || value > max))
+    throw new Error(`Math operands and answer must be within 0 to ${max}`);
+  const objects = options.get('objects');
+  if (!objects) throw new Error('Math needs "objects: ..." to name what to count');
+  return { ...common, kind, left, operator, right, solution, objects, max };
 }
 
 export function parseEffect(keyword: string, inner: string): Effect {

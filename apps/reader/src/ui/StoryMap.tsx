@@ -19,6 +19,7 @@ type NodePosition = { x: number; y: number; height: number; enemy?: EnemyDef };
 
 const TONE: Record<MapEdgeKind, 'neutral' | 'good' | 'bad' | 'flee'> = {
   choice: 'neutral',
+  learning: 'neutral',
   success: 'good',
   victory: 'good',
   failure: 'bad',
@@ -237,7 +238,12 @@ export function StoryMap({
                     width={NODE_W}
                     height={LINK_H}
                   >
-                    <TestFightLink book={book} enemy={point.enemy} origin={state.player.origin} />
+                    <TestFightLink
+                      book={book}
+                      enemy={point.enemy}
+                      enemyGroup={node.enemyGroup}
+                      origin={state.player.origin}
+                    />
                   </foreignObject>
                 )}
               </g>

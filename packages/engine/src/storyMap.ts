@@ -1,7 +1,14 @@
 import type { BookDef, StoryNode } from './types';
 import { walkNodes } from './passage';
 
-export type MapEdgeKind = 'choice' | 'success' | 'failure' | 'victory' | 'defeat' | 'flee';
+export type MapEdgeKind =
+  | 'choice'
+  | 'success'
+  | 'failure'
+  | 'victory'
+  | 'defeat'
+  | 'flee'
+  | 'learning';
 
 export interface MapEdge {
   from: string;
@@ -19,11 +26,12 @@ export interface MapNode {
   /** Shortest number of moves from the start (trigger-only passages follow the deepest column). */
   depth: number;
   start: boolean;
-  /** Has no choices, checks, combat or shop in any branch. */
+  /** Has no choices, checks, combat, shop or learning interaction in any branch. */
   terminal: boolean;
   endingTitle?: string;
   /** Enemy named by the passage's combat directive, including inside an `{if}` branch. */
   enemyId?: string;
+  enemyGroup?: string[];
   /** Global triggers can send the player here from anywhere. */
   triggerTarget: boolean;
 }
@@ -69,20 +77,30 @@ function outgoing(id: string, nodes: StoryNode[], conditional: boolean, edges: M
         );
         break;
       }
-      case 'combat':
+      case 'learning':
+        edges.push({
+          from: id,
+          to: n.interaction.target,
+          kind: 'learning',
+          label: n.interaction.kind === 'spell' ? 'Build a word' : 'Count and answer',
+          conditional,
+        });
+        break;
+      case 'combat': {
+        const opponents = [n.combat.enemy, ...(n.combat.enemyGroup ?? [])].join(' and ');
         edges.push(
           {
             from: id,
             to: n.combat.victory,
             kind: 'victory',
-            label: `Defeat ${n.combat.enemy}`,
+            label: `Defeat ${opponents}`,
             conditional,
           },
           {
             from: id,
             to: n.combat.defeat,
             kind: 'defeat',
-            label: `Lose to ${n.combat.enemy}`,
+            label: `Lose to ${opponents}`,
             conditional,
           },
         );
@@ -91,10 +109,11 @@ function outgoing(id: string, nodes: StoryNode[], conditional: boolean, edges: M
             from: id,
             to: n.combat.flee,
             kind: 'flee',
-            label: `Flee ${n.combat.enemy}`,
+            label: `Flee ${opponents}`,
             conditional,
           });
         break;
+      }
       default:
         break;
     }
@@ -133,9 +152,13 @@ export function storyMap(book: BookDef): StoryMap {
     const ending = book.endings?.find((entry) => entry.passage === id);
     let hasShop = false;
     let enemyId: string | undefined;
+    let enemyGroup: string[] | undefined;
     walkNodes(passage.body, (node) => {
       if (node.kind === 'shop') hasShop = true;
-      if (node.kind === 'combat') enemyId = node.combat.enemy;
+      if (node.kind === 'combat') {
+        enemyId = node.combat.enemy;
+        enemyGroup = node.combat.enemyGroup;
+      }
     });
     return {
       id,
@@ -146,6 +169,7 @@ export function storyMap(book: BookDef): StoryMap {
       terminal: !hasShop && !edges.some((edge) => edge.from === id),
       ...(ending ? { endingTitle: ending.title } : {}),
       ...(enemyId ? { enemyId } : {}),
+      ...(enemyGroup?.length ? { enemyGroup } : {}),
       triggerTarget: triggerTargets.has(id),
     };
   });

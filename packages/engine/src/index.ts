@@ -7,12 +7,15 @@ export {
   type CoverageWitness,
 } from './coverage';
 export { parseExpr, effectiveStat, evaluate, truthy, toNum, ExprError, FUNCTIONS } from './expr';
-export { parsePassages, parseBody, walkNodes } from './passage';
+export { MAX_ENCOUNTER_ENEMIES, parsePassages, parseBody, walkNodes } from './passage';
 export {
   newGame,
   enterPassage,
   choose,
   rollCheck,
+  submitLearningAnswer,
+  getLearningFeedback,
+  continueLearning,
   combatAction,
   spendStatPoints,
   setEquipment,
