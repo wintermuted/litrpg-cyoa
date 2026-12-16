@@ -1,9 +1,8 @@
+import { DEFAULT_KIDS_SKILL_LEVEL, type KidsSkillLevel } from '@litrpg-cyoa/engine';
+
+export { DEFAULT_KIDS_SKILL_LEVEL, type KidsSkillLevel };
+
 export const KIDS_SKILL_LEVEL_KEY = 'litrpg-cyoa:kids:skill-level';
-
-export const KIDS_SKILL_LEVELS = ['level-1', 'level-2'] as const;
-export type KidsSkillLevel = (typeof KIDS_SKILL_LEVELS)[number];
-
-export const DEFAULT_KIDS_SKILL_LEVEL: KidsSkillLevel = 'level-1';
 
 export const KIDS_SKILL_LEVEL_OPTIONS: {
   value: KidsSkillLevel;

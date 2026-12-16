@@ -1,4 +1,12 @@
-import { effectiveStat, evaluate, splitRef, toNum, truthy, type EvalContext } from './expr';
+import {
+  effectiveStat,
+  evaluate,
+  splitRef,
+  toNum,
+  truthy,
+  walkExpr,
+  type EvalContext,
+} from './expr';
 import { rollEnemyDamage } from './enemies';
 import {
   affinityPhrases,
@@ -1772,6 +1780,15 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     )
       return { ok: false, reason: 'This save has damaged or incompatible learning data.' };
     state.scene.learning = learningPrompt(interaction, saved.attempts);
+  } else if (book.audience === 'kids' && !state.combat && state.scene.choices.length) {
+    let hasLevelChoice = false;
+    walkNodes(book.passages[state.scene.passageId].body, (node) => {
+      if (node.kind !== 'choice' || !node.choice.cond) return;
+      walkExpr(node.choice.cond, (expr) => {
+        if (expr.kind === 'ident' && expr.name === 'kids.skillLevel') hasLevelChoice = true;
+      });
+    });
+    if (hasLevelChoice) refreshChoices(book, state);
   }
   const warning = updated
     ? 'This book was updated after this save was made. You can keep playing, but some text may differ.'

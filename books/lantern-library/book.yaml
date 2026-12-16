@@ -1,0 +1,8 @@
+title: The Lantern Library
+author: wintermuted
+description: Help Pip the fox light the library and find a cozy spot for a story.
+audience: kids
+start: doorstep
+endings:
+  window_nook: A Quiet Read
+  cushion_fort: Room for One More

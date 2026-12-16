@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import books from 'virtual:books';
 import campaigns from 'virtual:campaigns';
 import stockEnemies from 'virtual:bestiary';
@@ -49,6 +49,13 @@ function useHash() {
 export function App() {
   const [preferences, setPreferences] = useState(readReadingSettings);
   const [kidsSkill, setKidsSkill] = useState(readKidsSkillLevel);
+  const readerBooks = useMemo(
+    () =>
+      books.map((book) =>
+        book.audience === 'kids' ? { ...book, kidsSkillLevel: kidsSkill.skillLevel } : book,
+      ),
+    [kidsSkill.skillLevel],
+  );
   const { prefersDark, prefersReducedMotion } = useSystemPreferences();
   const { theme, reducedMotion } = resolveReadingSettings(
     preferences.settings,
@@ -85,7 +92,7 @@ export function App() {
   };
   const { hash, revision } = useHash();
   const match = /^#\/book\/([\w-]+)/.exec(hash);
-  const book = match ? books.find((b) => b.slug === match[1]) : undefined;
+  const book = match ? readerBooks.find((b) => b.slug === match[1]) : undefined;
   const kidsShelf = /^#\/kids\/?(?:\?|$)/.test(hash);
   const inKids = kidsShelf || book?.audience === 'kids';
   const changeSettings = (settings: Settings) => {
@@ -220,7 +227,7 @@ export function App() {
           )
         ) : (
           <Library
-            books={books}
+            books={readerBooks}
             campaigns={generalCampaigns}
             stockEnemies={stockEnemies}
             kids={kidsShelf}

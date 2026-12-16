@@ -228,6 +228,11 @@ with a no-favor testimony option; a failed accusation makes her less cooperative
 | `[[Search the pews -> pews \| if: !visited(pews)]]`            | Hidden unless the condition is true.                                             |
 | `[[Pick the lock -> vault \| req: has(lockpick) && dex >= 3]]` | Always shown, but locked (🔒 with the requirement) unless the condition is true. |
 
+In `audience: kids` books, hidden choice conditions can read the adult-selected
+`kids.skillLevel`, for example `[[Try the map drawer -> map_drawer | if: kids.skillLevel == "level-1"]]`.
+The supported values are `"level-1"` (default) and `"level-2"`. Provide a way
+forward for either level. The setting is read-only and stays outside story saves.
+
 ## Effects
 
 Effects run when the player enters the passage, top to bottom. Text and choices after an effect see its result.

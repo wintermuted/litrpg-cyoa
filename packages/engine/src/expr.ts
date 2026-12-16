@@ -1,6 +1,14 @@
 import { createRng, type Rng } from './rng';
 import { npcStanding } from './standing';
-import type { BinOp, BookDef, DiceRoll, Expr, GameState, Value } from './types';
+import {
+  DEFAULT_KIDS_SKILL_LEVEL,
+  type BinOp,
+  type BookDef,
+  type DiceRoll,
+  type Expr,
+  type GameState,
+  type Value,
+} from './types';
 
 /**
  * A small, sandboxed expression language. It is tokenized and parsed by hand and
@@ -233,7 +241,7 @@ export function nameArg(e: Expr | undefined): string | undefined {
 }
 
 export interface EvalContext {
-  book: Pick<BookDef, 'items' | 'npcs'>;
+  book: Pick<BookDef, 'items' | 'npcs' | 'kidsSkillLevel'>;
   state: Pick<GameState, 'stats' | 'flags' | 'inventory' | 'visited' | 'player'> &
     Partial<Pick<GameState, 'xp' | 'level' | 'sceneDice' | 'equipment' | 'standing'>>;
   rng?: Rng;
@@ -274,6 +282,9 @@ function resolveIdent(name: string, ctx: EvalContext): Value {
       return state.visited[key] ?? 0;
     case 'npc':
       return npcStanding(book, state, key);
+    case 'kids':
+      if (key === 'skillLevel') return book.kidsSkillLevel ?? DEFAULT_KIDS_SKILL_LEVEL;
+      break;
     case 'player':
       if (key === 'name') return state.player.name;
       if (key === 'origin') return state.player.origin ?? '';

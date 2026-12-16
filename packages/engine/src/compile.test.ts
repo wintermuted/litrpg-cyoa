@@ -65,6 +65,22 @@ describe('book compiler', () => {
       ).toContain('story.md:3 (start): Learning interactions cannot share a passage');
   });
 
+  it('accepts the read-only kids skill level only in kids books', () => {
+    const yaml = `audience: kids\n${TEST_YAML}`;
+    const story = TEST_MD.replace('if: opened', 'if: kids.skillLevel == "level-1"');
+    expect(compileFixture(yaml, story).errors).toEqual([]);
+    expect(errorsFor(story)).toContain("Unknown reference 'kids.skillLevel'");
+    expect(errorsFor(story.replace('kids.skillLevel', 'kids.age'), yaml)).toContain(
+      "Unknown reference 'kids.age'",
+    );
+    expect(errorsFor(story.replace('| if:', '| req:'), yaml)).toContain(
+      "Unknown reference 'kids.skillLevel'",
+    );
+    expect(errorsFor(`${TEST_MD}\n{set: kids.skillLevel = "level-2"}`, yaml)).toContain(
+      "Can't set 'kids.skillLevel'",
+    );
+  });
+
   it('compiles skill effects and rejects invalid skill settings or grants', () => {
     const yaml = COMBAT_YAML + SKILLS_YAML;
     const { book, errors } = compileFixture(yaml, COMBAT_MD);
