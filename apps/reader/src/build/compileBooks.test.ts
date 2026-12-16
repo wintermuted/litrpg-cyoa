@@ -87,6 +87,60 @@ describe('bundled books', () => {
     expect(pews.inventory.lockpick).toBe(1);
   });
 
+  it.each([
+    {
+      firstWord: 'N E T S',
+      wordHint: 'end of *nest*',
+      retryWord: 'N E S T',
+      signDemo: false,
+      search: 'Look under the reading bench',
+      firstCount: 'Four stones',
+      countHint: 'first new',
+      retryCount: 'Six stones',
+      lanternDemo: true,
+      nook: 'Open the book in the window nook',
+      ending: 'window_nook',
+    },
+    {
+      firstWord: 'S E N T',
+      wordHint: '*nose*',
+      retryWord: 'N E T S',
+      signDemo: true,
+      search: 'Peek behind the puppet stage',
+      firstCount: 'Six stones',
+      countHint: 'just once',
+      retryCount: 'Five stones',
+      lanternDemo: false,
+      nook: 'Open the book in the cushion fort',
+      ending: 'cushion_fort',
+    },
+  ])(
+    'lets Lantern Library readers retry $firstWord and $firstCount and keep exploring',
+    (route) => {
+      const book = result.books.find((entry) => entry.slug === 'lantern-library-prototype')!;
+      const start = newGame(book, 1);
+      const move = (state: GameState, label: string) =>
+        choose(book, state, state.scene.choices.find((choice) => choice.text === label)!.id);
+      const signHint = move(start, route.firstWord);
+      expect(signHint.scene.markdown).toContain(route.wordHint);
+      const signRetry = move(signHint, route.retryWord);
+      expect(signRetry.scene.passageId).toBe(route.signDemo ? 'sign_demo' : 'sign_fixed');
+      const signFixed = route.signDemo ? move(signRetry, 'Hang the sign with Pip') : signRetry;
+
+      const lantern = move(move(signFixed, route.search), 'Bring the stones to the lantern');
+      const lanternHint = move(lantern, route.firstCount);
+      expect(lanternHint.scene.markdown).toContain(route.countHint);
+      const lanternRetry = move(lanternHint, route.retryCount);
+      expect(lanternRetry.scene.passageId).toBe(route.lanternDemo ? 'lantern_demo' : 'lantern_lit');
+      const lit = route.lanternDemo
+        ? move(lanternRetry, 'Slide all five onto the tray')
+        : lanternRetry;
+      const ending = move(lit, route.nook);
+      expect(ending.scene.passageId).toBe(route.ending);
+      expect(ending.stats).toEqual(start.stats);
+    },
+  );
+
   it('trades at the Sunken Vault merchant without selling the ending-critical chalice', () => {
     const book = result.books.find((entry) => entry.slug === 'sunken-vault')!;
     const start = newGame(book, 1, 'smuggler');
@@ -619,6 +673,270 @@ describe('The Orrery Job campaign', () => {
   it('covers every gala ending and choice from every combination of lead outcomes', () => {
     const starts = [...combos.values()].map((save) => enter(save));
     const report = checkCoverage(gala, { starts, maxStates: 20000 });
+    expect(report.softLocks).toEqual([]);
+    expect(report.uncoveredEndings).toEqual([]);
+    expect(report.uncoveredChoices).toEqual([]);
+  }, 60000);
+});
+
+describe("The Tidewardens' Chalice campaign", () => {
+  const result = compileBooks(fileURLToPath(new URL('../../../../books', import.meta.url)));
+  const compiled = compileCampaigns(
+    fileURLToPath(new URL('../../../../campaigns', import.meta.url)),
+    result.books,
+  );
+  const campaign = compiled.campaigns.find((entry) => entry.slug === 'tidewardens')!;
+  const { books } = result;
+  const vault = books.find((entry) => entry.slug === 'sunken-vault')!;
+  const bell = books.find((entry) => entry.slug === 'sunken-vault-bell')!;
+  const bookOf = (state: GameState) => (state.bookSlug === vault.slug ? vault : bell);
+  const move = (state: GameState, target: string) => {
+    const choice = state.scene.choices.find((entry) => entry.target === target);
+    if (!choice || choice.locked)
+      throw new Error(`No open choice to '${target}' in '${state.scene.passageId}'`);
+    return choose(bookOf(state), state, choice.id);
+  };
+  const path = (state: GameState, ...targets: string[]) => targets.reduce(move, state);
+  const roll = (state: GameState, force: 'min' | 'max', index = 0) =>
+    rollCheck(bookOf(state), state, index, force);
+  const fight = (state: GameState, kind: 'attack' | 'defend' = 'attack') => {
+    let next = state;
+    for (let round = 0; round < 30 && next.combat; round++)
+      next = combatAction(bookOf(next), next, { kind }, 'max');
+    return next;
+  };
+  const targets = (state: GameState) => state.scene.choices.map((choice) => choice.target);
+  const locked = (state: GameState, target: string) =>
+    state.scene.choices.find((choice) => choice.target === target)?.locked;
+  const title = (state: GameState) =>
+    bookOf(state).endings?.find((ending) => ending.passage === state.scene.passageId)?.title;
+  const playVault = (origin: string, play: (state: GameState) => GameState): CampaignSave => {
+    const started = startAdventure(
+      campaign,
+      books,
+      newCampaign(campaign, books, origin),
+      'vault',
+      1,
+    );
+    return commitAdventure(campaign, books, updateAdventure(started, play(started.current!.game)));
+  };
+  // The smuggler's route to the vault plinth: down the chute, over the rubble and through the lock.
+  const smugglerToTreasure = (start: GameState) => {
+    const rubble = roll(path(start, 'smuggler_chute', 'landing', 'rubble'), 'max');
+    return fight(roll(move(rubble, 'vault_door'), 'max'));
+  };
+  const delverToVault = (start: GameState) =>
+    path(start, 'delver_climb', 'rubble_ok', 'vault_door', 'forced', 'vault');
+  const outcomes = {
+    // Scholar: charter past the guard, swims for the sigil and walks out with the chalice.
+    charter: playVault('scholar', (start) => {
+      const swim = roll(
+        path(start, 'guard', 'charter_passage', 'stairs', 'landing', 'flooded'),
+        'max',
+      );
+      return path(fight(path(swim, 'vault_door', 'vault')), 'ascent', 'escape');
+    }),
+    // Smuggler: slips the chalice past the guard without paying.
+    sneak: playVault('smuggler', (start) => roll(move(smugglerToTreasure(start), 'ascent'), 'max')),
+    // Smuggler: leaves the chalice on the plinth, with a full purse.
+    plinth: playVault('smuggler', (start) => move(smugglerToTreasure(start), 'return_chalice')),
+    // Scholar: leaves the chalice on the plinth with only five gold.
+    scholarPlinth: playVault('scholar', (start) => {
+      const swim = roll(
+        path(start, 'guard', 'charter_passage', 'stairs', 'landing', 'flooded'),
+        'max',
+      );
+      return move(fight(path(swim, 'vault_door', 'vault')), 'return_chalice');
+    }),
+    // Delver: sneaks down, is caught on the way out and hands the chalice to the guard.
+    surrendered: playVault('delver', (start) => {
+      const landing = roll(move(start, 'stairs'), 'max');
+      const ascent = move(fight(delverToVault(landing)), 'ascent');
+      return path(roll(ascent, 'min'), 'return_chalice');
+    }),
+    // Delver: pays the toll and leaves the chalice behind.
+    paid: playVault('delver', (start) =>
+      move(
+        fight(delverToVault(path(start, 'guard', 'bribe', 'stairs', 'landing'))),
+        'return_chalice',
+      ),
+    ),
+    death: playVault('smuggler', (start) => {
+      const rubble = roll(path(start, 'smuggler_chute', 'landing', 'rubble'), 'max');
+      return fight(roll(move(rubble, 'vault_door'), 'max'), 'defend');
+    }),
+  };
+  const enter = (save: CampaignSave, seed = 1) =>
+    startAdventure(campaign, books, save, 'bell', seed).current!.game;
+
+  it('compiles without errors or warnings and keeps The Sunken Vault in the library', () => {
+    expect(compiled.errors).toEqual([]);
+    expect(compiled.warnings).toEqual([]);
+    expect(bell.campaignOnly).toBe(true);
+    expect(vault.campaignOnly).toBeFalsy();
+    expect(campaign.origins).toEqual(['smuggler', 'scholar', 'delver']);
+    expect(campaign.character.leveling).toBe(true);
+  });
+
+  it('exports how the vault ended and closes the sequel after a death', () => {
+    expect(outcomes.charter.state).toEqual({
+      chalice_fate: 'taken',
+      maren_trust: 3,
+    });
+    expect(outcomes.sneak.state).toEqual({
+      chalice_fate: 'taken',
+      maren_trust: -2,
+    });
+    expect(outcomes.plinth.state).toEqual({
+      chalice_fate: 'returned',
+      maren_trust: 0,
+    });
+    expect(outcomes.surrendered.state).toEqual({
+      chalice_fate: 'surrendered',
+      maren_trust: 1,
+    });
+    expect(outcomes.paid.state).toEqual({
+      chalice_fate: 'returned',
+      maren_trust: 1,
+    });
+    expect(outcomes.death.adventures.vault.ending).toBe('death');
+    expect(outcomes.death.state.chalice_fate).toBe('unknown');
+    expect(outcomes.death.adventures.bell.status).toBe('closed');
+    expect(outcomes.charter.adventures.bell.status).toBe('available');
+    expect(() => enter(outcomes.death)).toThrow('not available');
+    expect(campaignFinished(outcomes.death)).toBe(true);
+  });
+
+  it('shows the consequences of each vault outcome on the hub', () => {
+    expect(campaignConsequences(campaign, newCampaign(campaign, books, 'delver'))).toEqual([]);
+    expect(campaignConsequences(campaign, outcomes.charter)).toEqual([
+      'The Chalice of the Tide is in your pack. It hums like the sea.',
+      "The chapel guard saw the Tidewardens' seal in your hands.",
+    ]);
+    expect(campaignConsequences(campaign, outcomes.sneak)).toEqual([
+      'The Chalice of the Tide is in your pack. It hums like the sea.',
+      'The chapel guard knows you slipped past her with the chalice.',
+    ]);
+    expect(campaignConsequences(campaign, outcomes.plinth)).toEqual([
+      'You left the chalice on its plinth and the vault standing open.',
+    ]);
+    expect(campaignConsequences(campaign, outcomes.surrendered)).toEqual([
+      'The chapel guard took the chalice from your hands.',
+    ]);
+  });
+
+  it('carries the chalice, sigil, gold, level and the guard into the sequel', () => {
+    const charter = enter(outcomes.charter);
+    expect(charter.player).toEqual({ name: 'Wren', origin: 'scholar' });
+    expect(charter.inventory).toMatchObject({
+      chalice: 1,
+      sigil: 1,
+      charter: 1,
+    });
+    expect(charter.level).toBe(outcomes.charter.character.level);
+    expect(charter.level).toBeGreaterThan(1);
+    expect(charter.standing?.maren).toBe(3);
+    expect(targets(charter)).toEqual(['collector', 'maren', 'chapel']);
+    expect(locked(charter, 'chapel')).toBe(false);
+    expect(targets(move(charter, 'chapel'))).toContain('sea_gate');
+    const cave = path(charter, 'chapel', 'sea_gate', 'bell_cave');
+    expect(targets(cave)).toEqual(['warden_fight', 'charter_oath', 'warden_words']);
+
+    // Without the chalice the chapel stays shut until it is recovered.
+    const plinth = enter(outcomes.plinth);
+    expect(plinth.inventory.chalice).toBe(0);
+    expect(plinth.inventory.gold).toBe(9);
+    expect(locked(plinth, 'chapel')).toBe(true);
+    expect(plinth.scene.markdown).toContain('took the chalice from the plinth');
+    const nessa = move(plinth, 'nessa');
+    expect(locked(nessa, 'nessa_buy')).toBe(false);
+    expect(targets(nessa)).toContain('nessa_sneak');
+    expect(targets(nessa)).not.toContain('nessa_maren');
+    const bought = path(nessa, 'nessa_buy', 'harbor');
+    expect(bought.inventory).toMatchObject({ chalice: 1, gold: 3 });
+    expect(locked(bought, 'chapel')).toBe(false);
+    expect(targets(bought)).not.toContain('nessa');
+
+    const poor = move(enter(outcomes.scholarPlinth), 'nessa');
+    expect(poor.inventory.gold).toBe(5);
+    expect(locked(poor, 'nessa_buy')).toBe(true);
+    expect(targets(poor)).not.toContain('nessa_sneak');
+    expect(move(poor, 'nessa_maren').inventory.chalice).toBe(1);
+
+    const sneak = move(enter(outcomes.sneak), 'maren');
+    expect(sneak.standing?.maren).toBe(-2);
+    expect(sneak.scene.markdown).toContain('Thief');
+  });
+
+  it('makes the surrendered chalice depend on earning the guard’s trust', () => {
+    const start = enter(outcomes.surrendered);
+    expect(start.inventory.chalice).toBe(0);
+    expect(targets(start)).not.toContain('nessa');
+    const maren = move(start, 'maren');
+    expect(maren.standing?.maren).toBe(1);
+    expect(locked(maren, 'maren_gives')).toBe(true);
+    const helped = move(roll(move(maren, 'sandbags'), 'max'), 'maren');
+    expect(helped.standing?.maren).toBe(2);
+    expect(targets(helped)).not.toContain('sandbags');
+    expect(move(helped, 'maren_gives').inventory.chalice).toBe(1);
+  });
+
+  it.each([
+    {
+      ending: 'sold',
+      title: 'Sold to the Collector',
+      from: 'sneak' as const,
+      finish: (game: GameState) => path(game, 'collector', 'sold'),
+      consequence: 'Magister Orlo sailed away with the chalice. Saltmere is underwater.',
+    },
+    {
+      ending: 'bell_rung',
+      title: 'The Tide Bell',
+      from: 'charter' as const,
+      finish: (game: GameState) =>
+        path(game, 'chapel', 'sea_gate', 'bell_cave', 'charter_oath', 'bell', 'bell_rung'),
+      consequence: 'The Tide Bell rang once, and the sea went out.',
+    },
+    {
+      ending: 'warden',
+      title: 'The Last Tidewarden',
+      from: 'surrendered' as const,
+      finish: (game: GameState) => {
+        const helped = path(roll(path(game, 'maren', 'sandbags'), 'max'), 'maren', 'maren_gives');
+        const cave = path(helped, 'harbor', 'chapel', 'bell_shaft', 'bell_cave', 'warden_fight');
+        return path(fight(cave), 'warden');
+      },
+      consequence: 'Saltmere has a Tidewarden again.',
+    },
+    {
+      ending: 'drowned',
+      title: 'Claimed by the Deep',
+      from: 'plinth' as const,
+      finish: (game: GameState) => fight(path(game, 'nessa', 'nessa_fight'), 'defend'),
+      consequence: 'You never came back up. Beneath the chapel, the bell tolls on.',
+    },
+  ])(
+    'reaches $title and records it on the hub',
+    ({ ending, title: name, from, finish, consequence }) => {
+      const started = startAdventure(campaign, books, outcomes[from], 'bell', 1);
+      const game = finish(started.current!.game);
+      expect(game.scene.passageId).toBe(ending);
+      expect(game.scene.ending).toBe(true);
+      expect(title(game)).toBe(name);
+      const done = commitAdventure(campaign, books, updateAdventure(started, game));
+      expect(done.adventures.bell).toEqual({ status: 'completed', ending });
+      expect(campaignFinished(done)).toBe(true);
+      const lines = campaignConsequences(campaign, done);
+      expect(lines).toContain(consequence);
+      expect(lines).not.toContain('The Chalice of the Tide is in your pack. It hums like the sea.');
+    },
+  );
+
+  it('covers every sequel ending and choice from campaign starts', () => {
+    const starts = Object.entries(outcomes)
+      .filter(([name]) => name !== 'death')
+      .flatMap(([, save]) => [enter(save, 1), enter(save, 42)]);
+    const report = checkCoverage(bell, { starts });
     expect(report.softLocks).toEqual([]);
     expect(report.uncoveredEndings).toEqual([]);
     expect(report.uncoveredChoices).toEqual([]);

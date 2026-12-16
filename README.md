@@ -64,7 +64,7 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   older save, so export a backup before updating a long-running adventure.
 - **Flags** for story state, plus conditional text and choices that are hidden or locked until a condition is met.
 - **Dice and skill checks** such as `dex + 2d6 >= 9`, with an animated result.
-- **Round-based combat** against enemy stat blocks in a JRPG-style battle screen: the enemy stands on a battlefield
+- **Round-based combat** against enemy stat blocks in a JRPG-style battle screen: enemies stand on a battlefield
   (CC0 forest clearing, see Credits) and Attack, Defend, Use item, Flee and your portrait and health sit in a bottom
   command panel, with action icons from the open-source [Lucide](https://lucide.dev) (ISC) set. Each combat message appears briefly as a toast at the top of the screen, and the full combat log opens
   in a left sidebar. Natural 20 attack rolls are critical hits (always hit, damage dice rolled twice) and natural 1s
@@ -80,6 +80,8 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   [Player skills](docs/story-format.md#player-skills) unlock through origins or leveling
   and can heal, strike, buff or debuff. Skills can combine effects in one action;
   a skill that strikes only inflicts its debuffs on a hit. Cooldowns and per-fight limits are optional.
+  Stories can stage ordered groups of up to eight enemies, select targets, and track each enemy's
+  health and abilities independently; fleeing uses the highest difficulty among the living enemies.
   [Elemental damage](docs/story-format.md#elemental-damage) lets gear and strikes deal fire, frost,
   lightning or poison damage; enemies can be weak to, resist or be immune to an element, and the log calls out
   super-effective, resisted and immune hits. The Sunken Vault's torch is a fire weapon, and its goblin is weak to fire.
@@ -146,7 +148,7 @@ A guard blocks the gate. You have {{gold}} gold.
 {check: dex + 2d6 >= 9 -> inside | caught | Sneak past}
 ```
 
-See [docs/story-format.md](docs/story-format.md) for the full syntax, [books/sunken-vault](books/sunken-vault) for a complete dungeon example and [books/gull-point-light](books/gull-point-light) for a short mystery driven by clues, favors and time instead of combat. Books can be chained into campaigns where decisions carry forward; see [docs/campaign-format.md](docs/campaign-format.md) and [campaigns/gull-point](campaigns/gull-point/campaign.yaml). [campaigns/orrery-job](campaigns/orrery-job/campaign.yaml) is a branching heist where each lead you follow closes another.
+See [docs/story-format.md](docs/story-format.md) for the full syntax, [books/sunken-vault](books/sunken-vault) for a complete dungeon example and [books/gull-point-light](books/gull-point-light) for a short mystery driven by clues, favors and time instead of combat. Books can be chained into campaigns where decisions carry forward; see [docs/campaign-format.md](docs/campaign-format.md) and [campaigns/gull-point](campaigns/gull-point/campaign.yaml). [campaigns/orrery-job](campaigns/orrery-job/campaign.yaml) is a branching heist where each lead you follow closes another. [campaigns/tidewardens](campaigns/tidewardens/campaign.yaml) follows The Sunken Vault with [The Tide Bell](books/sunken-vault-bell), where the chalice, sigil, gold and the chapel guard's trust you carry out of the vault change how the sequel plays.
 
 ## Playtesting
 

@@ -1,0 +1,163 @@
+title: The Tide Bell
+author: wintermuted
+description: The sequel to The Sunken Vault. A week after the vault, the tide won't go out and a drowned bell tolls beneath the chapel. Whoever holds the Chalice of the Tide can quiet it, or sell it before the sea comes in.
+campaignOnly: true
+cover:
+  emoji: "🔔"
+  color: "#1f4a5c"
+start: harbor
+player:
+  name: Wren
+  portrait: portraits/sunken-vault/buch-desert-wanderer.webp
+
+# Origins and skills match The Sunken Vault so the campaign offers the same characters.
+origins:
+  smuggler:
+    name: Smuggler
+    description: You know the chapel's old contraband route and bring a lockpick.
+    stats: { str: 2, dex: 4, wits: 1 }
+    inventory: { lockpick: 1 }
+    skills: [cheap_shot]
+  scholar:
+    name: Scholar
+    description: You can read the Tidewardens' charter and know what authority its seal carries.
+    stats: { str: 2, dex: 2, wits: 4 }
+    inventory: { charter: 1 }
+    skills: [warden_stance]
+  delver:
+    name: Delver
+    description: You climb better with a rope than most people do with stairs.
+    stats: { str: 4, dex: 2, wits: 1 }
+    inventory: { rope: 1 }
+    skills: [overhand]
+
+skills:
+  cheap_shot:
+    name: Cheap shot
+    description: Weaken the enemy by 2 for the next two rounds.
+    usesPerFight: 1
+    effect: { kind: inflict, status: weakened, rounds: 2, amount: 2 }
+  warden_stance:
+    name: Warden stance
+    description: Gain +3 defense for the next two rounds.
+    cooldown: 2
+    effect: { kind: buff, status: fortified, rounds: 2, amount: 3 }
+  overhand:
+    name: Overhand swing
+    description: Strike with +1 attack and +3 damage.
+    cooldown: 1
+    usesPerFight: 2
+    effect: { kind: strike, attackBonus: 1, damageBonus: 3 }
+
+endings:
+  bell_rung: The Tide Bell
+  warden: The Last Tidewarden
+  sold: Sold to the Collector
+  drowned: Claimed by the Deep
+
+audio:
+  music: tomb-ambience
+  combat: battle-theme-a
+
+# Must match The Sunken Vault so XP and levels carry over in the campaign.
+leveling:
+  thresholds: [0, 25, 75, 150]
+  pointsPerLevel: 2
+
+stats:
+  hp: { name: Health, default: 10, min: 0, max: 10 }
+  str: { name: Strength, default: 2, min: 0, max: 5 }
+  dex: { name: Dexterity, default: 3, min: 0, max: 5 }
+  wits: { name: Wits, default: 2, min: 0, max: 5 }
+
+items:
+  gold: Gold coins
+  torch:
+    name: Torch
+    description: Smoky, but it keeps the dark at bay. Swing it to burn instead of bash.
+    equip: { dex: -1 }
+    element: fire
+  lockpick: { name: Lockpick, description: A slim pick of blackened steel. }
+  charter: Tidewarden charter
+  rope: Climbing rope
+  gauntlet:
+    name: Iron gauntlet
+    description: Strong enough to pry bronze, heavy enough to make stealth harder.
+    equip: { str: 2, dex: -2 }
+  sigil:
+    {
+      name: Drowned sigil,
+      description: A coral-crusted medallion. It feels like a key.,
+    }
+  chalice:
+    {
+      name: Chalice of the Tide,
+      description: It holds no water,
+      though it sounds like the sea.,
+    }
+  potion: { name: Healing potion, description: Restores 4 health., heal: 4 }
+
+enemies:
+  oarsman:
+    {
+      name: Nessa's hired oarsman,
+      hp: 8,
+      attack: 1,
+      defense: 10,
+      damage: 2,
+      fleeDc: 9,
+      xp: 25,
+    }
+  drowned_warden:
+    {
+      name: Drowned warden,
+      hp: 12,
+      attack: 2,
+      defense: 11,
+      damage: 2,
+      fleeDc: 9,
+      xp: 50,
+    }
+
+# Played on its own, Wren walked out of the vault with the chalice. The campaign replaces these
+# with what actually happened in The Sunken Vault.
+inventory:
+  gold: 5
+  torch: 1
+  potion: 1
+  chalice: 1
+
+flags:
+  chalice_fate: taken # taken | returned | surrendered
+  helped_maren: false
+
+npcs:
+  maren:
+    name: Maren, the chapel guard
+    thresholds: { hostile: -2, wary: -1, neutral: 0, friendly: 2, trusted: 3 }
+
+triggers:
+  - if: hp <= 0
+    goto: drowned
+
+journal:
+  decisions:
+    carried_taken:
+      text: You carried the Chalice of the Tide out of the vault. The sea wants it back.
+      if: chalice_fate == "taken"
+    carried_returned:
+      text: You left the chalice on its plinth, and someone else came down for it.
+      if: chalice_fate == "returned"
+    carried_surrendered:
+      text: You handed the chalice to the chapel guard at the top of the stairs.
+      if: chalice_fate == "surrendered"
+    helped_maren: You helped Maren shore up the chapel doors against the tide.
+  leads:
+    recover:
+      text: Get the Chalice of the Tide back before the water reaches the chapel.
+      if: "!has(chalice)"
+      until: has(chalice)
+    ring:
+      text: Carry the chalice down to the Tide Bell beneath the chapel.
+      if: has(chalice)
+      until: visited(bell)

@@ -399,4 +399,33 @@ endings: { start: Just Beginning, missing: Vanished, win: "" }
       'Unclosed directive',
     );
   });
+
+  it('compiles ordered combat groups, including repeated enemy ids', () => {
+    const markdown = COMBAT_MD.replace(
+      '{combat: goblin -> win | lose | escape}',
+      '{combat: goblin + goblin -> win | lose | escape}',
+    );
+    const { book, errors } = compileFixture(COMBAT_YAML, markdown);
+    expect(errors).toEqual([]);
+    const combat = book?.passages.fight.body.find((node) => node.kind === 'combat');
+    expect(combat).toMatchObject({
+      kind: 'combat',
+      combat: { enemy: 'goblin', enemyGroup: ['goblin'] },
+    });
+    expect(
+      compileFixture(
+        COMBAT_YAML,
+        markdown.replace('goblin + goblin', 'goblin + missing'),
+      ).errors.join('\n'),
+    ).toContain("Unknown enemy 'missing'");
+    expect(
+      compileFixture(
+        COMBAT_YAML,
+        markdown.replace(
+          'goblin + goblin',
+          'goblin + goblin + goblin + goblin + goblin + goblin + goblin + goblin + goblin',
+        ),
+      ).errors.join('\n'),
+    ).toContain('at most 8 enemies');
+  });
 });
