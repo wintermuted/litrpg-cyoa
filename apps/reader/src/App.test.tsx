@@ -22,8 +22,15 @@ vi.mock('virtual:books', async () => {
           file: 'story.md',
           text: [
             '## start\nA bird calls.\n\n[[Follow the bird -> tree]]',
+            ...(audience === 'kids' ? ['[[Visit the stream -> stream]]'] : []),
             '## tree\nYou find its nest.\n\n[[Wave goodbye -> end]]',
             '## end\nThe bird sings goodbye.',
+            ...(audience === 'kids'
+              ? [
+                  '## stream\nCount the shells.\n\n{math: 1 + 1 -> bank | objects: shells | max: 5 | hint: Count both shells. | reveal: The bird counts one, two.}',
+                  '## bank\nYou cross the stream.\n\n[[Follow the bird -> tree]]\n[[Watch the river -> tree | if: kids.skillLevel == "level-2"]]',
+                ]
+              : []),
           ].join('\n'),
         },
       ],
@@ -180,5 +187,61 @@ describe("Kids' Adventures", () => {
     expect(
       [...Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))].sort(),
     ).toEqual([KIDS_SKILL_LEVEL_KEY, progressKey].sort());
+  });
+
+  it('lets kids try again in place and keep exploring after a demonstration', () => {
+    navigate(shelfLink());
+    navigate(bookLink());
+    click('Visit the stream');
+    expect(container.querySelector('.learning h2')?.textContent).toBe('Count and answer');
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const one = Array.from(
+        container.querySelectorAll<HTMLButtonElement>('.number-pad button'),
+      ).find((button) => button.textContent === '1');
+      if (!one) throw new Error('Missing number 1');
+      act(() => one.click());
+      click('Check my answer');
+      expect(passage()).toContain('Count the shells.');
+      if (attempt < 2) {
+        expect(container.querySelector('.learning-feedback')?.textContent).toContain(
+          'Count both shells.',
+        );
+      }
+    }
+    expect(container.querySelector('.learning-feedback')?.textContent).toContain(
+      'The bird counts one, two.',
+    );
+    click('Continue the story');
+    expect(passage()).toContain('You cross the stream.');
+    click('Follow the bird');
+    expect(passage()).toContain('You find its nest.');
+  });
+
+  it('updates skill-level choices when resuming at a story junction', () => {
+    navigate(shelfLink());
+    navigate(bookLink());
+    click('Visit the stream');
+    act(() => {
+      const two = Array.from(
+        container.querySelectorAll<HTMLButtonElement>('.number-pad button'),
+      ).find((button) => button.textContent === '2');
+      if (!two) throw new Error('Missing number 2');
+      two.click();
+    });
+    click('Check my answer');
+    expect(passage()).toContain('You cross the stream.');
+    expect(container.textContent).not.toContain('Watch the river');
+
+    navigate(container.querySelector('.kids-reader .toolbar a[href="#/kids"]'));
+    const picker = container.querySelector<HTMLSelectElement>('#kids-skill-level');
+    if (!picker) throw new Error('Missing kids skill level picker');
+    act(() => {
+      picker.value = 'level-2';
+      picker.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    navigate(bookLink());
+    expect(passage()).toContain('You cross the stream.');
+    click('Watch the river');
+    expect(passage()).toContain('You find its nest.');
   });
 });

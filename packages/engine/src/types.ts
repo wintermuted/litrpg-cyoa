@@ -332,6 +332,10 @@ export interface BookAudio {
 /** Track ids use lowercase letters, digits and dashes; `none` means silence. */
 export const TRACK_RE = /^[a-z0-9][a-z0-9-]*$/;
 
+export const KIDS_SKILL_LEVELS = ['level-1', 'level-2'] as const;
+export type KidsSkillLevel = (typeof KIDS_SKILL_LEVELS)[number];
+export const DEFAULT_KIDS_SKILL_LEVEL: KidsSkillLevel = 'level-1';
+
 export interface BookDef {
   slug: string;
   title: string;
@@ -358,6 +362,8 @@ export interface BookDef {
   audio?: BookAudio;
   /** Compiled books default to general; synthetic books may omit it. */
   audience?: 'general' | 'kids';
+  /** Runtime reader preference, not authored content or saved game state. */
+  kidsSkillLevel?: KidsSkillLevel;
   /** Hidden from the library shelf; the book is meant to be played inside a campaign. */
   campaignOnly?: boolean;
   /** Content hash, used to detect saves made against an older edition of the book. */

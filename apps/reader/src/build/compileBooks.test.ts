@@ -11,12 +11,14 @@ import {
   choose,
   combatAction,
   commitAdventure,
+  continueLearning,
   journalView,
   newCampaign,
   newGame,
   rollCheck,
   setEquipment,
   startAdventure,
+  submitLearningAnswer,
   trade,
   updateAdventure,
   type CampaignSave,
@@ -72,10 +74,25 @@ describe('bundled books', () => {
   it('covers bundled endings without witnessing soft-locks', () => {
     // Campaign-only books depend on carried-over values; they're covered from campaign starts below.
     for (const book of result.books.filter((entry) => !entry.campaignOnly)) {
-      const report = checkCoverage(book);
-      expect(report.softLocks, book.slug).toEqual([]);
-      expect(report.uncoveredEndings, book.slug).toEqual([]);
-      expect(report.uncoveredChoices, book.slug).toEqual([]);
+      const reports =
+        book.slug === 'lantern-library'
+          ? [checkCoverage(book), checkCoverage({ ...book, kidsSkillLevel: 'level-2' })]
+          : [checkCoverage(book)];
+      for (const report of reports) {
+        expect(report.softLocks, book.slug).toEqual([]);
+        expect(report.uncoveredEndings, book.slug).toEqual([]);
+      }
+      const uncovered = reports[0].uncoveredChoices.filter((choice) =>
+        reports.every((report) =>
+          report.uncoveredChoices.some(
+            (other) =>
+              other.passage === choice.passage &&
+              other.target === choice.target &&
+              other.text === choice.text,
+          ),
+        ),
+      );
+      expect(uncovered, book.slug).toEqual([]);
     }
   }, 30000);
 
@@ -89,57 +106,51 @@ describe('bundled books', () => {
 
   it.each([
     {
-      firstWord: 'N E T S',
-      wordHint: 'end of *nest*',
-      retryWord: 'N E S T',
-      signDemo: false,
-      search: 'Look under the reading bench',
-      firstCount: 'Four stones',
-      countHint: 'first new',
-      retryCount: 'Six stones',
-      lanternDemo: true,
-      nook: 'Open the book in the window nook',
-      ending: 'window_nook',
+      level: 'level-1' as const,
+      search: 'reading_bench',
+      spellPassage: 'map_drawer',
+      word: 'map',
+      mathPassage: 'map_beads',
+      max: 5,
+      count: 3,
     },
     {
-      firstWord: 'S E N T',
-      wordHint: '*nose*',
-      retryWord: 'N E T S',
-      signDemo: true,
-      search: 'Peek behind the puppet stage',
-      firstCount: 'Six stones',
-      countHint: 'just once',
-      retryCount: 'Five stones',
-      lanternDemo: false,
-      nook: 'Open the book in the cushion fort',
-      ending: 'cushion_fort',
+      level: 'level-2' as const,
+      search: 'puppet_stage',
+      spellPassage: 'brass_gate',
+      word: 'bag',
+      mathPassage: 'wall_stars',
+      max: 10,
+      count: 6,
     },
-  ])(
-    'lets Lantern Library readers retry $firstWord and $firstCount and keep exploring',
-    (route) => {
-      const book = result.books.find((entry) => entry.slug === 'lantern-library-prototype')!;
-      const start = newGame(book, 1);
-      const move = (state: GameState, label: string) =>
-        choose(book, state, state.scene.choices.find((choice) => choice.text === label)!.id);
-      const signHint = move(start, route.firstWord);
-      expect(signHint.scene.markdown).toContain(route.wordHint);
-      const signRetry = move(signHint, route.retryWord);
-      expect(signRetry.scene.passageId).toBe(route.signDemo ? 'sign_demo' : 'sign_fixed');
-      const signFixed = route.signDemo ? move(signRetry, 'Hang the sign with Pip') : signRetry;
-
-      const lantern = move(move(signFixed, route.search), 'Bring the stones to the lantern');
-      const lanternHint = move(lantern, route.firstCount);
-      expect(lanternHint.scene.markdown).toContain(route.countHint);
-      const lanternRetry = move(lanternHint, route.retryCount);
-      expect(lanternRetry.scene.passageId).toBe(route.lanternDemo ? 'lantern_demo' : 'lantern_lit');
-      const lit = route.lanternDemo
-        ? move(lanternRetry, 'Slide all five onto the tray')
-        : lanternRetry;
-      const ending = move(lit, route.nook);
-      expect(ending.scene.passageId).toBe(route.ending);
+  ])('routes Lantern Library readers by $level and keeps both endings reachable', (route) => {
+    const book = {
+      ...result.books.find((entry) => entry.slug === 'lantern-library')!,
+      kidsSkillLevel: route.level,
+    };
+    expect(book.audience).toBe('kids');
+    const start = newGame(book, 1);
+    const move = (state: GameState, target: string) =>
+      choose(book, state, state.scene.choices.find((choice) => choice.target === target)!.id);
+    const sign = move(start, 'fox_sign');
+    const signFixed = submitLearningAnswer(book, submitLearningAnswer(book, sign, 'neh'), 'hen');
+    let lantern = move(move(signFixed, route.search), 'lantern');
+    for (let attempt = 0; attempt < 3; attempt++) {
+      lantern = submitLearningAnswer(book, lantern, 4);
+    }
+    const lit = continueLearning(book, lantern);
+    expect(lit.scene.choices.map(({ target }) => target)).toEqual([route.spellPassage]);
+    const spell = move(lit, route.spellPassage);
+    const math = move(submitLearningAnswer(book, spell, route.word), route.mathPassage);
+    expect(math.scene.learning).toMatchObject({ kind: 'math', operator: '-', max: route.max });
+    const paths = submitLearningAnswer(book, math, route.count);
+    for (const target of ['window_nook', 'cushion_fort']) {
+      const ending = move(paths, target);
+      expect(ending.scene.passageId).toBe(target);
+      expect(ending.scene.ending).toBe(true);
       expect(ending.stats).toEqual(start.stats);
-    },
-  );
+    }
+  });
 
   it('trades at the Sunken Vault merchant without selling the ending-critical chalice', () => {
     const book = result.books.find((entry) => entry.slug === 'sunken-vault')!;

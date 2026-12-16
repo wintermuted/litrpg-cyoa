@@ -1098,7 +1098,7 @@ export function compileBook(
     });
   }
 
-  const checkExpr = (expr: Expr, where: string, allowDice = true) => {
+  const checkExpr = (expr: Expr, where: string, allowDice = true, allowKidsLevel = false) => {
     const visit = (e: Expr): void => {
       switch (e.kind) {
         case 'ident': {
@@ -1120,6 +1120,8 @@ export function compileBook(
           } else if (ns === 'player') {
             if (key !== 'name' && key !== 'origin')
               err(where, `Unknown reference '${e.name}' (use player.name or player.origin)`);
+          } else if (allowKidsLevel && audience === 'kids' && e.name === 'kids.skillLevel') {
+            return;
           } else err(where, `Unknown reference '${e.name}'`);
           return;
         }
@@ -1244,7 +1246,7 @@ export function compileBook(
           hasOtherAction = true;
           if (!passages[n.choice.target])
             err(where, `Choice "${n.choice.text}" goes to unknown passage '${n.choice.target}'`);
-          if (n.choice.cond) checkExpr(n.choice.cond, where);
+          if (n.choice.cond) checkExpr(n.choice.cond, where, true, n.choice.mode === 'hide');
           return;
         case 'check':
           hasOtherAction = true;
