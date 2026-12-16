@@ -67,7 +67,10 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
       event.preventDefault();
       place(tile);
     } else if (event.key === 'Backspace') {
-      const last = slots.reduce<number>((found, slot, index) => (slot === null ? found : index), -1);
+      const last = slots.reduce<number>(
+        (found, slot, index) => (slot === null ? found : index),
+        -1,
+      );
       if (last < 0) return;
       event.preventDefault();
       remove(last);
@@ -77,9 +80,17 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
     }
   };
 
-  const letters = shown ? solution.split('') : slots.map((slot) => (slot === null ? '' : tiles[slot]));
+  const letters = shown
+    ? solution.split('')
+    : slots.map((slot) => (slot === null ? '' : tiles[slot]));
   return (
-    <div className="spell-tiles" role="group" aria-describedby={instructions} ref={root} onKeyDown={onKeyDown}>
+    <div
+      className="spell-tiles"
+      role="group"
+      aria-describedby={instructions}
+      ref={root}
+      onKeyDown={onKeyDown}
+    >
       {!shown && (
         <p id={instructions} className="learning-instructions">
           Tap a letter to add it. Tap a letter in your word to take it back. You can also drag
@@ -136,7 +147,9 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
                   }}
                   disabled={used.has(index)}
                   draggable={!used.has(index)}
-                  aria-label={used.has(index) ? `Letter ${letter}, in your word` : `Letter ${letter}`}
+                  aria-label={
+                    used.has(index) ? `Letter ${letter}, in your word` : `Letter ${letter}`
+                  }
                   onClick={() => place(index)}
                   onDragStart={(event) => {
                     event.dataTransfer?.setData('text/plain', letter);
@@ -150,7 +163,13 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
             ))}
           </ul>
           <div className="learning-actions">
-            <button type="button" ref={check} className="learning-submit" disabled={!full} onClick={submit}>
+            <button
+              type="button"
+              ref={check}
+              className="learning-submit"
+              disabled={!full}
+              onClick={submit}
+            >
               Check my word
             </button>
             <button

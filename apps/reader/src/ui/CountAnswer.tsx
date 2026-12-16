@@ -43,7 +43,17 @@ export function objectIcon(objects: string): string {
   return forms.map((form) => ICONS[form]).find(Boolean) ?? '🔵';
 }
 
-function ObjectGroup({ count, removed = 0, icon, label }: { count: number; removed?: number; icon: string; label: string }) {
+function ObjectGroup({
+  count,
+  removed = 0,
+  icon,
+  label,
+}: {
+  count: number;
+  removed?: number;
+  icon: string;
+  label: string;
+}) {
   return (
     <div className="count-group" role="img" aria-label={label}>
       {Array.from({ length: count }, (_, index) => (
@@ -60,7 +70,15 @@ function ObjectGroup({ count, removed = 0, icon, label }: { count: number; remov
 }
 
 /** Shows groups of objects to count and a large number pad for the answer. */
-export function CountAnswer({ left, operator, right, objects, max, solution, onSubmit }: CountAnswerProps) {
+export function CountAnswer({
+  left,
+  operator,
+  right,
+  objects,
+  max,
+  solution,
+  onSubmit,
+}: CountAnswerProps) {
   const [entry, setEntry] = useState('');
   const instructions = useId();
   const shown = solution !== undefined;
@@ -95,7 +113,12 @@ export function CountAnswer({ left, operator, right, objects, max, solution, onS
 
   const answer = shown ? String(solution) : entry;
   return (
-    <div className="count-answer" role="group" aria-describedby={instructions} onKeyDown={onKeyDown}>
+    <div
+      className="count-answer"
+      role="group"
+      aria-describedby={instructions}
+      onKeyDown={onKeyDown}
+    >
       <div className="count-groups">
         {operator === '+' ? (
           <>
@@ -121,7 +144,10 @@ export function CountAnswer({ left, operator, right, objects, max, solution, onS
         <span className="visually-hidden">
           {left} {word} {right} equals
         </span>
-        <output className={shown ? 'math-answer shown' : 'math-answer'} aria-label={shown ? 'Answer' : 'Your answer'}>
+        <output
+          className={shown ? 'math-answer shown' : 'math-answer'}
+          aria-label={shown ? 'Answer' : 'Your answer'}
+        >
           {answer || '?'}
         </output>
       </p>
@@ -136,15 +162,31 @@ export function CountAnswer({ left, operator, right, objects, max, solution, onS
                 {digit}
               </button>
             ))}
-            <button type="button" className="ghost" aria-label="Delete the last number" aria-disabled={!entry} onClick={backspace}>
+            <button
+              type="button"
+              className="ghost"
+              aria-label="Delete the last number"
+              aria-disabled={!entry}
+              onClick={backspace}
+            >
               ⌫
             </button>
-            <button type="button" className="ghost" aria-disabled={!entry} onClick={() => setEntry('')}>
+            <button
+              type="button"
+              className="ghost"
+              aria-disabled={!entry}
+              onClick={() => setEntry('')}
+            >
               Clear
             </button>
           </div>
           <div className="learning-actions">
-            <button type="button" className="learning-submit" aria-disabled={!entry} onClick={submit}>
+            <button
+              type="button"
+              className="learning-submit"
+              aria-disabled={!entry}
+              onClick={submit}
+            >
               Check my answer
             </button>
           </div>
