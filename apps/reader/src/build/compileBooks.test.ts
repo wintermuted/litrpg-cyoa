@@ -89,27 +89,32 @@ describe('bundled books', () => {
       nook: 'Open the book in the cushion fort',
       ending: 'cushion_fort',
     },
-  ])('lets Lantern Library readers retry $firstWord and $firstCount and keep exploring', (route) => {
-    const book = result.books.find((entry) => entry.slug === 'lantern-library-prototype')!;
-    const start = newGame(book, 1);
-    const move = (state: GameState, label: string) =>
-      choose(book, state, state.scene.choices.find((choice) => choice.text === label)!.id);
-    const signHint = move(start, route.firstWord);
-    expect(signHint.scene.markdown).toContain(route.wordHint);
-    const signRetry = move(signHint, route.retryWord);
-    expect(signRetry.scene.passageId).toBe(route.signDemo ? 'sign_demo' : 'sign_fixed');
-    const signFixed = route.signDemo ? move(signRetry, 'Hang the sign with Pip') : signRetry;
+  ])(
+    'lets Lantern Library readers retry $firstWord and $firstCount and keep exploring',
+    (route) => {
+      const book = result.books.find((entry) => entry.slug === 'lantern-library-prototype')!;
+      const start = newGame(book, 1);
+      const move = (state: GameState, label: string) =>
+        choose(book, state, state.scene.choices.find((choice) => choice.text === label)!.id);
+      const signHint = move(start, route.firstWord);
+      expect(signHint.scene.markdown).toContain(route.wordHint);
+      const signRetry = move(signHint, route.retryWord);
+      expect(signRetry.scene.passageId).toBe(route.signDemo ? 'sign_demo' : 'sign_fixed');
+      const signFixed = route.signDemo ? move(signRetry, 'Hang the sign with Pip') : signRetry;
 
-    const lantern = move(move(signFixed, route.search), 'Bring the stones to the lantern');
-    const lanternHint = move(lantern, route.firstCount);
-    expect(lanternHint.scene.markdown).toContain(route.countHint);
-    const lanternRetry = move(lanternHint, route.retryCount);
-    expect(lanternRetry.scene.passageId).toBe(route.lanternDemo ? 'lantern_demo' : 'lantern_lit');
-    const lit = route.lanternDemo ? move(lanternRetry, 'Slide all five onto the tray') : lanternRetry;
-    const ending = move(lit, route.nook);
-    expect(ending.scene.passageId).toBe(route.ending);
-    expect(ending.stats).toEqual(start.stats);
-  });
+      const lantern = move(move(signFixed, route.search), 'Bring the stones to the lantern');
+      const lanternHint = move(lantern, route.firstCount);
+      expect(lanternHint.scene.markdown).toContain(route.countHint);
+      const lanternRetry = move(lanternHint, route.retryCount);
+      expect(lanternRetry.scene.passageId).toBe(route.lanternDemo ? 'lantern_demo' : 'lantern_lit');
+      const lit = route.lanternDemo
+        ? move(lanternRetry, 'Slide all five onto the tray')
+        : lanternRetry;
+      const ending = move(lit, route.nook);
+      expect(ending.scene.passageId).toBe(route.ending);
+      expect(ending.stats).toEqual(start.stats);
+    },
+  );
 
   it('trades at the Sunken Vault merchant without selling the ending-critical chalice', () => {
     const book = result.books.find((entry) => entry.slug === 'sunken-vault')!;
