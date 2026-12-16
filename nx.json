@@ -1,25 +1,52 @@
 {
   "$schema": "./node_modules/nx/schemas/nx-schema.json",
   "namedInputs": {
-    "default": ["{projectRoot}/**/*", "sharedConfig"],
+    "default": [
+      "{projectRoot}/**/*",
+      "sharedConfig"
+    ],
     "sharedConfig": [
       "{workspaceRoot}/package.json",
       "{workspaceRoot}/package-lock.json",
       "{workspaceRoot}/tsconfig.base.json"
     ],
-    "books": ["{workspaceRoot}/books/**/*", "{workspaceRoot}/campaigns/**/*"]
+    "books": [
+      "{workspaceRoot}/books/**/*",
+      "{workspaceRoot}/campaigns/**/*"
+    ]
   },
   "targetDefaults": {
     "build": {
       "cache": true,
-      "dependsOn": ["typecheck"],
-      "inputs": ["default", "^default"]
+      "dependsOn": [
+        "typecheck"
+      ],
+      "inputs": [
+        "default",
+        "^default"
+      ]
     },
-    "test": { "cache": true, "inputs": ["default", "^default"] },
-    "typecheck": { "cache": true, "inputs": ["default", "^default"] },
+    "test": {
+      "cache": true,
+      "inputs": [
+        "default",
+        "^default"
+      ]
+    },
+    "typecheck": {
+      "cache": true,
+      "inputs": [
+        "default",
+        "^default"
+      ]
+    },
     "lint": {
       "cache": true,
-      "inputs": ["default", "{workspaceRoot}/.oxlintrc.json"]
+      "inputs": [
+        "default",
+        "{workspaceRoot}/.oxlintrc.json"
+      ]
     }
-  }
+  },
+  "analytics": true
 }

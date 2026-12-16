@@ -114,6 +114,17 @@ describe('learning interactions', () => {
     start();
     click('button[aria-label="Letter c"]');
     expect(node.querySelector('.read-aloud')).toBeNull();
+    expect(synth.speak).not.toHaveBeenCalled();
+  });
+
+  it('says each letter as it is placed, typed or taken back', () => {
+    withSpeech();
+    start();
+    click('button[aria-label="Letter t"]');
+    key(node.querySelector('.spell-tile')!, 'a');
+    expect(spoken()).toEqual(['T', 'A']);
+    click('button[aria-label="Space 1: t. Take it back"]');
+    expect(spoken().at(-1)).toBe('T');
   });
 
   it('reads the built word, never the hidden answer, and Enter on it does not submit', () => {
@@ -127,7 +138,7 @@ describe('learning interactions', () => {
     key(hear, 'Enter');
     expect(state.scene.passageId).toBe('start');
     act(() => hear.click());
-    expect(spoken()).toEqual(['cat']);
+    expect(spoken()).toEqual(['C', 'A', 'T', 'cat']);
     expect(hear.textContent).toContain('Stop reading');
     act(() => hear.click());
     expect(hear.textContent).toContain('Hear my word');
