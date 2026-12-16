@@ -125,9 +125,10 @@ export function Reader({
   /** Present when the book is played as part of a campaign. */
   campaign?: CampaignPlay;
 }) {
-  const debug = new URLSearchParams(window.location.search).has('debug');
+  const kids = book.audience === 'kids';
+  const debug = !kids && new URLSearchParams(window.location.search).has('debug');
   const [linkedRun] = useState<ReturnType<typeof readSeededRun>>(() =>
-    campaign ? { kind: 'none' } : readSeededRun(book, new URL(window.location.href)),
+    campaign || kids ? { kind: 'none' } : readSeededRun(book, new URL(window.location.href)),
   );
   const [initial] = useState<ReturnType<typeof initialState>>(() =>
     campaign
@@ -144,8 +145,12 @@ export function Reader({
   );
   const [campaignNotice, setCampaignNotice] = useState<string>();
   const storageNotice = campaign ? campaignNotice : autosaveNotice;
-  const exitHref = campaign?.hubHref ?? '#/';
-  const exitLabel = campaign ? 'Back to the campaign' : 'Back to the library';
+  const exitHref = campaign?.hubHref ?? (kids ? '#/kids' : '#/');
+  const exitLabel = campaign
+    ? 'Back to the campaign'
+    : kids
+      ? "Back to Kids' Adventures"
+      : 'Back to the library';
   const [showSeededRun, setShowSeededRun] = useState(linkedRun.kind !== 'none');
   useEffect(() => {
     if (linkedRun.kind === 'none' && (resumeSlot || startNew)) {
@@ -224,7 +229,8 @@ export function Reader({
   );
   const passageKey = `${state?.scene.passageId}\u0000${html}`;
   const [typedPassage, setTypedPassage] = useState<string>();
-  const textRevealed = reducedMotion || typedPassage === passageKey;
+  const instantText = kids || reducedMotion;
+  const textRevealed = instantText || typedPassage === passageKey;
   const finishTyping = useCallback(() => setTypedPassage(passageKey), [passageKey]);
   const finale = useCombatFinale(book, state ?? undefined);
 
@@ -357,9 +363,11 @@ export function Reader({
       <main className="empty origins">
         <div className="toolbar">
           <h1>{book.title}</h1>
-          <button className="ghost" onClick={() => setShowSaves(true)}>
-            Saves
-          </button>
+          {!kids && (
+            <button className="ghost" onClick={() => setShowSaves(true)}>
+              Saves
+            </button>
+          )}
         </div>
         {notice && (
           <p className="notice" role="status">
@@ -369,10 +377,14 @@ export function Reader({
         <h2 tabIndex={-1} ref={originHeading}>
           Choose an origin
         </h2>
-        <p>Your background determines your starting stats and what you bring.</p>
-        <button className="ghost" onClick={() => setShowSeededRun(true)}>
-          Start from seed
-        </button>
+        {!kids && (
+          <>
+            <p>Your background determines your starting stats and what you bring.</p>
+            <button className="ghost" onClick={() => setShowSeededRun(true)}>
+              Start from seed
+            </button>
+          </>
+        )}
         <ul className="origin-options">
           {book.origins.map((origin) => {
             const startingStats = book.stats
@@ -387,7 +399,7 @@ export function Reader({
                 <div>
                   <h3>{origin.name}</h3>
                   <p>{origin.description}</p>
-                  {changes && <p className="muted">{changes}</p>}
+                  {!kids && changes && <p className="muted">{changes}</p>}
                 </div>
                 <button
                   aria-label={`Begin as ${origin.name}`}
@@ -409,11 +421,11 @@ export function Reader({
             Return to current run
           </button>
         ) : (
-          <a className="button ghost" href="#/">
-            Back to the library
+          <a className="button ghost" href={exitHref}>
+            {exitLabel}
           </a>
         )}
-        {endingCollection}
+        {!kids && endingCollection}
         {saves}
       </main>
     );
@@ -440,7 +452,7 @@ export function Reader({
 
   const { scene } = state;
   return (
-    <div className="reader">
+    <div className={kids ? 'reader kids-reader' : 'reader'}>
       <main className="story">
         <div className="toolbar">
           <h1>{book.title}</h1>
@@ -456,6 +468,10 @@ export function Reader({
             {campaign ? (
               <a className="button ghost" href={campaign.hubHref}>
                 🗺️ {campaign.title}
+              </a>
+            ) : kids ? (
+              <a className="button ghost" href={exitHref}>
+                {exitLabel}
               </a>
             ) : (
               <>
@@ -484,8 +500,9 @@ export function Reader({
             {storageNotice}
           </p>
         )}
-        {endingCollection}
-        {!campaign &&
+        {!kids && endingCollection}
+        {!kids &&
+          !campaign &&
           (() => {
             const identity = (
               <RunIdentity
@@ -497,7 +514,7 @@ export function Reader({
             );
             return footerSlot ? createPortal(identity, footerSlot) : identity;
           })()}
-        <Journal book={book} state={state} defaultOpen={resumed} />
+        {!kids && <Journal book={book} state={state} defaultOpen={resumed} />}
         {debug && (
           <PlaytestPanel
             key={JSON.stringify(state)}
@@ -542,7 +559,7 @@ export function Reader({
             }
           />
         )}
-        {finale ? null : reducedMotion ? (
+        {finale ? null : instantText ? (
           <article className="passage" dangerouslySetInnerHTML={{ __html: html }} />
         ) : (
           <Typewriter html={html} skip={textRevealed} onDone={finishTyping} />
@@ -657,8 +674,8 @@ export function Reader({
                 ) : (
                   <div className="toolbar-actions">
                     <button onClick={startNewRun}>Play again</button>
-                    <a className="button ghost" href="#/">
-                      Back to the library
+                    <a className="button ghost" href={exitHref}>
+                      {exitLabel}
                     </a>
                   </div>
                 )}
@@ -668,19 +685,25 @@ export function Reader({
         )}
       </main>
 
-      <CharacterSheet
-        book={book}
-        state={state}
-        showFlags={showFlags}
-        onToggleFlags={setShowFlags}
-        onSpendPoints={() => setDeferredLevelUp(null)}
-        onEquipmentChange={(itemId) =>
-          attempt(() => setEquipment(book, state, itemId), { keepScroll: true }, { kind: 'equip' })
-        }
-        onUseItem={(itemId) =>
-          attempt(() => consumeItem(book, state, itemId), { keepScroll: true })
-        }
-      />
+      {!kids && (
+        <CharacterSheet
+          book={book}
+          state={state}
+          showFlags={showFlags}
+          onToggleFlags={setShowFlags}
+          onSpendPoints={() => setDeferredLevelUp(null)}
+          onEquipmentChange={(itemId) =>
+            attempt(
+              () => setEquipment(book, state, itemId),
+              { keepScroll: true },
+              { kind: 'equip' },
+            )
+          }
+          onUseItem={(itemId) =>
+            attempt(() => consumeItem(book, state, itemId), { keepScroll: true })
+          }
+        />
+      )}
 
       {saves}
     </div>
