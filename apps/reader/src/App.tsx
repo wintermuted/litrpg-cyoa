@@ -13,6 +13,7 @@ import { ReadingSettings, useSystemPreferences } from './ui/ReaderPreferences';
 import { OfflineStatus } from './ui/OfflineStatus';
 import { CONTENT_ID, scrollContentToTop } from './ui/layout';
 import { SoundSettings } from './ui/SoundSettings';
+import { readKidsSkillLevel, writeKidsSkillLevel, type KidsSkillLevel } from './ui/kidsSettings';
 import { AudioPlayer } from './audio/player';
 import { readAudioSettings, writeAudioSettings, type AudioSettings } from './audio/audioSettings';
 import {
@@ -47,6 +48,7 @@ function useHash() {
 
 export function App() {
   const [preferences, setPreferences] = useState(readReadingSettings);
+  const [kidsSkill, setKidsSkill] = useState(readKidsSkillLevel);
   const { prefersDark, prefersReducedMotion } = useSystemPreferences();
   const { theme, reducedMotion } = resolveReadingSettings(
     preferences.settings,
@@ -64,9 +66,6 @@ export function App() {
       .querySelector('meta[name="theme-color"]')
       ?.setAttribute('content', getComputedStyle(root).getPropertyValue('--bg').trim());
   }, [theme, textSize, lineSpacing, reducedMotion]);
-  const changeSettings = (settings: Settings) => {
-    setPreferences({ settings, error: writeReadingSettings(settings) });
-  };
   const [sound, setSound] = useState(readAudioSettings);
   const [runSlot, setRunSlot] = useState<HTMLDivElement | null>(null);
   const [audio] = useState(() => new AudioPlayer(import.meta.env.BASE_URL));
@@ -89,6 +88,15 @@ export function App() {
   const book = match ? books.find((b) => b.slug === match[1]) : undefined;
   const kidsShelf = /^#\/kids\/?(?:\?|$)/.test(hash);
   const inKids = kidsShelf || book?.audience === 'kids';
+  const changeSettings = (settings: Settings) => {
+    setPreferences({
+      settings,
+      error: inKids ? undefined : writeReadingSettings(settings),
+    });
+  };
+  const changeKidsSkillLevel = (skillLevel: KidsSkillLevel) => {
+    setKidsSkill({ skillLevel, error: writeKidsSkillLevel(skillLevel) });
+  };
   const campaignMatch = /^#\/campaign\/([\w-]+)(\/play)?(?:[/?]|$)/.exec(hash);
   const campaign = campaignMatch
     ? generalCampaigns.find((entry) => entry.slug === campaignMatch[1])
@@ -200,6 +208,7 @@ export function App() {
               reducedMotion={reducedMotion}
               audio={audio}
               footerSlot={runSlot}
+              skillLevel={kidsSkill.skillLevel}
             />
           ) : (
             <main className="empty">
@@ -215,6 +224,9 @@ export function App() {
             campaigns={generalCampaigns}
             stockEnemies={stockEnemies}
             kids={kidsShelf}
+            skillLevel={kidsSkill.skillLevel}
+            skillLevelError={kidsSkill.error}
+            onSkillLevelChange={changeKidsSkillLevel}
           />
         )}
       </div>

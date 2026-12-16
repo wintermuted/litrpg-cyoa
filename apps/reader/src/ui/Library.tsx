@@ -1,6 +1,7 @@
 import type { BookDef, CampaignDef, StockEnemy } from '@litrpg-cyoa/engine';
 import { DELVE_FLOORS, delveDepth, delveSeedLink } from './delve';
 import { loadDelve } from './delveStorage';
+import { isKidsSkillLevel, KIDS_SKILL_LEVEL_OPTIONS, type KidsSkillLevel } from './kidsSettings';
 import { AUTOSAVE, readCampaignProgress, readLibraryProgress } from './storage';
 
 function bookRunText(run: NonNullable<ReturnType<typeof readLibraryProgress>['resume']>) {
@@ -20,11 +21,17 @@ export function Library({
   campaigns = [],
   stockEnemies,
   kids = false,
+  skillLevel,
+  skillLevelError,
+  onSkillLevelChange,
 }: {
   books: BookDef[];
   campaigns?: CampaignDef[];
   stockEnemies: readonly StockEnemy[];
   kids?: boolean;
+  skillLevel?: KidsSkillLevel;
+  skillLevelError?: string;
+  onSkillLevelChange?: (skillLevel: KidsSkillLevel) => void;
 }) {
   const books = allBooks
     .filter((book) => !book.campaignOnly && (book.audience === 'kids') === kids)
@@ -83,6 +90,32 @@ export function Library({
           </>
         )}
       </section>
+      {kids && skillLevel && onSkillLevelChange && (
+        <section className="kids-skill-level" aria-labelledby="kids-skill-level-heading">
+          <h2 id="kids-skill-level-heading">Skill level</h2>
+          <label htmlFor="kids-skill-level">Choose a level</label>
+          <select
+            id="kids-skill-level"
+            value={skillLevel}
+            onChange={(event) => {
+              const { value } = event.currentTarget;
+              if (isKidsSkillLevel(value)) onSkillLevelChange(value);
+            }}
+          >
+            {KIDS_SKILL_LEVEL_OPTIONS.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <p>An adult chooses the level. We never ask for a child's age.</p>
+          {skillLevelError && (
+            <p className="notice" role="status">
+              {skillLevelError}
+            </p>
+          )}
+        </section>
+      )}
       {continuing.length > 0 && (
         <section aria-labelledby="continue-playing-heading">
           <h2 id="continue-playing-heading">Continue playing</h2>

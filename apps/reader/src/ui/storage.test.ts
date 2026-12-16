@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { choose, compileBook, newGame } from '@litrpg-cyoa/engine';
+import { choose, compileBook, newGame, submitLearningAnswer } from '@litrpg-cyoa/engine';
 import {
   AUTOSAVE,
   MAX_UNDO,
@@ -59,6 +59,24 @@ describe('library progress', () => {
   );
   if (!result.book) throw new Error(result.errors.join('\n'));
   const book = result.book;
+  const kidsResult = compileBook(
+    'kids-learning',
+    'title: Kids Learning\naudience: kids\nstart: start\nendings:\n  done: Done',
+    [
+      {
+        file: 'story.md',
+        text: [
+          '## start',
+          'Mina points to the animal.',
+          '{spell: cat -> done | tiles: t a c | distractors: m s | hint: Listen for /k/. | reveal: Mina arranges the letters.}',
+          '## done',
+          'The path opens!',
+        ].join('\n'),
+      },
+    ],
+  );
+  if (!kidsResult.book) throw new Error(kidsResult.errors.join('\n'));
+  const kidsBook = kidsResult.book;
   const start = newGame(book, 1);
   const active = choose(book, start, start.scene.choices[0].id);
   const ended = choose(book, active, active.scene.choices[0].id);
@@ -204,6 +222,45 @@ describe('library progress', () => {
     writeSave(book.slug, 'auto', start);
     writeSave(book.slug, '1', active);
     expect(readLibraryProgress(book).resume).toMatchObject({ slot: 'auto', state: start });
+  });
+
+  it('stores only kids story progress, never submitted answers or ending collections', () => {
+    const start = newGame(kidsBook, 42);
+    const retry = submitLearningAnswer(kidsBook, start, 'wrong answer');
+    expect(writeAutosave(kidsBook.slug, retry, [start])).toBeUndefined();
+    const serialized = storage.get(`litrpg-cyoa:${kidsBook.slug}:${AUTOSAVE}`)!;
+    const saved = JSON.parse(serialized);
+    expect(Object.keys(saved).sort()).toEqual(['savedAt', 'state', 'undo']);
+    expect(saved.state.scene.learning).toMatchObject({
+      kind: 'spell',
+      length: 3,
+      attempts: 1,
+    });
+    expect(Object.keys(saved.state.scene.learning).sort()).toEqual(
+      ['attempts', 'kind', 'length', 'tiles'].sort(),
+    );
+    expect(serialized).not.toContain('wrong answer');
+    expect(serialized).not.toContain('"cat"');
+    expect(serialized).not.toContain('"solution"');
+
+    recordEnding(kidsBook.slug, 'done', []);
+    const before = [...storage];
+    expect(readLibraryProgress(kidsBook)).toMatchObject({ found: 0, total: 0 });
+    expect([...storage]).toEqual(before);
+  });
+
+  it('reads only the kids autosave, ignoring manual slots and ending records', () => {
+    const getItem = vi.fn((key: string) => storage.get(key) ?? null);
+    vi.stubGlobal('localStorage', {
+      getItem,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    });
+    writeSave(kidsBook.slug, '1', start);
+    storage.set(`litrpg-cyoa:${kidsBook.slug}:endings`, '["done"]');
+
+    expect(readLibraryProgress(kidsBook).resume).toBeUndefined();
+    expect(getItem).toHaveBeenCalledTimes(1);
+    expect(getItem).toHaveBeenCalledWith(`litrpg-cyoa:${kidsBook.slug}:${AUTOSAVE}`);
   });
 
   it('finds the newest active slot when autosave ended, ignoring finished slots and backup', () => {

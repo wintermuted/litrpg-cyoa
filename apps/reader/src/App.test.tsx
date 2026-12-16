@@ -4,6 +4,8 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { KIDS_SKILL_LEVEL_KEY } from './ui/kidsSettings';
+import { SETTINGS_KEY } from './ui/readingSettings';
 
 vi.mock('virtual:books', async () => {
   const { compileBook } = await import('@litrpg-cyoa/engine');
@@ -11,16 +13,21 @@ vi.mock('virtual:books', async () => {
     ['little-trail', 'Little Trail', 'kids'],
     ['long-trail', 'Long Trail', 'general'],
   ].map(([slug, title, audience]) => {
-    const result = compileBook(slug, `title: ${title}\nstart: start\naudience: ${audience}`, [
-      {
-        file: 'story.md',
-        text: [
-          '## start\nA bird calls.\n\n[[Follow the bird -> tree]]',
-          '## tree\nYou find its nest.\n\n[[Wave goodbye -> end]]',
-          '## end\nThe bird sings goodbye.',
-        ].join('\n'),
-      },
-    ]);
+    const endings = audience === 'kids' ? '\nendings:\n  end: The End' : '';
+    const result = compileBook(
+      slug,
+      `title: ${title}\nstart: start\naudience: ${audience}${endings}`,
+      [
+        {
+          file: 'story.md',
+          text: [
+            '## start\nA bird calls.\n\n[[Follow the bird -> tree]]',
+            '## tree\nYou find its nest.\n\n[[Wave goodbye -> end]]',
+            '## end\nThe bird sings goodbye.',
+          ].join('\n'),
+        },
+      ],
+    );
     if (!result.book) throw new Error(result.errors.join('\n'));
     return result.book;
   });
@@ -118,6 +125,7 @@ describe("Kids' Adventures", () => {
     }
     expect(document.documentElement.dataset.textSize).toBe('extra-large');
     expect(document.documentElement.dataset.lineSpacing).toBe('wide');
+    expect(localStorage.getItem(SETTINGS_KEY)).toBeNull();
 
     click('Follow the bird');
     expect(passage()).toContain('You find its nest.');
@@ -130,5 +138,47 @@ describe("Kids' Adventures", () => {
     click('Wave goodbye');
     navigate(container.querySelector('.ending a[href="#/kids"]'));
     expect(container.querySelector('main h1')?.textContent).toBe("Kids' Adventures");
+  });
+
+  it('keeps the adult-selected level separate from kids progress and exposes it to the reader', () => {
+    navigate(shelfLink());
+    const level = container.querySelector<HTMLSelectElement>('#kids-skill-level');
+    expect(level?.labels[0]?.textContent).toBe('Choose a level');
+    expect(container.textContent).toContain("We never ask for a child's age.");
+    if (!level) throw new Error('Missing kids skill level picker');
+
+    act(() => {
+      level.value = 'level-2';
+      level.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(localStorage.getItem(KIDS_SKILL_LEVEL_KEY)).toBe('level-2');
+
+    navigate(bookLink());
+    expect(container.querySelector('.kids-reader')?.getAttribute('data-skill-level')).toBe(
+      'level-2',
+    );
+    click('Follow the bird');
+    const progressKey = 'litrpg-cyoa:little-trail:auto';
+    const progress = JSON.parse(localStorage.getItem(progressKey)!);
+    navigate(container.querySelector('.kids-reader .toolbar a[href="#/kids"]'));
+
+    const picker = container.querySelector<HTMLSelectElement>('#kids-skill-level');
+    if (!picker) throw new Error('Missing kids skill level picker');
+    act(() => {
+      picker.value = 'level-1';
+      picker.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(JSON.parse(localStorage.getItem(progressKey)!)).toEqual(progress);
+
+    navigate(bookLink());
+    expect(container.querySelector('.kids-reader')?.getAttribute('data-skill-level')).toBe(
+      'level-1',
+    );
+    expect(passage()).toContain('You find its nest.');
+    click('Wave goodbye');
+    navigate(container.querySelector('.ending a[href="#/kids"]'));
+    expect(
+      [...Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))].sort(),
+    ).toEqual([KIDS_SKILL_LEVEL_KEY, progressKey].sort());
   });
 });
