@@ -1,3 +1,6 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
@@ -8,18 +11,42 @@ import {
   choose,
   combatAction,
   commitAdventure,
+  continueLearning,
   journalView,
   newCampaign,
   newGame,
   rollCheck,
   setEquipment,
   startAdventure,
+  submitLearningAnswer,
   trade,
   updateAdventure,
   type CampaignSave,
   type GameState,
 } from '@litrpg-cyoa/engine';
 import { compileBooks, compileCampaigns } from './compileBooks';
+
+it('preserves kids metadata and reports an invalid audience with its source location', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cyoa-audience-'));
+  try {
+    const bookDir = join(dir, 'little-trail');
+    mkdirSync(bookDir);
+    const metadata = join(bookDir, 'book.yaml');
+    writeFileSync(join(bookDir, 'story.md'), '## start\nYou found the trail.');
+    writeFileSync(metadata, 'title: Little Trail\nstart: start\naudience: kids\n');
+    expect(compileBooks(dir)).toMatchObject({
+      books: [{ slug: 'little-trail', audience: 'kids' }],
+      errors: [],
+    });
+    writeFileSync(metadata, 'title: Little Trail\nstart: start\naudience: anyone\n');
+    expect(compileBooks(dir)).toMatchObject({
+      books: [],
+      errors: ["little-trail/book.yaml:3: 'audience' must be 'general' or 'kids'"],
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 describe('bundled books', () => {
   const result = compileBooks(fileURLToPath(new URL('../../../../books', import.meta.url)));
@@ -60,6 +87,47 @@ describe('bundled books', () => {
     expect(s.scene.markdown).toContain('Wren');
     const pews = choose(book, s, s.scene.choices.find((c) => c.target === 'pews')!.id);
     expect(pews.inventory.lockpick).toBe(1);
+  });
+
+  it.each([
+    {
+      search: 'reading_bench',
+      spellPassage: 'map_drawer',
+      word: 'map',
+      mathPassage: 'map_beads',
+      max: 5,
+      count: 3,
+      ending: 'window_nook',
+    },
+    {
+      search: 'puppet_stage',
+      spellPassage: 'brass_gate',
+      word: 'bag',
+      mathPassage: 'wall_stars',
+      max: 10,
+      count: 6,
+      ending: 'cushion_fort',
+    },
+  ])('lets Lantern Library readers explore $spellPassage and reach $ending', (route) => {
+    const book = result.books.find((entry) => entry.slug === 'lantern-library')!;
+    expect(book.audience).toBe('kids');
+    const start = newGame(book, 1);
+    const move = (state: GameState, target: string) =>
+      choose(book, state, state.scene.choices.find((choice) => choice.target === target)!.id);
+    const sign = move(start, 'fox_sign');
+    const signFixed = submitLearningAnswer(book, submitLearningAnswer(book, sign, 'neh'), 'hen');
+    let lantern = move(move(signFixed, route.search), 'lantern');
+    for (let attempt = 0; attempt < 3; attempt++) {
+      lantern = submitLearningAnswer(book, lantern, 4);
+    }
+    const lit = continueLearning(book, lantern);
+    const spell = move(lit, route.spellPassage);
+    const math = move(submitLearningAnswer(book, spell, route.word), route.mathPassage);
+    expect(math.scene.learning).toMatchObject({ kind: 'math', operator: '-', max: route.max });
+    const ending = move(submitLearningAnswer(book, math, route.count), route.ending);
+    expect(ending.scene.passageId).toBe(route.ending);
+    expect(ending.scene.ending).toBe(true);
+    expect(ending.stats).toEqual(start.stats);
   });
 
   it('trades at the Sunken Vault merchant without selling the ending-critical chalice', () => {

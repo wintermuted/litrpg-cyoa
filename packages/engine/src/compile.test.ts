@@ -46,6 +46,25 @@ describe('book compiler', () => {
       ).toContain('story.md:3 (start): Learning interactions cannot share a passage');
   });
 
+  it('defaults the audience to general without changing the saved book version', () => {
+    const defaultBook = compileFixture().book;
+    expect(defaultBook?.audience).toBe('general');
+    for (const audience of ['general', 'kids']) {
+      const { book, errors } = compileFixture(`audience: ${audience}\n${TEST_YAML}`, TEST_MD);
+      expect(errors).toEqual([]);
+      expect(book?.audience).toBe(audience);
+      expect(book?.version).toBe(defaultBook?.version);
+    }
+  });
+
+  it.each(['teen', 'null', 'true', '[kids]'])('rejects audience %s at the YAML key', (value) => {
+    const result = compileFixture(`# Book settings\n'audience': ${value}\n${TEST_YAML}`, TEST_MD);
+    expect(result.book).toBeUndefined();
+    expect(result.errors).toEqual([
+      "test-book/book.yaml:2: 'audience' must be 'general' or 'kids'",
+    ]);
+  });
+
   it('compiles skill effects and rejects invalid skill settings or grants', () => {
     const yaml = COMBAT_YAML + SKILLS_YAML;
     const { book, errors } = compileFixture(yaml, COMBAT_MD);

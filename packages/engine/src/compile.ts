@@ -1,4 +1,11 @@
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import {
+  isMap,
+  isScalar,
+  LineCounter,
+  parse as parseYaml,
+  parseDocument,
+  stringify as stringifyYaml,
+} from 'yaml';
 import { evaluate, FUNCTIONS, nameArg, parseExpr, splitRef, walkExpr } from './expr';
 import { parsePassages, walkNodes } from './passage';
 import { isBuffKind, isDebuffKind, positiveWhole } from './statuses';
@@ -411,9 +418,12 @@ export function compileBook(
   const err = (where: string, msg: string) =>
     errors.push(`${slug}${where ? `/${where}` : ''}: ${msg}`);
 
+  const lineCounter = new LineCounter();
+  const document = parseDocument(yamlText, { lineCounter });
   let raw: unknown;
   try {
-    raw = parseYaml(yamlText);
+    if (document.errors.length) throw document.errors[0];
+    raw = document.toJS();
   } catch (e) {
     err('book.yaml', `Invalid YAML: ${(e as Error).message}`);
     return { errors, warnings };
@@ -452,6 +462,14 @@ export function compileBook(
   const author = text('author', '');
   const description = text('description', '');
   const start = text('start');
+  if (Object.hasOwn(meta, 'audience') && meta.audience !== 'kids' && meta.audience !== 'general') {
+    const key = isMap(document.contents)
+      ? document.contents.items.find(({ key }) => isScalar(key) && key.value === 'audience')?.key
+      : undefined;
+    const line = isScalar(key) && key.range ? lineCounter.linePos(key.range[0]).line : 1;
+    err(`book.yaml:${line}`, "'audience' must be 'general' or 'kids'");
+  }
+  const audience = meta.audience === 'kids' ? 'kids' : 'general';
   if (meta.campaignOnly !== undefined && typeof meta.campaignOnly !== 'boolean')
     err('book.yaml', "'campaignOnly' must be true or false");
   const campaignOnly = meta.campaignOnly === true;
@@ -1340,6 +1358,7 @@ export function compileBook(
   return {
     book: {
       ...content,
+      audience,
       ...(audio ? { audio } : {}),
       version: hash(JSON.stringify(content)),
     },

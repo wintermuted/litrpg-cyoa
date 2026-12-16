@@ -474,6 +474,27 @@ button.ghost,
   align-items: start;
 }
 
+.reader.kids-reader {
+  max-width: 46rem;
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline: clamp(1rem, 4vw, 2rem);
+}
+
+.kids-reader .passage {
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.kids-mode :is(button, .button, select) {
+  min-height: 48px;
+}
+
+.kids-reader .choice {
+  font-size: 1.125rem;
+  padding-block: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -1790,6 +1811,196 @@ button.ghost,
 .choice.check {
   border-style: dashed;
   border-color: var(--accent);
+}
+
+.learning {
+  max-width: 42rem;
+  margin: 1.5rem 0;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.learning h2 {
+  margin-top: 0;
+}
+
+.learning-instructions {
+  color: var(--muted);
+}
+
+.spell-slots,
+.spell-bank {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 0;
+  list-style: none;
+}
+
+.spell-slots {
+  margin: 1rem 0 1.5rem;
+}
+
+.spell-slots li,
+.spell-bank li {
+  display: flex;
+}
+
+.spell-slot {
+  position: relative;
+}
+
+.spell-slot,
+.spell-tile {
+  display: inline-flex;
+  width: 3.75rem;
+  height: 3.75rem;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 1.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.spell-slot.vacant {
+  border-style: dashed;
+}
+
+.spell-slot.filled,
+.spell-tile {
+  border-color: var(--accent);
+}
+
+.spell-slot.shown,
+.math-answer.shown {
+  color: var(--success);
+}
+
+.spell-tile {
+  min-width: 3.75rem;
+  min-height: 3.75rem;
+  padding: 0.4rem;
+  touch-action: manipulation;
+}
+
+.spell-tile:disabled {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.learning-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.learning-submit,
+.number-pad button {
+  min-width: 3.5rem;
+  min-height: 3.5rem;
+  justify-content: center;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+
+.learning-submit[aria-disabled='true'],
+.number-pad button[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.learning-feedback {
+  margin-top: 1rem;
+}
+
+.learning-bubble {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.learning-bubble p:first-child {
+  margin-top: 0;
+}
+
+.learning-bubble p:last-child {
+  margin-bottom: 0;
+}
+
+.learning-solution {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.count-groups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  min-height: 4rem;
+  padding: 0.75rem;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.count-group {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem;
+  max-width: 100%;
+}
+
+.count-object {
+  font-size: 1.75rem;
+}
+
+.count-object.removed {
+  opacity: 0.45;
+  text-decoration: line-through;
+  text-decoration-thickness: 3px;
+}
+
+.count-operator {
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+
+.math-equation {
+  text-align: center;
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+
+.math-answer {
+  display: inline-block;
+  min-width: 2.5rem;
+  border-bottom: 3px solid var(--accent);
+  text-align: center;
+}
+
+.number-pad {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(3.5rem, 1fr));
+  gap: 0.5rem;
+  max-width: 24rem;
+}
+
+.number-pad button {
+  font-size: 1.25rem;
 }
 
 .hint {
