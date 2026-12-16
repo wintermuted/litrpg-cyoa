@@ -1,4 +1,5 @@
 import { useId, useState, type KeyboardEvent } from 'react';
+import { ReadAloudButton, isReadAloud } from './ReadAloud';
 
 export interface CountAnswerProps {
   left: number;
@@ -106,12 +107,19 @@ export function CountAnswer({
     if (/^\d$/.test(event.key)) add(event.key);
     else if (event.key === 'Backspace') backspace();
     else if (event.key === 'Escape' || event.key === 'Delete') setEntry('');
-    else if (event.key === 'Enter' && entry) submit();
+    else if (event.key === 'Enter' && entry && !isReadAloud(event.target)) submit();
     else return;
     event.preventDefault();
   };
 
   const answer = shown ? String(solution) : entry;
+  const problem =
+    operator === '+'
+      ? `${left} ${objects}, and ${right} more ${objects}.`
+      : `${left} ${objects}, with ${right} taken away.`;
+  const spoken = shown
+    ? `${left} ${word} ${right} equals ${solution}.`
+    : `${problem} ${left} ${word} ${right} equals what?`;
   return (
     <div
       className="count-answer"
@@ -151,6 +159,11 @@ export function CountAnswer({
           {answer || '?'}
         </output>
       </p>
+      <div className="learning-actions">
+        <ReadAloudButton text={spoken}>
+          {shown ? 'Hear the answer' : 'Hear the problem'}
+        </ReadAloudButton>
+      </div>
       {!shown && (
         <>
           <p id={instructions} className="learning-instructions">

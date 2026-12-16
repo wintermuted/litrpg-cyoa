@@ -11,6 +11,7 @@ import { BookCover } from './BookCover';
 import { DELVE_FLOORS, delveDepth, delveSeedLink } from './delve';
 import { loadDelve } from './delveStorage';
 import { isKidsSkillLevel, KIDS_SKILL_LEVEL_OPTIONS, type KidsSkillLevel } from './kidsSettings';
+import { ReadAloudNote } from './ReadAloud';
 import { AUTOSAVE, readCampaignProgress, readLibraryProgress } from './storage';
 
 function bookRunText(run: NonNullable<ReturnType<typeof readLibraryProgress>['resume']>) {
@@ -186,6 +187,7 @@ export function Library({
           )}
         </section>
       )}
+      {kids && <ReadAloudNote />}
       {continuing.length > 0 && (
         <section aria-labelledby="continue-playing-heading">
           <h2 id="continue-playing-heading">Continue playing</h2>

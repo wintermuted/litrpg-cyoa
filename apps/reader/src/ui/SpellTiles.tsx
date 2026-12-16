@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { ReadAloudButton, isReadAloud, useReadAloud } from './ReadAloud';
 
 export interface SpellTilesProps {
   tiles: string[];
@@ -17,6 +18,12 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
   const check = useRef<HTMLButtonElement>(null);
   const pendingFocus = useRef<(() => HTMLElement | null | undefined) | undefined>(undefined);
   const instructions = useId();
+  const voiceOwner = useId();
+  const readAloud = useReadAloud();
+  // Upper case makes voices say the letter's name rather than read "a" as a word.
+  const sayLetter = (letter: string) => {
+    if (readAloud.status === 'ready') readAloud.speaker?.speak(letter.toUpperCase(), voiceOwner);
+  };
   useEffect(() => {
     const target = pendingFocus.current?.();
     pendingFocus.current = undefined;
@@ -34,6 +41,7 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
     const next = [...slots];
     next[at] = tile;
     setSlots(next);
+    sayLetter(tiles[tile]);
     if (!focusInside()) return;
     const nextFull = next.every((slot) => slot !== null);
     if (wasFocused || nextFull)
@@ -49,6 +57,7 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
     if (shown || tile === null) return;
     const focused = focusInside();
     setSlots(slots.map((slot, index) => (index === at ? null : slot)));
+    sayLetter(tiles[tile]);
     if (focused) pendingFocus.current = () => tileButtons.current[tile];
   };
 
@@ -74,7 +83,7 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
       if (last < 0) return;
       event.preventDefault();
       remove(last);
-    } else if (event.key === 'Enter' && full) {
+    } else if (event.key === 'Enter' && full && !isReadAloud(event.target)) {
       event.preventDefault();
       submit();
     }
@@ -134,6 +143,11 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
           </li>
         ))}
       </ol>
+      {shown && (
+        <div className="learning-actions">
+          <ReadAloudButton text={solution}>Hear the word</ReadAloudButton>
+        </div>
+      )}
       {!shown && (
         <>
           <ul className="spell-bank" aria-label="Letter tiles">
@@ -172,6 +186,7 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
             >
               Check my word
             </button>
+            <ReadAloudButton text={letters.join('')}>Hear my word</ReadAloudButton>
             <button
               type="button"
               className="ghost"

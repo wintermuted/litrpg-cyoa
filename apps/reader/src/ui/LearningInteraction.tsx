@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import { getLearningFeedback, type BookDef, type GameState } from '@litrpg-cyoa/engine';
 import { CountAnswer } from './CountAnswer';
+import { ReadAloudButton } from './ReadAloud';
 import { SpellTiles } from './SpellTiles';
 
 const HINT_LEADS = ['Good try! Here’s a clue:', 'You’re getting closer! Another clue:'];
@@ -39,6 +40,20 @@ export function LearningInteraction({
     (learning.kind === 'spell'
       ? `The word is “${reveal.solution}”.`
       : `${learning.left} ${learning.operator === '+' ? '+' : '−'} ${learning.right} = ${reveal.solution}`);
+  const hintLead =
+    feedback?.kind === 'hint'
+      ? HINT_LEADS[Math.min(learning.attempts, HINT_LEADS.length) - 1]
+      : undefined;
+  const spokenFeedback =
+    feedback?.kind === 'hint'
+      ? `${hintLead} ${feedback.text}`
+      : reveal
+        ? `Let’s solve it together. ${reveal.text} ${
+            learning.kind === 'spell'
+              ? `The word is ${reveal.solution}.`
+              : `${learning.left} ${learning.operator === '+' ? 'plus' : 'minus'} ${learning.right} equals ${reveal.solution}.`
+          }`
+        : '';
   return (
     <section className="learning" aria-labelledby={heading}>
       <h2 id={heading}>{learning.kind === 'spell' ? 'Build the word' : 'Count and answer'}</h2>
@@ -64,8 +79,7 @@ export function LearningInteraction({
         {feedback?.kind === 'hint' && (
           <p className="learning-bubble">
             <span aria-hidden="true">💬 </span>
-            <strong>{HINT_LEADS[Math.min(learning.attempts, HINT_LEADS.length) - 1]}</strong>{' '}
-            {feedback.text}
+            <strong>{hintLead}</strong> {feedback.text}
           </p>
         )}
         {reveal && (
@@ -78,6 +92,13 @@ export function LearningInteraction({
           </div>
         )}
       </div>
+      {spokenFeedback && (
+        <div className="learning-actions">
+          <ReadAloudButton text={spokenFeedback}>
+            {reveal ? 'Hear how to solve it' : 'Hear the clue'}
+          </ReadAloudButton>
+        </div>
+      )}
       {reveal && (
         <div className="learning-actions">
           <button
