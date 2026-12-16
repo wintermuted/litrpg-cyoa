@@ -356,6 +356,8 @@ export interface BookDef {
   passages: Record<string, Passage>;
   /** Presentation only, so it is excluded from `version`. */
   audio?: BookAudio;
+  /** Compiled books default to general; synthetic books may omit it. */
+  audience?: 'general' | 'kids';
   /** Hidden from the library shelf; the book is meant to be played inside a campaign. */
   campaignOnly?: boolean;
   /** Content hash, used to detect saves made against an older edition of the book. */

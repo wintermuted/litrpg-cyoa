@@ -14,6 +14,11 @@ The site validates every book when it builds. Broken links, unknown stats or ite
 
 ## book.yaml
 
+Set the optional `audience` field to `kids` to put a standalone book on the Kids'
+Adventures bookshelf (`#/kids`) instead of the main library. Omit it or use `general` for the main
+library. For kids books, keep passages short and choices easy to read; the reader
+shows each passage in full without a typing animation.
+
 ```yaml
 title: The Sunken Vault # required
 author: wintermuted

@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from './App';
+
+vi.mock('virtual:books', async () => {
+  const { compileBook } = await import('@litrpg-cyoa/engine');
+  const books = [
+    ['little-trail', 'Little Trail', 'kids'],
+    ['long-trail', 'Long Trail', 'general'],
+  ].map(([slug, title, audience]) => {
+    const result = compileBook(slug, `title: ${title}\nstart: start\naudience: ${audience}`, [
+      {
+        file: 'story.md',
+        text: [
+          '## start\nA bird calls.\n\n[[Follow the bird -> tree]]',
+          '## tree\nYou find its nest.\n\n[[Wave goodbye -> end]]',
+          '## end\nThe bird sings goodbye.',
+        ].join('\n'),
+      },
+    ]);
+    if (!result.book) throw new Error(result.errors.join('\n'));
+    return result.book;
+  });
+  return { default: books };
+});
+
+vi.mock('virtual:campaigns', () => ({ default: [] }));
+vi.mock('virtual:bestiary', () => ({ default: [] }));
+vi.mock('./ui/layout', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./ui/layout')>()),
+  scrollContentToTop: vi.fn(),
+}));
+
+describe("Kids' Adventures", () => {
+  let container: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    window.history.replaceState(null, '', '/?debug#/');
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    act(() => root.render(<App />));
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    localStorage.clear();
+    window.history.replaceState(null, '', '/');
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  function navigate(link: HTMLAnchorElement | null) {
+    const href = link?.getAttribute('href');
+    if (!href) throw new Error('Missing story or navigation link');
+    act(() => {
+      window.history.replaceState(null, '', href);
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+  }
+
+  function click(label: string) {
+    const button = Array.from(container.querySelectorAll('button')).find((entry) =>
+      entry.textContent?.includes(label),
+    );
+    if (!button) throw new Error(`Missing button: ${label}`);
+    act(() => button.click());
+  }
+
+  const shelfLink = () => container.querySelector<HTMLAnchorElement>('nav a[href="#/kids"]');
+  const bookLink = () => container.querySelector<HTMLAnchorElement>('main a[href^="#/book/"]');
+  const passage = () => container.querySelector('.passage')?.textContent;
+
+  it('keeps the shelves separate and identifies the active kids section', () => {
+    expect(container.querySelector('main a[href="#/kids"]')).not.toBeNull();
+    expect(bookLink()?.textContent).toContain('Long Trail');
+    expect(container.textContent).not.toContain('Little Trail');
+    navigate(shelfLink());
+    expect(shelfLink()?.getAttribute('aria-current')).toBe('page');
+    expect(bookLink()?.textContent).toContain('Little Trail');
+    expect(container.textContent).not.toContain('Long Trail');
+    navigate(container.querySelector('nav a[href="#/"]'));
+    expect(shelfLink()?.hasAttribute('aria-current')).toBe(false);
+  });
+
+  it('opens the simple reader, keeps reading settings, and restores autosave and Undo', () => {
+    navigate(shelfLink());
+    navigate(bookLink());
+    expect(shelfLink()?.getAttribute('aria-current')).toBe('page');
+    expect(passage()).toContain('A bird calls.');
+    expect(container.querySelector('nav a[href="#/battler"]')).toBeNull();
+    expect(container.querySelector('.playtest, .reader aside, .run-identity')).toBeNull();
+    expect(container.textContent).not.toContain('Saves');
+
+    for (const [label, value] of [
+      ['Text size', 'extra-large'],
+      ['Line spacing', 'wide'],
+    ]) {
+      const field = Array.from(container.querySelectorAll('select')).find((select) =>
+        select.labels?.[0]?.textContent?.startsWith(label),
+      );
+      if (!field) throw new Error(`Missing setting: ${label}`);
+      act(() => {
+        field.value = value;
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    }
+    expect(document.documentElement.dataset.textSize).toBe('extra-large');
+    expect(document.documentElement.dataset.lineSpacing).toBe('wide');
+
+    click('Follow the bird');
+    expect(passage()).toContain('You find its nest.');
+    navigate(container.querySelector('.kids-reader .toolbar a[href="#/kids"]'));
+    navigate(bookLink());
+    expect(passage()).toContain('You find its nest.');
+    click('Undo');
+    expect(passage()).toContain('A bird calls.');
+    click('Follow the bird');
+    click('Wave goodbye');
+    navigate(container.querySelector('.ending a[href="#/kids"]'));
+    expect(container.querySelector('main h1')?.textContent).toBe("Kids' Adventures");
+  });
+});
