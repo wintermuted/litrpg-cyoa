@@ -456,6 +456,56 @@ button.ghost,
   aspect-ratio: 16 / 9;
 }
 
+.pulp-cover {
+  inline-size: min(100%, 14rem);
+  aspect-ratio: 2 / 3;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: 5px 5px 5px 9px;
+  color: #ffecd0;
+  border: 1px solid #cfa974;
+  border-radius: 2px 6px 6px 2px;
+  background-image:
+    linear-gradient(90deg, #0008, #fff2 5px, transparent 9px), linear-gradient(#0006, #0006);
+  box-shadow: 3px 6px 10px #0005;
+  text-align: center;
+  container-type: inline-size;
+}
+
+.card > .pulp-cover {
+  align-self: center;
+  margin-block: 0.9rem 0.25rem;
+}
+
+.pulp-cover-title {
+  padding: 0.65em 0.2em 0.55em;
+  font:
+    bold 11cqi / 0.98 Georgia,
+    serif;
+  text-transform: uppercase;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.pulp-cover-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+  border-block: 1px solid #cfa974;
+}
+
+.pulp-cover-author {
+  padding: 0.5em 0.25em 0.3em;
+  font:
+    bold 6.5cqi / 1.15 Georgia,
+    serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
 .card-body {
   padding: 1rem 1.25rem 1.25rem;
   display: flex;
@@ -2740,6 +2790,10 @@ button.ghost,
   align-items: center;
 }
 
+.campaign-header:has(.pulp-cover) {
+  grid-template-columns: 10rem minmax(0, 1fr);
+}
+
 .campaign-header .cover {
   border-radius: var(--radius);
   font-size: 2.75rem;
@@ -2857,7 +2911,7 @@ button.ghost,
   border-style: dashed;
 }
 
-.adventure-closed .cover,
+.adventure-closed :is(.cover, .pulp-cover),
 .adventure-locked .cover {
   filter: grayscale(1);
 }
@@ -2867,7 +2921,8 @@ button.ghost,
 }
 
 @media (max-width: 520px) {
-  .campaign-header {
+  .campaign-header,
+  .campaign-header:has(.pulp-cover) {
     grid-template-columns: 1fr;
   }
 }

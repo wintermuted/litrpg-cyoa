@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { Plugin } from 'vite';
+import type { Plugin, ResolvedConfig } from 'vite';
 import { compileBooks, compileCampaigns } from './compileBooks';
 
 const VIRTUAL_BOOKS = 'virtual:books';
@@ -20,18 +20,18 @@ export function booksPlugin(
   dir = 'books',
   campaignsDir = path.join(dir, '..', 'campaigns'),
 ): Plugin {
-  let root = process.cwd();
+  let config: ResolvedConfig;
   return {
     name: 'litrpg-books',
-    configResolved(config) {
-      root = config.root;
+    configResolved(resolved) {
+      config = resolved;
     },
     resolveId(id) {
       return RESOLVED.get(id) ?? null;
     },
     load(id) {
       if (!id.startsWith('\0') || RESOLVED.get(id.slice(1)) !== id) return null;
-      const result = compileBooks(path.resolve(root, dir));
+      const result = compileBooks(path.resolve(config.root, dir), config.publicDir);
       result.files.forEach((f) => this.addWatchFile(f));
       if (id === RESOLVED.get(VIRTUAL_BOOKS)) {
         result.warnings.forEach((w) => this.warn(w));
@@ -43,7 +43,11 @@ export function booksPlugin(
         return `export default ${JSON.stringify(result.stockEnemies)};`;
       }
       // Campaigns are checked against the books, so book errors surface from virtual:books.
-      const campaigns = compileCampaigns(path.resolve(root, campaignsDir), result.books);
+      const campaigns = compileCampaigns(
+        path.resolve(config.root, campaignsDir),
+        result.books,
+        config.publicDir,
+      );
       campaigns.files.forEach((f) => this.addWatchFile(f));
       campaigns.warnings.forEach((w) => this.warn(w));
       if (campaigns.errors.length)
@@ -51,7 +55,7 @@ export function booksPlugin(
       return `export default ${JSON.stringify(campaigns.campaigns)};`;
     },
     configureServer(server) {
-      const watched = [path.resolve(root, dir), path.resolve(root, campaignsDir)];
+      const watched = [path.resolve(config.root, dir), path.resolve(config.root, campaignsDir)];
       watched.forEach((folder) => server.watcher.add(folder));
       const reload = (file: string) => {
         if (!watched.some((folder) => path.resolve(file).startsWith(folder))) return;

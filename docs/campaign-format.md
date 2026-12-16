@@ -17,7 +17,7 @@ title: The Gull Point Affair # required
 author: wintermuted
 description: Shown on the library card and campaign hub.
 catalog: { genres: [mystery], length: medium, difficulty: challenging }
-cover: { emoji: '⚓', color: '#33415c' }
+cover: { artwork: moonrise, emoji: '⚓', color: '#33415c' }
 start: light # adventure id, or a list of ids available from the beginning
 player:
   name: Ilse Marrow # optional; defaults to the first start book's player name
@@ -62,6 +62,8 @@ The optional `catalog` mapping uses the same `genres`, `length`, and `difficulty
 values as [book catalog metadata](story-format.md#bookyaml). Describe a typical campaign
 playthrough as a whole; tags are not inherited from the component books. Catalog edits do not
 affect save compatibility.
+
+Campaigns use the same [paperback cover metadata](story-format.md#paperback-covers) as books.
 
 ## Adventure status
 

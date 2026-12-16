@@ -14,6 +14,17 @@ import {
 const errorsFor = (md: string, yaml = TEST_YAML) => compileFixture(yaml, md).errors.join('\n');
 
 describe('book compiler', () => {
+  it('accepts bundled cover IDs without changing the book save version', () => {
+    const result = compileFixture(`cover: { artwork: moonrise }\n${TEST_YAML}`, TEST_MD);
+    expect(result.errors).toEqual([]);
+    expect(result.book?.cover.artwork).toBe('moonrise');
+    expect(result.book?.version).toBe(compileFixture().book?.version);
+
+    const invalid = compileFixture(`cover: { artwork: ../moonrise }\n${TEST_YAML}`, TEST_MD);
+    expect(invalid.book).toBeUndefined();
+    expect(invalid.errors.join('\n')).toContain("'cover.artwork' must be a lowercase artwork ID");
+  });
+
   it('keeps catalog metadata separate from the book save version', () => {
     const untagged = compileFixture().book;
     const result = compileFixture(

@@ -133,6 +133,12 @@ const statuses = (save: CampaignSave) =>
   Object.fromEntries(Object.entries(save.adventures).map(([id, entry]) => [id, entry.status]));
 
 describe('campaign compiler', () => {
+  it('accepts cover artwork without changing the campaign save version', () => {
+    const withCover = compiled(`cover: { artwork: moonrise }\n${CAMPAIGN}`);
+    expect(withCover.cover.artwork).toBe('moonrise');
+    expect(withCover.version).toBe(compiled().version);
+  });
+
   it('validates campaign catalog metadata without changing the save version', () => {
     const untagged = compiled();
     const tagged = compiled(`catalog: { genres: [heist], length: medium }\n${CAMPAIGN}`);

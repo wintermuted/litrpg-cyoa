@@ -26,7 +26,10 @@ describe('audio catalog', () => {
   });
 
   it('rejects book tracks missing from the catalog', () => {
-    const { books } = compileBooks(fileURLToPath(new URL('../../../../books', import.meta.url)));
+    const { books } = compileBooks(
+      fileURLToPath(new URL('../../../../books', import.meta.url)),
+      fileURLToPath(new URL('../../public', import.meta.url)),
+    );
     const book = books[0];
     expect(unknownTracks(book)).toEqual([]);
     expect(

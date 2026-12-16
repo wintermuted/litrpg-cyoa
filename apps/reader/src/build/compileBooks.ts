@@ -6,6 +6,21 @@ import { compileCampaign } from '../../../../packages/engine/src/campaign';
 import type { BookDef, CampaignDef, StockEnemy } from '@litrpg-cyoa/engine';
 import { MUSIC } from '../audio/catalog';
 
+function missingArtwork(
+  { artwork }: BookDef['cover'],
+  source: string,
+  publicDir: string,
+): string[] {
+  if (!artwork) return [];
+  const file = `${artwork}.webp`;
+  if (
+    publicDir &&
+    fs.statSync(path.join(publicDir, 'covers', file), { throwIfNoEntry: false })?.isFile()
+  )
+    return [];
+  return [`${source}: 'cover.artwork' names missing bitmap '${file}'`];
+}
+
 /** Reports book audio settings that name tracks missing from the catalog. */
 export function unknownTracks(book: BookDef): string[] {
   const audio = book.audio;
@@ -36,7 +51,7 @@ export interface CompileBooksResult {
 }
 
 /** Compiles every `books/<slug>/` folder that has a `book.yaml`. */
-export function compileBooks(dir: string): CompileBooksResult {
+export function compileBooks(dir: string, publicDir: string): CompileBooksResult {
   const result: CompileBooksResult = {
     books: [],
     stockEnemies: [],
@@ -81,9 +96,12 @@ export function compileBooks(dir: string): CompileBooksResult {
     result.errors.push(...out.errors);
     result.warnings.push(...out.warnings);
     if (out.book) {
-      const trackErrors = unknownTracks(out.book);
-      result.errors.push(...trackErrors);
-      if (!trackErrors.length) result.books.push(out.book);
+      const errors = [
+        ...unknownTracks(out.book),
+        ...missingArtwork(out.book.cover, `${slug}/book.yaml`, publicDir),
+      ];
+      result.errors.push(...errors);
+      if (!errors.length) result.books.push(out.book);
     }
   }
   result.books.sort((a, b) => a.title.localeCompare(b.title));
@@ -98,7 +116,11 @@ export interface CompileCampaignsResult {
 }
 
 /** Compiles every `campaigns/<slug>/campaign.yaml` against the compiled books. */
-export function compileCampaigns(dir: string, books: BookDef[]): CompileCampaignsResult {
+export function compileCampaigns(
+  dir: string,
+  books: BookDef[],
+  publicDir: string,
+): CompileCampaignsResult {
   const result: CompileCampaignsResult = { campaigns: [], errors: [], warnings: [], files: [] };
   if (!fs.existsSync(dir)) return result;
   const folders = fs
@@ -116,7 +138,15 @@ export function compileCampaigns(dir: string, books: BookDef[]): CompileCampaign
     const out = compileCampaign(slug, fs.readFileSync(yamlPath, 'utf8'), books);
     result.errors.push(...out.errors);
     result.warnings.push(...out.warnings);
-    if (out.campaign) result.campaigns.push(out.campaign);
+    if (out.campaign) {
+      const errors = missingArtwork(
+        out.campaign.cover,
+        `campaigns/${slug}/campaign.yaml`,
+        publicDir,
+      );
+      result.errors.push(...errors);
+      if (!errors.length) result.campaigns.push(out.campaign);
+    }
   }
   result.campaigns.sort((a, b) => a.title.localeCompare(b.title));
   return result;

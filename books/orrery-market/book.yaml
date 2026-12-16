@@ -3,6 +3,7 @@ author: wintermuted
 description: A lead for The Orrery Job. Mother Sallow the fence has two things you want, and the Rook brothers want one of them too.
 campaignOnly: true
 cover:
+  artwork: orrery
   emoji: "🏮"
   color: "#6b2f2f"
 start: stalls

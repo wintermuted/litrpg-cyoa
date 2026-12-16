@@ -7,6 +7,7 @@ import {
   stringify as stringifyYaml,
 } from 'yaml';
 import { compileCatalog } from './catalog';
+import { compileCoverArtwork } from './cover';
 import { evaluate, FUNCTIONS, nameArg, parseExpr, splitRef, walkExpr } from './expr';
 import { parsePassages, walkNodes } from './passage';
 import { isBuffKind, isDebuffKind, positiveWhole } from './statuses';
@@ -476,6 +477,7 @@ export function compileBook(
     err('book.yaml', "'campaignOnly' must be true or false");
   const campaignOnly = meta.campaignOnly === true;
   const coverRaw = mapping('cover');
+  const artwork = compileCoverArtwork(coverRaw.artwork, (msg) => err('book.yaml', msg));
   const cover = {
     emoji: typeof coverRaw.emoji === 'string' ? coverRaw.emoji : '📖',
     color: typeof coverRaw.color === 'string' ? coverRaw.color : '#3a3f58',
@@ -1362,6 +1364,7 @@ export function compileBook(
   return {
     book: {
       ...content,
+      cover: artwork ? { ...cover, artwork } : cover,
       audience,
       ...(catalog ? { catalog } : {}),
       ...(audio ? { audio } : {}),

@@ -14,6 +14,7 @@ import {
   type GameState,
 } from '@litrpg-cyoa/engine';
 import type { AudioPlayer } from '../audio/player';
+import { BookCover } from './BookCover';
 import { Reader } from './Reader';
 import { deleteCampaign, readCampaign, writeCampaign } from './storage';
 
@@ -63,9 +64,7 @@ export function CampaignHub({
     .filter((origin) => origin !== undefined);
   const header = (
     <header className="campaign-header">
-      <div className="cover" style={{ background: campaign.cover.color }} aria-hidden="true">
-        {campaign.cover.emoji}
-      </div>
+      <BookCover entry={campaign} eager />
       <div>
         <h1>{campaign.title}</h1>
         {campaign.author && <p className="byline">by {campaign.author}</p>}
@@ -193,9 +192,7 @@ export function CampaignHub({
           return (
             <li key={adventure.id}>
               <div className={`card adventure-${status}`} data-status={status}>
-                <div className="cover" style={{ background: book.cover.color }} aria-hidden="true">
-                  {status === 'locked' ? '🔒' : book.cover.emoji}
-                </div>
+                <BookCover entry={book} locked={status === 'locked'} />
                 <div className="card-body">
                   <h3>{book.title}</h3>
                   <p className="status-badge">{STATUS_LABELS[status]}</p>

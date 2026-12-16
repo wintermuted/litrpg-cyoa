@@ -3,6 +3,7 @@ author: wintermuted
 description: The sequel to The Sunken Vault. A week after the vault, the tide won't go out and a drowned bell tolls beneath the chapel. Whoever holds the Chalice of the Tide can quiet it, or sell it before the sea comes in.
 campaignOnly: true
 cover:
+  artwork: desolation
   emoji: "🔔"
   color: "#1f4a5c"
 start: harbor

@@ -3,6 +3,7 @@ catalog: { genres: [fantasy, dungeon-crawl], length: short, difficulty: easy }
 author: wintermuted
 description: A short demo adventure. Talk your way past a wary guard, brave a drowned undercroft and crack the vault of a forgotten order.
 cover:
+  artwork: desolation
   emoji: "🗝️"
   color: "#2f3b5c"
 start: chapel

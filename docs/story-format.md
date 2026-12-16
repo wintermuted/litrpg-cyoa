@@ -24,7 +24,7 @@ title: The Sunken Vault # required
 author: wintermuted
 description: Shown on the library card.
 catalog: { genres: [fantasy, dungeon-crawl], length: short, difficulty: easy }
-cover: { emoji: '🗝️', color: '#2f3b5c' }
+cover: { artwork: desolation, emoji: '🗝️', color: '#2f3b5c' }
 start: chapel # required: the first passage id
 player:
   name: Wren # available as {{player.name}}
@@ -65,6 +65,19 @@ decisions.
 
 Entries without a field still appear unless that field is filtered. Catalog edits do not affect
 save compatibility, and the Kids' Adventures shelf does not use these filters.
+
+### Paperback covers
+
+Set `cover.artwork` to a lowercase, hyphen-separated ID from the
+[cover artwork catalog](cover-artwork.md). The reader typesets the title and author over a
+paperback design with the named bitmap, using `cover.color` as the jacket color. Without
+artwork, the reader displays the existing color and emoji badge. Artwork edits do not affect
+save compatibility.
+
+To add artwork, place a WebP bitmap named `<id>.webp` under `apps/reader/public/covers/` and
+record the creator, source, license, and modifications in the catalog. Use only human-made
+public-domain or openly licensed artwork that permits redistribution and adaptation; do not
+hotlink the source.
 
 The optional `portrait` on the player or an enemy points to an image under `apps/reader/public/`.
 Use a relative AVIF, JPEG, PNG or WebP path. The reader shows the player portrait on the character

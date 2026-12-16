@@ -80,6 +80,26 @@ function renderLibrary(props: Partial<ComponentProps<typeof Library>> = {}) {
 const shelf = (html: string) =>
   /<section aria-labelledby="continue-playing-heading">.*?<\/section>/.exec(html)?.[0];
 
+it('renders decorative jackets without replacing the shelf links or legacy covers', () => {
+  renderLibrary({
+    books: [{ ...book, cover: { ...book.cover, artwork: 'desolation' } }, otherBook],
+    campaigns: [{ ...campaign, cover: { ...campaign.cover, artwork: 'moonrise' } }],
+  });
+  const story = container.querySelector('a[href="#/book/trail?new"]');
+  const series = container.querySelector('a[href="#/campaign/journey"]');
+  expect(story?.querySelector('h2')?.textContent).toBe(book.title);
+  expect(story?.querySelector('.pulp-cover[aria-hidden="true"] img')?.getAttribute('src')).toMatch(
+    /covers\/desolation\.webp$/,
+  );
+  expect(series?.querySelector('.pulp-cover-title')?.textContent).toBe(campaign.title);
+  expect(series?.querySelector('.pulp-cover img')?.getAttribute('src')).toMatch(
+    /covers\/moonrise\.webp$/,
+  );
+  expect(container.querySelector('a[href="#/book/river?new"] .cover')?.textContent).toBe(
+    otherBook.cover.emoji,
+  );
+});
+
 describe('Library filters', () => {
   const tagged = {
     ...book,

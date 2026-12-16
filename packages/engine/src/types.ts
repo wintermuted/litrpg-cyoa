@@ -346,12 +346,18 @@ export interface CatalogMetadata {
   difficulty?: (typeof CATALOG_DIFFICULTIES)[number];
 }
 
+export interface CoverDef {
+  emoji: string;
+  color: string;
+  artwork?: string;
+}
+
 export interface BookDef {
   slug: string;
   title: string;
   author: string;
   description: string;
-  cover: { emoji: string; color: string };
+  cover: CoverDef;
   start: string;
   player: { name: string; portrait?: string };
   stats: StatDef[];
@@ -532,7 +538,7 @@ export interface CampaignDef {
   author: string;
   description: string;
   catalog?: CatalogMetadata;
-  cover: { emoji: string; color: string };
+  cover: CoverDef;
   /** Adventures available when the campaign begins. */
   start: string[];
   player: { name: string };

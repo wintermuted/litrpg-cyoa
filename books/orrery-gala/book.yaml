@@ -3,6 +3,7 @@ author: wintermuted
 description: The finale of The Orrery Job. Everything you set up in the city comes down to one night at the top of the Brass Spire.
 campaignOnly: true
 cover:
+  artwork: neptune
   emoji: "💎"
   color: "#2e4a4a"
 start: gates

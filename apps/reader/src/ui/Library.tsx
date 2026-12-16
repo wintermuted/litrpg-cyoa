@@ -7,6 +7,7 @@ import {
   type StockEnemy,
 } from '@litrpg-cyoa/engine';
 import { useState } from 'react';
+import { BookCover } from './BookCover';
 import { DELVE_FLOORS, delveDepth, delveSeedLink } from './delve';
 import { loadDelve } from './delveStorage';
 import { isKidsSkillLevel, KIDS_SKILL_LEVEL_OPTIONS, type KidsSkillLevel } from './kidsSettings';
@@ -252,13 +253,7 @@ export function Library({
               return (
                 <li key={campaign.slug}>
                   <a className="card" href={`#/campaign/${campaign.slug}`}>
-                    <div
-                      className="cover"
-                      style={{ background: campaign.cover.color }}
-                      aria-hidden="true"
-                    >
-                      {campaign.cover.emoji}
-                    </div>
+                    <BookCover entry={campaign} />
                     <div className="card-body">
                       <h2>{campaign.title}</h2>
                       {campaign.author && <p className="byline">by {campaign.author}</p>}
@@ -294,9 +289,7 @@ export function Library({
             return (
               <li key={b.slug}>
                 <a className="card" href={href}>
-                  <div className="cover" style={{ background: b.cover.color }} aria-hidden="true">
-                    {b.cover.emoji}
-                  </div>
+                  <BookCover entry={b} />
                   <div className="card-body">
                     <h2>{b.title}</h2>
                     {b.author && <p className="byline">by {b.author}</p>}
