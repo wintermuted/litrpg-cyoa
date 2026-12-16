@@ -10,6 +10,7 @@ import {
   truthy,
   type EvalContext,
 } from './expr';
+import { journalView } from './journal';
 import { walkNodes } from './passage';
 import { randomSeed } from './rng';
 import {
@@ -79,6 +80,8 @@ const isValue = (v: unknown): v is Value =>
   typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v));
 const isCount = (v: unknown): v is number =>
   typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+const isTextList = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.every((entry) => typeof entry === 'string');
 
 const NAME_FUNCTIONS = new Set(['has', 'count', 'visited', 'completed', 'closed', 'ending']);
 
@@ -779,12 +782,30 @@ export function commitAdventure(
     character.level = game.level;
     character.statPoints = game.statPoints;
   }
+  const journal = journalView(book, game);
+  const importedNpcs = new Set(
+    adventure.imports
+      .map(({ target }) => splitRef(target))
+      .filter(([ns]) => ns === 'npc')
+      .map(([, id]) => id),
+  );
+  const codex = {
+    lore: [...journal.discoveries, ...journal.decisions].map(({ text }) => text),
+    npcs: journal.npcs
+      .filter(
+        ({ id }) =>
+          !importedNpcs.has(id) ||
+          game.introducedNpcs?.includes(id) ||
+          book.npcs?.some((npc) => npc.id === id && npc.standing !== undefined),
+      )
+      .map(({ name }) => name),
+  };
   const progress = updateStatuses(campaign, {
     character,
     state,
     adventures: {
       ...save.adventures,
-      [current.adventure]: { status: 'completed', ending: game.scene.passageId },
+      [current.adventure]: { status: 'completed', ending: game.scene.passageId, codex },
     },
   });
   return withProgress(campaign, progress, [
@@ -852,7 +873,12 @@ function checkProgress(
       (entry) =>
         isObj(entry) &&
         STATUSES.has(entry.status as AdventureStatus) &&
-        (entry.ending === undefined || typeof entry.ending === 'string'),
+        (entry.ending === undefined || typeof entry.ending === 'string') &&
+        (entry.codex === undefined ||
+          (entry.status === 'completed' &&
+            isObj(entry.codex) &&
+            isTextList(entry.codex.lore) &&
+            isTextList(entry.codex.npcs))),
     )
   )
     return undefined;
@@ -902,6 +928,9 @@ function checkProgress(
       adventures[adventure.id] = {
         status: entry.status,
         ...(entry.ending !== undefined ? { ending: entry.ending } : {}),
+        ...(entry.codex
+          ? { codex: { lore: [...entry.codex.lore], npcs: [...entry.codex.npcs] } }
+          : {}),
       };
   }
   return updateStatuses(campaign, { character, state, adventures });

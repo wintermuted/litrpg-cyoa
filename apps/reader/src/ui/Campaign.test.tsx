@@ -6,6 +6,7 @@ import {
   compileBook,
   compileCampaign,
   newCampaign,
+  rewindCampaign,
   startAdventure,
   updateAdventure,
   type BookDef,
@@ -24,11 +25,41 @@ function book(slug: string, title: string, md: string, extra = ''): BookDef {
 const heist = book(
   'heist',
   'Heist',
-  '## start\n[[Share -> honest]]\n[[Keep -> greedy]]\n## honest\nShared.\n## greedy\nKept.',
-  'endings: { honest: Fair Shares, greedy: All Mine }\nitems: { coin: Coin }',
+  `## start
+[[Share -> honest]]
+[[Keep -> greedy]]
+## honest
+{set: npc.ally = 1}
+Shared.
+## greedy
+Kept.`,
+  `endings: { honest: Fair Shares, greedy: All Mine }
+items: { coin: Coin }
+npcs: { ally: { name: The Fence } }
+journal:
+  discoveries:
+    signal: { text: The bell is a signal., if: visited(honest) }
+    cache: { text: The stash is under the floor., if: visited(greedy) }`,
 );
 const trial = book('trial', 'Trial', '## start\nDone.', 'items: { coin: Coin }');
-const chase = book('chase', 'The Chase', '## start\nGone.', 'items: { coin: Coin }');
+const chase = book(
+  'chase',
+  'The Chase',
+  `## start
+[[Cross alone -> bridge]]
+[[Ask the scout -> scout]]
+## bridge
+Gone.
+## scout
+{set: npc.scout = 0}
+Gone.`,
+  `endings: { bridge: Across the Bridge, scout: The Scout Route }
+items: { coin: Coin }
+npcs: { scout: { name: The River Scout } }
+journal:
+  discoveries:
+    crossing: { text: The bridge is unguarded., if: visited(bridge) }`,
+);
 const secret = book('secret', 'Secret Door', '## start\nHidden.', 'items: { coin: Coin }');
 const books = [heist, trial, chase, secret];
 const campaignYaml = `
@@ -52,6 +83,7 @@ adventures:
     available: completed(heist)
     closed: path == "greedy"
     closedText: The trail went cold.
+    imports: { npc.scout: 0 }
   secret:
     book: secret
     available: path == "never"
@@ -108,7 +140,75 @@ const hub = (save: ReturnType<typeof newCampaign> | null, definition = campaign)
     />,
   );
 
+const codex = (save: ReturnType<typeof newCampaign>) =>
+  hub(save).match(/aria-label="Campaign codex">(.*?)<\/section>/)?.[1];
+
 describe('campaign hub', () => {
+  it('only shows committed discoveries, NPCs and endings and removes them on rewind after reload', () => {
+    stubStorage();
+    const heistRun = greedySave().started;
+    const honest = updateAdventure(
+      heistRun,
+      choose(heist, heistRun.current!.game, heistRun.current!.game.scene.choices[0].id),
+    );
+    expect(codex(honest)).toContain('Finish an adventure');
+    expect(codex(honest)).not.toContain('The bell is a signal.');
+    const first = commitAdventure(campaign, books, honest);
+    const chaseRun = startAdventure(campaign, books, first, 'chase', 1);
+    const done = commitAdventure(
+      campaign,
+      books,
+      updateAdventure(
+        chaseRun,
+        choose(chase, chaseRun.current!.game, chaseRun.current!.game.scene.choices[0].id),
+      ),
+    );
+    writeCampaign(campaign.slug, done);
+    const reloaded = readCampaign(campaign, books).save!;
+    const recap = codex(reloaded);
+    for (const earned of [
+      'The bell is a signal.',
+      'The Fence',
+      'Fair Shares',
+      'The bridge is unguarded.',
+      'Across the Bridge',
+    ]) {
+      expect(recap).toContain(earned);
+    }
+    for (const unearned of ['The stash is under the floor.', 'All Mine', 'The River Scout']) {
+      expect(recap).not.toContain(unearned);
+    }
+    expect(codex(rewindCampaign(campaign, reloaded, 1))).toEqual(codex(first));
+    expect(codex(rewindCampaign(campaign, reloaded, 0))).toEqual(codex(heistRun));
+  });
+
+  it('retains a reached ending from a legacy save without inventing missing codex entries', () => {
+    stubStorage();
+    const { done } = greedySave();
+    delete done.adventures.heist.codex;
+    writeCampaign(campaign.slug, done);
+    const recap = codex(readCampaign(campaign, books).save!);
+    expect(recap).toContain('All Mine');
+    expect(recap).not.toContain('The stash is under the floor.');
+  });
+
+  it('records an imported NPC after an encounter sets standing to the same value', () => {
+    stubStorage();
+    const run = greedySave().started;
+    const game = run.current!.game;
+    const afterHeist = commitAdventure(
+      campaign,
+      books,
+      updateAdventure(run, choose(heist, game, game.scene.choices[0].id)),
+    );
+    const started = startAdventure(campaign, books, afterHeist, 'chase', 1);
+    const current = started.current!.game;
+    const metScout = updateAdventure(started, choose(chase, current, current.scene.choices[1].id));
+    writeCampaign(campaign.slug, metScout);
+    const reloaded = readCampaign(campaign, books).save!;
+    expect(codex(commitAdventure(campaign, books, reloaded))).toContain('The River Scout');
+  });
+
   it('shows completed, locked and closed adventures with their reasons, hiding secret ones', () => {
     const html = hub(greedySave().done);
     expect(html).toContain('data-status="completed"');

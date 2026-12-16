@@ -924,7 +924,7 @@ describe("The Tidewardens' Chalice campaign", () => {
       expect(game.scene.ending).toBe(true);
       expect(title(game)).toBe(name);
       const done = commitAdventure(campaign, books, updateAdventure(started, game));
-      expect(done.adventures.bell).toEqual({ status: 'completed', ending });
+      expect(done.adventures.bell).toMatchObject({ status: 'completed', ending });
       expect(campaignFinished(done)).toBe(true);
       const lines = campaignConsequences(campaign, done);
       expect(lines).toContain(consequence);

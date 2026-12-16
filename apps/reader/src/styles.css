@@ -2552,6 +2552,7 @@ button.ghost,
 .campaign-finished,
 .campaign-character,
 .campaign-consequences,
+.campaign-codex,
 .campaign-story {
   margin-top: 1.5rem;
   padding: 1rem 1.25rem;
@@ -2571,6 +2572,7 @@ button.ghost,
 .campaign-finished h2,
 .campaign-character h2,
 .campaign-consequences h2,
+.campaign-codex h2,
 .campaign-story h2 {
   margin-top: 0;
 }

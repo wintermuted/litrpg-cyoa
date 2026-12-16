@@ -152,6 +152,14 @@ only when an adventure ends: the result is committed, and a checkpoint of the pr
 before that adventure is recorded. The hub's **The story so far** list can rewind to any
 checkpoint, discarding everything after it.
 
+The hub's **Campaign codex** groups earned entries by completed adventure. On completion it
+records the ending reached, discoveries and decisions visible in that adventure's journal, and
+NPCs known from the book's starting standing or a passage effect. Importing standing alone
+doesn't count as meeting an NPC. Unfinished and abandoned adventures don't add entries, and
+rewinding discards the recap for each rewound adventure. No campaign authoring keys are needed.
+Older saves still show previously reached endings; their finished adventures didn't retain
+journal or encounter details, so those entries can only be earned by replaying the adventure.
+
 While an adventure is in progress, it autosaves with normal undo. Leaving it returns to the hub
 without losing the run. Restart, save slots and run identity controls are hidden in campaign mode
 so the character can't be swapped mid-campaign.

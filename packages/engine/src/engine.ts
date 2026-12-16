@@ -157,6 +157,8 @@ function applyEffect(effect: Effect, book: BookDef, ctx: EvalContext & { state: 
           throw new Error(`NPC '${key}' standing must be a safe whole number`);
         state.standing ??= {};
         state.standing[key] = value;
+        state.introducedNpcs ??= [];
+        if (!state.introducedNpcs.includes(key)) state.introducedNpcs.push(key);
       } else if (ns === 'stat' || (!ns && key in state.stats))
         state.stats[key] = clampStat(book, key, toNum(value));
       else if (ns === 'item' || (!ns && book.items.some((i) => i.id === key))) {
@@ -1380,6 +1382,12 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
       (!updated && Object.keys(s.standing).some((id) => !npcIds.has(id))))
   )
     return { ok: false, reason: 'This save has damaged or incompatible NPC standing.' };
+  if (
+    s.introducedNpcs !== undefined &&
+    (!Array.isArray(s.introducedNpcs) ||
+      !s.introducedNpcs.every((id) => typeof id === 'string' && (updated || npcIds.has(id))))
+  )
+    return { ok: false, reason: 'This save has damaged or incompatible NPC introductions.' };
   const migrateStanding = (saved: Record<string, number> = {}) => ({
     ...Object.fromEntries(
       (book.npcs ?? [])
@@ -1718,6 +1726,9 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     inventory: { ...(s.inventory ?? {}) },
     flags: { ...book.flags, ...(s.flags ?? {}) },
     standing: migrateStanding(s.standing),
+    ...(s.introducedNpcs !== undefined
+      ? { introducedNpcs: s.introducedNpcs.filter((id) => npcIds.has(id)) }
+      : {}),
     visited: { ...(s.visited ?? {}) },
     player: {
       name: typeof s.player?.name === 'string' ? s.player.name : book.player.name,

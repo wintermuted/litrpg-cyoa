@@ -437,6 +437,8 @@ export interface GameState {
   shopStock?: Record<string, Record<string, number>>;
   /** Known NPCs only; missing entries read the authored starting value or zero. */
   standing?: Record<string, number>;
+  /** NPC standing set by a passage, rather than initialized by a campaign import. */
+  introducedNpcs?: string[];
   /** Current RNG state, so rolls are reproducible across save/load. */
   rng: number;
   /** Original run seed; absent in saves created before seed sharing. */
@@ -542,6 +544,8 @@ export interface AdventureRecord {
   status: AdventureStatus;
   /** Ending passage reached, for completed adventures. */
   ending?: string;
+  /** Recap captured at completion; absent in saves made before the codex. */
+  codex?: { lore: string[]; npcs: string[] };
 }
 
 export interface CampaignProgress {
