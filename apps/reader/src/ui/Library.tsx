@@ -107,7 +107,9 @@ export function Library({
     ? books.filter(({ book }) => matchesFilters('book', book.catalog, filters))
     : books;
   const visibleCampaigns = hasFilters
-    ? campaignEntries.filter(({ campaign }) => matchesFilters('campaign', campaign.catalog, filters))
+    ? campaignEntries.filter(({ campaign }) =>
+        matchesFilters('campaign', campaign.catalog, filters),
+      )
     : campaignEntries;
   const totalVisible = visibleBooks.length + visibleCampaigns.length;
   const catalog = kids
@@ -117,10 +119,7 @@ export function Library({
     {
       key: 'type',
       label: 'Type',
-      options: [
-        ...(books.length ? ['book'] : []),
-        ...(campaignEntries.length ? ['campaign'] : []),
-      ],
+      options: [...(books.length ? ['book'] : []), ...(campaignEntries.length ? ['campaign'] : [])],
     },
     {
       key: 'genre',
