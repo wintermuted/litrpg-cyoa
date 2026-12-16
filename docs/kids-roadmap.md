@@ -17,8 +17,10 @@ wrong answer never costs health or blocks the story.
   continues.
 - **Child-friendly play.** Short passages, large controls, and the existing text-size and spacing
   settings.
-- **Private by design.** An adult picks a skill level (no age entry). Only story progress and skill
-  level are stored on the device: no accounts, analytics or stored answers.
+- **Private by design.** An adult picks a skill level (no age entry). Kids mode has no accounts or
+  analytics and never stores answers. In the pilot, only story progress and skill level are stored on
+  the device. The one planned exception is F9: an opt-in, easy-to-clear summary of skills practiced,
+  kept on the device. It records skills, not answers.
 
 ## Phase 1: Pilot
 
@@ -105,12 +107,17 @@ flowchart LR
   T21 --> T31["#96 letter tiles"]
   T21 --> T32["#97 count-and-answer"]
   T23 --> T24["#93 coverage"]
+  T23 --> T25["#94 engine tests"]
   T23 --> T33["#98 feedback flow"]
-  T23 --> T52["#108 storage"]
+  T31 & T32 --> T34["#99 accessibility"]
+  T33 --> T35["#100 component tests"]
+  T23 --> T52["#108 storage"] --> T53["#109 privacy docs"]
   T23 & T31 & T32 --> T42["#103 Lantern Library"]
   T42 --> T43["#104 word lists"]
   T42 --> T44["#105 playtest"]
 ```
+
+The diagram includes every pilot task and matches the dependencies in the tables above.
 
 Issues are labelled `kids-mode` plus `feature` or `task`. Child tasks are linked to their feature as
 GitHub sub-issues, and features are sub-issues of the tracking issue.
