@@ -133,6 +133,17 @@ const statuses = (save: CampaignSave) =>
   Object.fromEntries(Object.entries(save.adventures).map(([id, entry]) => [id, entry.status]));
 
 describe('campaign compiler', () => {
+  it('validates campaign catalog metadata without changing the save version', () => {
+    const untagged = compiled();
+    const tagged = compiled(`catalog: { genres: [heist], length: medium }\n${CAMPAIGN}`);
+    expect(tagged.catalog).toEqual({ genres: ['heist'], length: 'medium' });
+    expect(tagged.version).toBe(untagged.version);
+
+    const result = compileCampaign('test', `catalog: { difficulty: unknown }\n${CAMPAIGN}`, books);
+    expect(result.campaign).toBeUndefined();
+    expect(result.errors[0]).toContain("campaigns/test/campaign.yaml: 'catalog.difficulty'");
+  });
+
   it('carries XP across matching leveling curves with different book-specific skill grants', () => {
     const leveling = { thresholds: [0, 10], pointsPerLevel: 1 };
     const skill = {

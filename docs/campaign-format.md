@@ -16,6 +16,7 @@ Campaigns live in `campaigns/<slug>/campaign.yaml`. The slug is the folder name.
 title: The Gull Point Affair # required
 author: wintermuted
 description: Shown on the library card and campaign hub.
+catalog: { genres: [mystery], length: medium, difficulty: challenging }
 cover: { emoji: '⚓', color: '#33415c' }
 start: light # adventure id, or a list of ids available from the beginning
 player:
@@ -56,6 +57,11 @@ consequences: # optional lines shown on the campaign hub while their condition h
 ```
 
 Adventure ids and state keys use letters, digits and `_`.
+
+The optional `catalog` mapping uses the same `genres`, `length`, and `difficulty` fields and
+values as [book catalog metadata](story-format.md#bookyaml). Describe a typical campaign
+playthrough as a whole; tags are not inherited from the component books. Catalog edits do not
+affect save compatibility.
 
 ## Adventure status
 

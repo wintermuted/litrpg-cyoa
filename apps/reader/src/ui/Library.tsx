@@ -1,4 +1,12 @@
-import type { BookDef, CampaignDef, StockEnemy } from '@litrpg-cyoa/engine';
+import {
+  CATALOG_DIFFICULTIES,
+  CATALOG_LENGTHS,
+  type BookDef,
+  type CampaignDef,
+  type CatalogMetadata,
+  type StockEnemy,
+} from '@litrpg-cyoa/engine';
+import { useState } from 'react';
 import { DELVE_FLOORS, delveDepth, delveSeedLink } from './delve';
 import { loadDelve } from './delveStorage';
 import { isKidsSkillLevel, KIDS_SKILL_LEVEL_OPTIONS, type KidsSkillLevel } from './kidsSettings';
@@ -14,6 +22,27 @@ function campaignProgressText(progress: ReturnType<typeof readCampaignProgress>)
   const parts = [`${progress.completed} of ${progress.total} adventures completed`];
   if (progress.closed) parts.push(`${progress.closed} closed`);
   return parts.join(' · ');
+}
+
+const EMPTY_FILTERS = { type: '', genre: '', length: '', difficulty: '' };
+type LibraryFilters = typeof EMPTY_FILTERS;
+
+function matchesFilters(
+  type: 'book' | 'campaign',
+  catalog: CatalogMetadata | undefined,
+  filters: LibraryFilters,
+) {
+  return (
+    (!filters.type || type === filters.type) &&
+    (!filters.genre || catalog?.genres?.includes(filters.genre) === true) &&
+    (!filters.length || catalog?.length === filters.length) &&
+    (!filters.difficulty || catalog?.difficulty === filters.difficulty)
+  );
+}
+
+function filterLabel(key: keyof LibraryFilters, value: string) {
+  if (key === 'type') return value === 'book' ? 'Books' : 'Campaigns';
+  return value.replace(/-/g, ' ').replace(/^\w/, (first) => first.toUpperCase());
 }
 
 export function Library({
@@ -33,6 +62,7 @@ export function Library({
   skillLevelError?: string;
   onSkillLevelChange?: (skillLevel: KidsSkillLevel) => void;
 }) {
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
   const books = allBooks
     .filter((book) => !book.campaignOnly && (book.audience === 'kids') === kids)
     .map((book) => {
@@ -72,6 +102,45 @@ export function Library({
       href: delveSeedLink(seed),
     });
   }
+  const hasFilters = !kids && Object.values(filters).some(Boolean);
+  const visibleBooks = hasFilters
+    ? books.filter(({ book }) => matchesFilters('book', book.catalog, filters))
+    : books;
+  const visibleCampaigns = hasFilters
+    ? campaignEntries.filter(({ campaign }) =>
+        matchesFilters('campaign', campaign.catalog, filters),
+      )
+    : campaignEntries;
+  const totalVisible = visibleBooks.length + visibleCampaigns.length;
+  const catalog = kids
+    ? []
+    : [...books.map(({ book }) => book), ...campaignEntries.map(({ campaign }) => campaign)];
+  const filterOptions: { key: keyof LibraryFilters; label: string; options: string[] }[] = [
+    {
+      key: 'type',
+      label: 'Type',
+      options: [...(books.length ? ['book'] : []), ...(campaignEntries.length ? ['campaign'] : [])],
+    },
+    {
+      key: 'genre',
+      label: 'Genre',
+      options: [...new Set(catalog.flatMap((entry) => entry.catalog?.genres ?? []))].sort(),
+    },
+    {
+      key: 'length',
+      label: 'Length',
+      options: CATALOG_LENGTHS.filter((value) =>
+        catalog.some((entry) => entry.catalog?.length === value),
+      ),
+    },
+    {
+      key: 'difficulty',
+      label: 'Difficulty',
+      options: CATALOG_DIFFICULTIES.filter((value) =>
+        catalog.some((entry) => entry.catalog?.difficulty === value),
+      ),
+    },
+  ];
   return (
     <main className="library">
       <section className="hero">
@@ -134,11 +203,52 @@ export function Library({
           </ul>
         </section>
       )}
-      {campaignEntries.length > 0 && (
+      {catalog.length > 0 && (
+        <section aria-labelledby="library-filters-heading">
+          <h2 id="library-filters-heading">Browse the Library</h2>
+          <div className="library-filters">
+            {filterOptions.map(({ key, label, options }) => (
+              <label key={key}>
+                {label}
+                <select
+                  name={key}
+                  value={filters[key]}
+                  disabled={options.length === 0 && !filters[key]}
+                  onChange={(event) => {
+                    const { value } = event.currentTarget;
+                    setFilters((current) => ({ ...current, [key]: value }));
+                  }}
+                >
+                  <option value="">Any {label.toLowerCase()}</option>
+                  {options.map((option) => (
+                    <option key={option} value={option}>
+                      {filterLabel(key, option)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+            <button
+              type="button"
+              className="ghost"
+              disabled={!hasFilters}
+              onClick={() => setFilters(EMPTY_FILTERS)}
+            >
+              Clear filters
+            </button>
+          </div>
+          <p className="muted" role="status">
+            {totalVisible === 0
+              ? 'No books or campaigns match. Change a filter or clear filters to see all titles.'
+              : `${totalVisible} ${totalVisible === 1 ? 'title' : 'titles'}`}
+          </p>
+        </section>
+      )}
+      {visibleCampaigns.length > 0 && (
         <section aria-labelledby="campaigns-heading">
           <h2 id="campaigns-heading">Campaigns</h2>
           <ul className="shelf">
-            {campaignEntries.map(({ campaign, progress }) => {
+            {visibleCampaigns.map(({ campaign, progress }) => {
               return (
                 <li key={campaign.slug}>
                   <a className="card" href={`#/campaign/${campaign.slug}`}>
@@ -165,8 +275,8 @@ export function Library({
           </ul>
         </section>
       )}
-      {campaignEntries.length > 0 && <h2>Books</h2>}
-      {books.length === 0 ? (
+      {!kids && visibleBooks.length > 0 && <h2>Books</h2>}
+      {visibleBooks.length === 0 && (kids || catalog.length === 0) && (
         <p className="muted">
           {kids ? (
             'There are no kids stories on the shelf yet.'
@@ -176,9 +286,10 @@ export function Library({
             </>
           )}
         </p>
-      ) : (
+      )}
+      {visibleBooks.length > 0 && (
         <ul className="shelf">
-          {books.map(({ book: b, progress, href }) => {
+          {visibleBooks.map(({ book: b, progress, href }) => {
             const run = progress.resume;
             return (
               <li key={b.slug}>

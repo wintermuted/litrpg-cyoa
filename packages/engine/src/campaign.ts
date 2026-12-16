@@ -1,4 +1,5 @@
 import { parse as parseYaml } from 'yaml';
+import { compileCatalog } from './catalog';
 import { checkSave, newGame } from './engine';
 import {
   evaluate,
@@ -197,6 +198,7 @@ export function compileCampaign(
   const title = text(meta.title, 'title', true);
   const author = text(meta.author, 'author');
   const description = text(meta.description, 'description');
+  const catalog = compileCatalog(meta.catalog, err);
   const coverRaw = mapping(meta.cover, 'cover');
   const cover = {
     emoji: typeof coverRaw.emoji === 'string' ? coverRaw.emoji : '🗺️',
@@ -512,11 +514,15 @@ export function compileCampaign(
     state,
     adventures,
   };
-  // Consequences are display-only, so editing them doesn't mark existing saves as outdated.
+  // Consequences and catalog metadata are display-only and don't invalidate saves.
   const version = hash(
     JSON.stringify([content, campaignBooks.map((book) => [book.slug, book.version])]),
   );
-  return { campaign: { ...content, consequences, version }, errors, warnings };
+  return {
+    campaign: { ...content, consequences, ...(catalog ? { catalog } : {}), version },
+    errors,
+    warnings,
+  };
 }
 
 function adventureOf(campaign: CampaignDef, books: BookDef[], id: string) {
