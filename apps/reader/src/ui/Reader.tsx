@@ -239,13 +239,14 @@ export function Reader({
     .map((c) => c.text)
     .join('\n');
   const showsChoices = !!state && !state.combat && !state.scene.learning && !!choiceList;
+  const passageMarkdown = state?.scene.markdown ?? '';
   const passageSpeech = useMemo(() => {
     if (!kids) return '';
-    const story = speechText(html);
+    const story = speechText(passageMarkdown);
     if (!showsChoices || !choiceList) return story;
-    const options = choiceList.split('\n').map(speechText);
+    const options = choiceList.split('\n').map((text) => speechText(text));
     return `${story} You can choose: ${options.join('. Or, ')}.`;
-  }, [kids, html, showsChoices, choiceList]);
+  }, [kids, passageMarkdown, showsChoices, choiceList]);
   const [typedPassage, setTypedPassage] = useState<string>();
   const instantText = kids || reducedMotion;
   const textRevealed = instantText || typedPassage === passageKey;

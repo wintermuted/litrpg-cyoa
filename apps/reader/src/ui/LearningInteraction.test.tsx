@@ -160,10 +160,16 @@ describe('learning interactions', () => {
     expect(spoken().at(-1)).toBe('7 shells, with 2 taken away. 7 minus 2 equals what?');
   });
 
-  it('turns passage HTML into speech without emoji or images loading', () => {
+  it('turns passage Markdown into speech without creating DOM or keeping HTML and images', () => {
+    const parse = vi.spyOn(DOMParser.prototype, 'parseFromString');
+    const create = vi.spyOn(document, 'createElement');
     expect(
-      speechText('<p>🏮 Build <strong>map</strong>.</p><p>Pip waits.<img src="x.png" alt=""></p>'),
-    ).toBe('Build map. Pip waits.');
+      speechText(
+        '🏮 Build **map** &amp; go.\n\nPip waits. ![lamp](x.png)<img src="y.png">\n\n- Up\n- Down',
+      ),
+    ).toBe('Build map & go. Pip waits. Up Down');
+    expect(parse).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('builds and submits a word with the keyboard', () => {

@@ -7,6 +7,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { marked, type Token } from 'marked';
 import type { ReadAloud, ReadAloudSnapshot } from '../audio/speech';
 
 interface ReadAloudContextValue {
@@ -99,17 +100,34 @@ export function ReadAloudButton({
 export const isReadAloud = (target: EventTarget | null) =>
   target instanceof Element && !!target.closest('.read-aloud');
 
-const BLOCKS = 'p, li, h1, h2, h3, h4, h5, h6, blockquote, br';
+const SKIPPED = new Set(['html', 'image', 'space', 'hr']);
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+
+function collectText(tokens: Token[], out: string[]) {
+  for (const token of tokens) {
+    if (SKIPPED.has(token.type)) continue;
+    if (token.type === 'list') for (const item of token.items) collectText(item.tokens, out);
+    else if ('tokens' in token && token.tokens?.length) collectText(token.tokens, out);
+    else if ('text' in token && typeof token.text === 'string') out.push(token.text);
+    out.push(' ');
+  }
+}
 
 /**
- * Turns passage HTML into words to speak. The HTML is parsed into an inert document, so
- * images and other resources in it are never loaded. Emoji are dropped because voices
- * read their names aloud.
+ * Turns passage Markdown into words to speak without creating any DOM, so images and other
+ * resources in a passage can never be fetched. Raw HTML and images are skipped. Emoji are
+ * dropped because voices read their names aloud.
  */
-export function speechText(html: string): string {
-  const body = new DOMParser().parseFromString(html, 'text/html').body;
-  body.querySelectorAll(BLOCKS).forEach((element) => element.after(' '));
-  return (body.textContent ?? '')
+export function speechText(markdown: string): string {
+  const out: string[] = [];
+  collectText(marked.lexer(markdown), out);
+  return out
+    .join('')
+    .replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (entity, dec, hex, name) =>
+      dec || hex
+        ? String.fromCodePoint(dec ? Number(dec) : parseInt(hex, 16))
+        : (ENTITIES[name.toLowerCase()] ?? entity),
+    )
     .replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, '')
     .replace(/\s+/g, ' ')
     .trim();
