@@ -11,7 +11,10 @@ import {
 import { compileBooks } from '../build/compileBooks';
 import { deriveCues, musicFor } from './cues';
 
-const { books } = compileBooks(fileURLToPath(new URL('../../../../books', import.meta.url)));
+const { books } = compileBooks(
+  fileURLToPath(new URL('../../../../books', import.meta.url)),
+  fileURLToPath(new URL('../../public', import.meta.url)),
+);
 const book = books.find((b) => b.slug === 'sunken-vault')!;
 const at = (passage: string) => jumpToPassage(book, newGame(book, 1), passage);
 

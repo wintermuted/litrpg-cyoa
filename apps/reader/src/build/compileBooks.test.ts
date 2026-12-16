@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +26,10 @@ import {
 } from '@litrpg-cyoa/engine';
 import { compileBooks, compileCampaigns } from './compileBooks';
 
-it('reports missing cover bitmaps with the authored source location', () => {
+const publicDir = fileURLToPath(new URL('../../public', import.meta.url));
+const booksDir = fileURLToPath(new URL('../../../../books', import.meta.url));
+
+it('validates cover bitmaps in the supplied public directory', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cyoa-cover-'));
   try {
     const bookDir = join(dir, 'trail');
@@ -36,9 +39,17 @@ it('reports missing cover bitmaps with the authored source location', () => {
       join(bookDir, 'book.yaml'),
       'title: Trail\nstart: start\ncover: { artwork: no-such-cover }\n',
     );
-    expect(compileBooks(dir)).toMatchObject({
+    const assets = join(dir, 'assets');
+    expect(compileBooks(dir, assets)).toMatchObject({
       books: [],
       errors: ["trail/book.yaml: 'cover.artwork' names missing bitmap 'no-such-cover.webp'"],
+    });
+    const covers = join(assets, 'covers');
+    mkdirSync(covers, { recursive: true });
+    copyFileSync(join(publicDir, 'covers', 'moonrise.webp'), join(covers, 'no-such-cover.webp'));
+    expect(compileBooks(dir, assets)).toMatchObject({
+      books: [{ slug: 'trail', cover: { artwork: 'no-such-cover' } }],
+      errors: [],
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -53,12 +64,12 @@ it('preserves kids metadata and reports an invalid audience with its source loca
     const metadata = join(bookDir, 'book.yaml');
     writeFileSync(join(bookDir, 'story.md'), '## start\nYou found the trail.');
     writeFileSync(metadata, 'title: Little Trail\nstart: start\naudience: kids\n');
-    expect(compileBooks(dir)).toMatchObject({
+    expect(compileBooks(dir, publicDir)).toMatchObject({
       books: [{ slug: 'little-trail', audience: 'kids' }],
       errors: [],
     });
     writeFileSync(metadata, 'title: Little Trail\nstart: start\naudience: anyone\n');
-    expect(compileBooks(dir)).toMatchObject({
+    expect(compileBooks(dir, publicDir)).toMatchObject({
       books: [],
       errors: ["little-trail/book.yaml:3: 'audience' must be 'general' or 'kids'"],
     });
@@ -68,7 +79,7 @@ it('preserves kids metadata and reports an invalid audience with its source loca
 });
 
 describe('bundled books', () => {
-  const result = compileBooks(fileURLToPath(new URL('../../../../books', import.meta.url)));
+  const result = compileBooks(booksDir, publicDir);
 
   it('compile without errors', () => {
     expect(result.errors).toEqual([]);
@@ -365,10 +376,11 @@ describe('bundled books', () => {
 });
 
 describe('The Gull Point Affair campaign', () => {
-  const result = compileBooks(fileURLToPath(new URL('../../../../books', import.meta.url)));
+  const result = compileBooks(booksDir, publicDir);
   const compiled = compileCampaigns(
     fileURLToPath(new URL('../../../../campaigns', import.meta.url)),
     result.books,
+    publicDir,
   );
   const campaign = compiled.campaigns.find((entry) => entry.slug === 'gull-point')!;
   const { books } = result;
@@ -510,10 +522,11 @@ describe('The Gull Point Affair campaign', () => {
 });
 
 describe('The Orrery Job campaign', () => {
-  const result = compileBooks(fileURLToPath(new URL('../../../../books', import.meta.url)));
+  const result = compileBooks(booksDir, publicDir);
   const compiled = compileCampaigns(
     fileURLToPath(new URL('../../../../campaigns', import.meta.url)),
     result.books,
+    publicDir,
   );
   const campaign = compiled.campaigns.find((entry) => entry.slug === 'orrery-job')!;
   const { books } = result;
@@ -710,10 +723,11 @@ describe('The Orrery Job campaign', () => {
 });
 
 describe("The Tidewardens' Chalice campaign", () => {
-  const result = compileBooks(fileURLToPath(new URL('../../../../books', import.meta.url)));
+  const result = compileBooks(booksDir, publicDir);
   const compiled = compileCampaigns(
     fileURLToPath(new URL('../../../../campaigns', import.meta.url)),
     result.books,
+    publicDir,
   );
   const campaign = compiled.campaigns.find((entry) => entry.slug === 'tidewardens')!;
   const { books } = result;
