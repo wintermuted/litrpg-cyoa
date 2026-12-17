@@ -177,6 +177,8 @@ See [playtest details](docs/story-format.md#author-playtesting) for entry and di
 
 ## Development
 
+See [agent behavior evals](evals/README.md) for comparing repository instruction changes.
+
 ```
 npm install
 npm run dev

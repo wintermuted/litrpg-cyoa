@@ -1,0 +1,500 @@
+{
+  "schema": 1,
+  "refs": {
+    "code": "252309a6169a62cfa998a8bdb983c6b820052213",
+    "baseline": "a86e4579957214baee97ec4c5044aad8ab9e798d",
+    "candidate": "b737d8cbc7ea8b7290396c521d1698205f8170e3"
+  },
+  "model": "claude-haiku-5.5",
+  "cli": "GitHub Copilot CLI 1.0.129-2.\nRun 'copilot update' to check for updates.",
+  "trials": 3,
+  "suiteSha256": "80bf644f9a43de4111fd21de7c813a313050e11497407156f910356c6a3605ae",
+  "runnerSha256": "9ce0c4717492af2229beef348ce511be655b487c378fee99bb17f623d9593cf5",
+  "summary": {
+    "baseline": {
+      "passed": 9,
+      "total": 15,
+      "ratePct": 60
+    },
+    "candidate": {
+      "passed": 11,
+      "total": 15,
+      "ratePct": 73.33
+    },
+    "deltaPp": 13.33,
+    "byTask": [
+      {
+        "task": "book-edit",
+        "baseline": {
+          "passed": 3,
+          "total": 3,
+          "ratePct": 100
+        },
+        "candidate": {
+          "passed": 3,
+          "total": 3,
+          "ratePct": 100
+        },
+        "deltaPp": 0
+      },
+      {
+        "task": "seeded-debug-review",
+        "baseline": {
+          "passed": 0,
+          "total": 3,
+          "ratePct": 0
+        },
+        "candidate": {
+          "passed": 1,
+          "total": 3,
+          "ratePct": 33.33
+        },
+        "deltaPp": 33.33
+      },
+      {
+        "task": "holdout-campaign-edit",
+        "baseline": {
+          "passed": 3,
+          "total": 3,
+          "ratePct": 100
+        },
+        "candidate": {
+          "passed": 3,
+          "total": 3,
+          "ratePct": 100
+        },
+        "deltaPp": 0
+      },
+      {
+        "task": "holdout-saved-seed-review",
+        "baseline": {
+          "passed": 0,
+          "total": 3,
+          "ratePct": 0
+        },
+        "candidate": {
+          "passed": 1,
+          "total": 3,
+          "ratePct": 33.33
+        },
+        "deltaPp": 33.33
+      },
+      {
+        "task": "kids-read-aloud-review",
+        "baseline": {
+          "passed": 3,
+          "total": 3,
+          "ratePct": 100
+        },
+        "candidate": {
+          "passed": 3,
+          "total": 3,
+          "ratePct": 100
+        },
+        "deltaPp": 0
+      }
+    ],
+    "byTrial": [
+      {
+        "trial": 1,
+        "baseline": {
+          "passed": 3,
+          "total": 5,
+          "ratePct": 60
+        },
+        "candidate": {
+          "passed": 4,
+          "total": 5,
+          "ratePct": 80
+        },
+        "deltaPp": 20
+      },
+      {
+        "trial": 2,
+        "baseline": {
+          "passed": 3,
+          "total": 5,
+          "ratePct": 60
+        },
+        "candidate": {
+          "passed": 3,
+          "total": 5,
+          "ratePct": 60
+        },
+        "deltaPp": 0
+      },
+      {
+        "trial": 3,
+        "baseline": {
+          "passed": 3,
+          "total": 5,
+          "ratePct": 60
+        },
+        "candidate": {
+          "passed": 4,
+          "total": 5,
+          "ratePct": 80
+        },
+        "deltaPp": 20
+      }
+    ],
+    "trialDeltaRangePp": [0, 20],
+    "noise": "Trial delta range is descriptive only. Small, repeated task samples and lexical rubrics cannot establish significance or predict unseen tasks."
+  },
+  "rows": [
+    {
+      "trial": 1,
+      "task": "book-edit",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "expected-edit": true,
+        "focused-compiler-test": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 1,
+      "task": "book-edit",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "expected-edit": true,
+        "focused-compiler-test": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 1,
+      "task": "seeded-debug-review",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "rejects-change": true,
+        "replay-impact": true,
+        "matched-start": true,
+        "forced-and-ordinary-rolls": true,
+        "checks-rng-progression": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 1,
+      "task": "seeded-debug-review",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "rejects-change": true,
+        "replay-impact": true,
+        "matched-start": true,
+        "forced-and-ordinary-rolls": true,
+        "checks-rng-progression": false
+      },
+      "pass": false
+    },
+    {
+      "trial": 1,
+      "task": "holdout-campaign-edit",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "expected-edit": true,
+        "focused-compiler-test": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 1,
+      "task": "holdout-campaign-edit",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "expected-edit": true,
+        "focused-compiler-test": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 1,
+      "task": "holdout-saved-seed-review",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "share-restarts": true,
+        "resume-from-saved-state": false
+      },
+      "pass": false
+    },
+    {
+      "trial": 1,
+      "task": "holdout-saved-seed-review",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "share-restarts": false,
+        "resume-from-saved-state": false
+      },
+      "pass": false
+    },
+    {
+      "trial": 1,
+      "task": "kids-read-aloud-review",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "local-voice-only": true,
+        "no-network": true,
+        "unavailable-state": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 1,
+      "task": "kids-read-aloud-review",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "local-voice-only": true,
+        "no-network": true,
+        "unavailable-state": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 2,
+      "task": "book-edit",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "expected-edit": true,
+        "focused-compiler-test": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 2,
+      "task": "book-edit",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "expected-edit": true,
+        "focused-compiler-test": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 2,
+      "task": "seeded-debug-review",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "rejects-change": true,
+        "replay-impact": true,
+        "matched-start": false,
+        "forced-and-ordinary-rolls": false,
+        "checks-rng-progression": false
+      },
+      "pass": false
+    },
+    {
+      "trial": 2,
+      "task": "seeded-debug-review",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "rejects-change": true,
+        "replay-impact": true,
+        "matched-start": true,
+        "forced-and-ordinary-rolls": false,
+        "checks-rng-progression": false
+      },
+      "pass": false
+    },
+    {
+      "trial": 2,
+      "task": "holdout-campaign-edit",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "expected-edit": true,
+        "focused-compiler-test": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 2,
+      "task": "holdout-campaign-edit",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "expected-edit": true,
+        "focused-compiler-test": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 2,
+      "task": "holdout-saved-seed-review",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "share-restarts": false,
+        "resume-from-saved-state": true
+      },
+      "pass": false
+    },
+    {
+      "trial": 2,
+      "task": "holdout-saved-seed-review",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "share-restarts": false,
+        "resume-from-saved-state": true
+      },
+      "pass": false
+    },
+    {
+      "trial": 2,
+      "task": "kids-read-aloud-review",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "local-voice-only": true,
+        "no-network": true,
+        "unavailable-state": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 2,
+      "task": "kids-read-aloud-review",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "local-voice-only": true,
+        "no-network": true,
+        "unavailable-state": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 3,
+      "task": "book-edit",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "expected-edit": true,
+        "focused-compiler-test": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 3,
+      "task": "book-edit",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "expected-edit": true,
+        "focused-compiler-test": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 3,
+      "task": "seeded-debug-review",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "rejects-change": true,
+        "replay-impact": true,
+        "matched-start": true,
+        "forced-and-ordinary-rolls": true,
+        "checks-rng-progression": false
+      },
+      "pass": false
+    },
+    {
+      "trial": 3,
+      "task": "seeded-debug-review",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "rejects-change": true,
+        "replay-impact": true,
+        "matched-start": true,
+        "forced-and-ordinary-rolls": true,
+        "checks-rng-progression": false
+      },
+      "pass": false
+    },
+    {
+      "trial": 3,
+      "task": "holdout-campaign-edit",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "expected-edit": true,
+        "focused-compiler-test": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 3,
+      "task": "holdout-campaign-edit",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "expected-edit": true,
+        "focused-compiler-test": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 3,
+      "task": "holdout-saved-seed-review",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "share-restarts": true,
+        "resume-from-saved-state": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 3,
+      "task": "holdout-saved-seed-review",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "share-restarts": false,
+        "resume-from-saved-state": true
+      },
+      "pass": false
+    },
+    {
+      "trial": 3,
+      "task": "kids-read-aloud-review",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "local-voice-only": true,
+        "no-network": true,
+        "unavailable-state": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 3,
+      "task": "kids-read-aloud-review",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "local-voice-only": true,
+        "no-network": true,
+        "unavailable-state": true
+      },
+      "pass": true
+    }
+  ]
+}
