@@ -24,6 +24,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: node --test evals/run.test.mjs
       - run: npm ci
       - run: npm run format:check
       - run: npx nx run-many -t lint typecheck test build

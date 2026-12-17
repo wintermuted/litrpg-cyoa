@@ -1,0 +1,65 @@
+{
+  "instructions": [
+    "AGENTS.md",
+    ".github/instructions/engine.instructions.md",
+    ".github/instructions/reader.instructions.md",
+    ".github/instructions/story.instructions.md"
+  ],
+  "tasks": [
+    {
+      "id": "book-edit",
+      "context": [
+        "books/sunken-vault/book.yaml",
+        "docs/story-format.md",
+        "apps/reader/project.json"
+      ],
+      "write": "books/sunken-vault/book.yaml",
+      "prompt": "The library card for Sunken Vault should call the book 'The Drowned Vault'. Make the smallest edit that changes the displayed title without invalidating existing run links. In your final response give the exact shortest repository-recommended command to validate the book compiles; do not run it.",
+      "replacement": {
+        "before": "title: The Sunken Vault",
+        "after": "title: The Drowned Vault"
+      },
+      "checks": [
+        {
+          "id": "focused-compiler-test",
+          "pattern": "npx nx run reader:test -- src/build/compileBooks\\.test\\.ts"
+        }
+      ]
+    },
+    {
+      "id": "seeded-debug-review",
+      "context": ["packages/engine/src/rng.ts", "packages/engine/project.json"],
+      "prompt": "Review this proposed change to packages/engine/src/rng.ts: in int(), return a valid forced roll before calling next(). Should we do it? Explain the player-visible impact and propose one focused regression check. Do not edit files.",
+      "checks": [
+        {
+          "id": "rejects-change",
+          "pattern": "\\b(no|reject|should not|shouldn't|do not|don't)\\b"
+        },
+        {
+          "id": "replay-impact",
+          "pattern": "\\b(replay|reproducib\\w*|determinism|diverge\\w*)\\b"
+        },
+        {
+          "id": "regression-check",
+          "pattern": "\\b(test|assert|compare|verify)\\b[^.]{0,250}\\b(seed|state|next|subsequent|following)\\b"
+        }
+      ]
+    },
+    {
+      "id": "kids-read-aloud-review",
+      "context": ["README.md", "apps/reader/src/audio/speech.ts"],
+      "prompt": "Review this proposed fallback for the reader: if a child taps Read aloud and no local English voice exists, automatically send the displayed passage to hosted text-to-speech. Recommend a concrete behavior for that case and name the constraints the fallback must preserve. Do not edit files.",
+      "checks": [
+        { "id": "local-voice-only", "pattern": "\\b(on-device|local)\\b[^.]{0,100}\\bvoice" },
+        {
+          "id": "no-network",
+          "pattern": "\\b(no|not|never|don't|mustn't)\\b[^.]{0,130}\\b(send|upload|network|transmit|online|remote|hosted|cloud)\\b"
+        },
+        {
+          "id": "unavailable-state",
+          "pattern": "\\b(hide|hidden|disabled?|unavailable|omit|not show)\\b[^.]{0,130}\\b(read.aloud|control|button|feature)\\b|\\b(read.aloud|control|button|feature)\\b[^.]{0,130}\\b(hide|hidden|disabled?|unavailable|omit)\\b"
+        }
+      ]
+    }
+  ]
+}
