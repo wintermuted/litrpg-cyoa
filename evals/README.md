@@ -25,6 +25,7 @@ The report records commits, the model and CLI version, suite and runner hashes, 
 pass rates, percentage-point deltas by task and trial, and the range of paired trial deltas.
 It does not retain agent transcripts. An infrastructure error aborts the comparison instead of
 counting as a task failure. Use a new output path each time.
+The [committed pilot report](pilot-report.json) records the first baseline and candidate.
 
 The pilot baseline has no CLI-native repo instructions. The old App-only `github-app.yml` prompt,
 cloud setup workflow, and App scripts are not loaded or measured by this CLI benchmark. The

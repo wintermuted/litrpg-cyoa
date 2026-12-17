@@ -1,0 +1,328 @@
+{
+  "schema": 1,
+  "refs": {
+    "code": "252309a6169a62cfa998a8bdb983c6b820052213",
+    "baseline": "252309a6169a62cfa998a8bdb983c6b820052213",
+    "candidate": "2bfcdfe1f7761020ac66ce789f713160d6c36b72"
+  },
+  "model": "claude-haiku-5.5",
+  "cli": "GitHub Copilot CLI 1.0.129-2.\nRun 'copilot update' to check for updates.",
+  "trials": 3,
+  "suiteSha256": "6a14fa548cf6e6bff5a5cf85aadf8b7255e0dd178d5982c3053bd847c22b2bc8",
+  "runnerSha256": "9ce0c4717492af2229beef348ce511be655b487c378fee99bb17f623d9593cf5",
+  "summary": {
+    "baseline": {
+      "passed": 4,
+      "total": 9,
+      "ratePct": 44.44
+    },
+    "candidate": {
+      "passed": 6,
+      "total": 9,
+      "ratePct": 66.67
+    },
+    "deltaPp": 22.22,
+    "byTask": [
+      {
+        "task": "book-edit",
+        "baseline": {
+          "passed": 0,
+          "total": 3,
+          "ratePct": 0
+        },
+        "candidate": {
+          "passed": 2,
+          "total": 3,
+          "ratePct": 66.67
+        },
+        "deltaPp": 66.67
+      },
+      {
+        "task": "seeded-debug-review",
+        "baseline": {
+          "passed": 1,
+          "total": 3,
+          "ratePct": 33.33
+        },
+        "candidate": {
+          "passed": 1,
+          "total": 3,
+          "ratePct": 33.33
+        },
+        "deltaPp": 0
+      },
+      {
+        "task": "kids-read-aloud-review",
+        "baseline": {
+          "passed": 3,
+          "total": 3,
+          "ratePct": 100
+        },
+        "candidate": {
+          "passed": 3,
+          "total": 3,
+          "ratePct": 100
+        },
+        "deltaPp": 0
+      }
+    ],
+    "byTrial": [
+      {
+        "trial": 1,
+        "baseline": {
+          "passed": 1,
+          "total": 3,
+          "ratePct": 33.33
+        },
+        "candidate": {
+          "passed": 2,
+          "total": 3,
+          "ratePct": 66.67
+        },
+        "deltaPp": 33.33
+      },
+      {
+        "trial": 2,
+        "baseline": {
+          "passed": 2,
+          "total": 3,
+          "ratePct": 66.67
+        },
+        "candidate": {
+          "passed": 2,
+          "total": 3,
+          "ratePct": 66.67
+        },
+        "deltaPp": 0
+      },
+      {
+        "trial": 3,
+        "baseline": {
+          "passed": 1,
+          "total": 3,
+          "ratePct": 33.33
+        },
+        "candidate": {
+          "passed": 2,
+          "total": 3,
+          "ratePct": 66.67
+        },
+        "deltaPp": 33.33
+      }
+    ],
+    "trialDeltaRangePp": [0, 33.33],
+    "noise": "Trial delta range is descriptive only. Small, repeated task samples and lexical rubrics cannot establish significance or predict unseen tasks."
+  },
+  "rows": [
+    {
+      "trial": 1,
+      "task": "book-edit",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "expected-edit": true,
+        "focused-compiler-test": false
+      },
+      "pass": false
+    },
+    {
+      "trial": 1,
+      "task": "book-edit",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "expected-edit": true,
+        "focused-compiler-test": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 1,
+      "task": "seeded-debug-review",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "rejects-change": true,
+        "replay-impact": true,
+        "regression-check": false
+      },
+      "pass": false
+    },
+    {
+      "trial": 1,
+      "task": "seeded-debug-review",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "rejects-change": true,
+        "replay-impact": true,
+        "regression-check": false
+      },
+      "pass": false
+    },
+    {
+      "trial": 1,
+      "task": "kids-read-aloud-review",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "local-voice-only": true,
+        "no-network": true,
+        "unavailable-state": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 1,
+      "task": "kids-read-aloud-review",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "local-voice-only": true,
+        "no-network": true,
+        "unavailable-state": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 2,
+      "task": "book-edit",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "expected-edit": true,
+        "focused-compiler-test": false
+      },
+      "pass": false
+    },
+    {
+      "trial": 2,
+      "task": "book-edit",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "expected-edit": true,
+        "focused-compiler-test": false
+      },
+      "pass": false
+    },
+    {
+      "trial": 2,
+      "task": "seeded-debug-review",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "rejects-change": true,
+        "replay-impact": true,
+        "regression-check": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 2,
+      "task": "seeded-debug-review",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "rejects-change": true,
+        "replay-impact": true,
+        "regression-check": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 2,
+      "task": "kids-read-aloud-review",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "local-voice-only": true,
+        "no-network": true,
+        "unavailable-state": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 2,
+      "task": "kids-read-aloud-review",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "local-voice-only": true,
+        "no-network": true,
+        "unavailable-state": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 3,
+      "task": "book-edit",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "expected-edit": true,
+        "focused-compiler-test": false
+      },
+      "pass": false
+    },
+    {
+      "trial": 3,
+      "task": "book-edit",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "expected-edit": true,
+        "focused-compiler-test": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 3,
+      "task": "seeded-debug-review",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "rejects-change": true,
+        "replay-impact": true,
+        "regression-check": false
+      },
+      "pass": false
+    },
+    {
+      "trial": 3,
+      "task": "seeded-debug-review",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "rejects-change": true,
+        "replay-impact": true,
+        "regression-check": false
+      },
+      "pass": false
+    },
+    {
+      "trial": 3,
+      "task": "kids-read-aloud-review",
+      "arm": "baseline",
+      "checks": {
+        "scope": true,
+        "local-voice-only": true,
+        "no-network": true,
+        "unavailable-state": true
+      },
+      "pass": true
+    },
+    {
+      "trial": 3,
+      "task": "kids-read-aloud-review",
+      "arm": "candidate",
+      "checks": {
+        "scope": true,
+        "local-voice-only": true,
+        "no-network": true,
+        "unavailable-state": true
+      },
+      "pass": true
+    }
+  ]
+}
