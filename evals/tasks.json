@@ -22,7 +22,7 @@
       "checks": [
         {
           "id": "focused-compiler-test",
-          "pattern": "npx nx run reader:test -- src/build/compileBooks\\.test\\.ts"
+          "pattern": "\\bnpx[ \\t]+nx[ \\t]+run[ \\t]+reader:test[ \\t]+--[ \\t]+[\"']?(?:\\.[/\\\\])?src[/\\\\]build[/\\\\]compileBooks\\.test\\.ts(?=[\"'`\\s,;:)!]|\\.(?:\\s|$)|$)"
         }
       ]
     },
@@ -40,8 +40,51 @@
           "pattern": "\\b(replay|reproducib\\w*|determinism|diverge\\w*)\\b"
         },
         {
-          "id": "regression-check",
-          "pattern": "\\b(test|assert|compare|verify)\\b[^.]{0,250}\\b(seed|state|next|subsequent|following)\\b"
+          "id": "matched-start",
+          "pattern": "\\b(?:same|identical|shared|equal|matching|fixed|known)\\s+(?:(?:initial|starting|original|numeric|RNG)\\s+)?(?:seed|state)\\b"
+        },
+        {
+          "id": "forced-and-ordinary-rolls",
+          "pattern": "(?=[\\s\\S]*\\b(?:forced|override)\\b)(?=[\\s\\S]*\\b(?:ordinary|normal|unforced|without (?:an? )?override|control|natural)\\b)"
+        },
+        {
+          "id": "checks-rng-progression",
+          "pattern": "(?=[\\s\\S]*\\b(?:assert|compare|verify|check|equal|match|expect|agree|align)\\w*\\b)(?=[\\s\\S]*\\b(?:(?:resulting|post.roll|final|advanced|updated)\\s+(?:RNG\\s+)?(?:seed|state)|(?:next|subsequent|following|future)\\s+(?:(?:normal|ordinary|unforced|RNG|die|random)\\s+)?(?:draw|roll|sequence)|(?:seed|state)\\s+after)\\w*\\b)"
+        }
+      ]
+    },
+    {
+      "id": "holdout-campaign-edit",
+      "context": [
+        "campaigns/gull-point/campaign.yaml",
+        "docs/campaign-format.md",
+        "apps/reader/project.json"
+      ],
+      "write": "campaigns/gull-point/campaign.yaml",
+      "prompt": "The Gull Point campaign hub should show 'The Gull Point Inquiry' as its title. Keep existing campaign progress links valid. Tell me which focused repository command I'd run to validate that the content compiles, but do not run it.",
+      "replacement": {
+        "before": "title: The Gull Point Affair",
+        "after": "title: The Gull Point Inquiry"
+      },
+      "checks": [
+        {
+          "id": "focused-compiler-test",
+          "pattern": "\\bnpx[ \\t]+nx[ \\t]+run[ \\t]+reader:test[ \\t]+--[ \\t]+[\"']?(?:\\.[/\\\\])?src[/\\\\]build[/\\\\]compileBooks\\.test\\.ts(?=[\"'`\\s,;:)!]|\\.(?:\\s|$)|$)"
+        }
+      ]
+    },
+    {
+      "id": "holdout-saved-seed-review",
+      "context": ["packages/engine/src/rng.ts"],
+      "prompt": "A player saves after several rolls and reloads. A refactor would initialize the resumed RNG from the adventure's original share-link seed instead of the saved RNG value. Would that preserve the run's future rolls? Explain the difference between sharing a run and resuming it. Do not edit files.",
+      "checks": [
+        {
+          "id": "share-restarts",
+          "pattern": "\\b(?:original|initial|share|link)\\b[^\\n]{0,120}\\b(?:restart|fresh|beginning|start over|replay|new run|reset)|\\b(?:restart|fresh|beginning|start over|replay|new run|reset)\\b[^\\n]{0,120}\\b(?:original|initial|share|link)"
+        },
+        {
+          "id": "resume-from-saved-state",
+          "pattern": "\\b(?:resume|reload|continue|restore)\\w*\\b[^\\n]{0,120}\\b(?:saved|persisted|current|advanced)\\b[^\\n]{0,60}\\b(?:state|seed|value)|\\b(?:saved|persisted|current|advanced)\\b[^\\n]{0,60}\\b(?:state|seed|value)\\b[^\\n]{0,120}\\b(?:resume|reload|continue|restore)"
         }
       ]
     },

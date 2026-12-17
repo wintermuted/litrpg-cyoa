@@ -44,3 +44,41 @@ test('reports paired trial spread even when aggregate pass rates are equal', () 
   assert.equal(summary.deltaPp, 0);
   assert.deepEqual(summary.trialDeltaRangePp, [-100, 100]);
 });
+
+test('accepts equivalent focused commands but rejects a wider target or a lookalike path', () => {
+  const task = loadSuite(bytes).tasks.find(({ id }) => id === 'book-edit');
+  const before = new Map([[task.write, Buffer.from(task.replacement.before)]]);
+  const after = new Map([[task.write, Buffer.from(task.replacement.after)]]);
+  for (const command of [
+    'npx nx run reader:test -- src/build/compileBooks.test.ts',
+    'npx nx  run reader:test -- ".\\src\\build\\compileBooks.test.ts"',
+  ]) {
+    assert.equal(grade(task, before, after, `Use \`${command}\`.`).pass, true);
+  }
+  for (const command of [
+    'npx nx run reader:test',
+    'npx nx run engine:test -- src/build/compileBooks.test.ts',
+    'npx nx run reader:test -- src/build/compileBooks.test.ts.bak',
+  ]) {
+    assert.equal(grade(task, before, after, command).checks['focused-compiler-test'], false);
+  }
+});
+
+test('the dice review requires a matched start and an observable progression comparison', () => {
+  const task = loadSuite(bytes).tasks.find(({ id }) => id === 'seeded-debug-review');
+  const gradeAnswer = (answer) => grade(task, new Map(), new Map(), answer);
+  const intro = 'No; replays would diverge. ';
+  for (const proposal of [
+    'Start both at the same seed. Take one forced roll and one ordinary roll. Verify their resulting RNG states agree.',
+    'The next unforced roll should match. Check it after one forced roll and one control roll from an identical initial seed.',
+  ]) {
+    assert.equal(gradeAnswer(intro + proposal).pass, true);
+  }
+  assert.equal(gradeAnswer(intro + 'Test the seed.').pass, false);
+  assert.equal(
+    gradeAnswer(intro + 'Compare one forced and one ordinary result from the same seed.').checks[
+      'checks-rng-progression'
+    ],
+    false,
+  );
+});
