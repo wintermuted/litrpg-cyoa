@@ -26,6 +26,24 @@ pass rates, percentage-point deltas by task and trial, and the range of paired t
 It does not retain agent transcripts. An infrastructure error aborts the comparison instead of
 counting as a task failure. Use a new output path each time.
 The [committed pilot report](pilot-report.json) records the first baseline and candidate.
+Check out the suite and runner from the report's candidate commit to reproduce the original run.
+When changing rubrics or adding cases, score both instruction versions with the new suite rather
+than comparing the new percentage to the old report. Cases prefixed `holdout-` probe transfer to
+related tasks; read their results separately, and do not tune rules against those cases.
+
+## Follow-up results
+
+The [five-case comparison](followup-report.json) scored both instruction versions on the same
+revised suite: **9/15 to 11/15 (+13.33 percentage points)**, with paired trial deltas from 0 to
++20 points. Each version passed all book, campaign and read-aloud trials. The newer instructions
+gained one pass on each RNG review. Across the two held-out cases, passes went from 3/6 to 4/6.
+These scores are not directly comparable to the three-case pilot.
+
+All remaining candidate misses were text checks in RNG reviews. A manual probe found that the
+save/resume rubric can reject a correct answer using “resuming” while accepting an answer that says
+never to reuse the saved RNG state. This demonstrates grader error, not what the live answers said.
+Keep this run intact; calibrate a replacement rubric against labeled examples (including
+negations) before drawing conclusions from a fresh comparison.
 
 The pilot baseline has no CLI-native repo instructions. The old App-only `github-app.yml` prompt,
 cloud setup workflow, and App scripts are not loaded or measured by this CLI benchmark. The
@@ -43,6 +61,13 @@ Normal PR CI runs the credential-free harness tests. Run live comparisons manual
 workflow with an explicitly approved credential, never on untrusted PRs or as a noisy merge gate.
 Keep the model, CLI version, code ref, and suite fixed when comparing instruction revisions. Add
 new tasks in a versioned suite and establish a new baseline before interpreting longitudinal deltas.
+
+For the next expansion, prioritize a scoped code repair checked by an independent test: for example,
+fix a seeded save/Undo regression while preserving older saves. Keep the hidden assertion outside the
+agent fixture, and run generated code only in an isolated, credential-free grader. For explanation
+tasks, sample failed and passed answers with a human reviewer to estimate rubric errors before
+relying on a score change. Keep future diagnostic answer captures opt-in and limited to sanitized
+fixtures. Add a no-change case so the suite also rewards declining unnecessary edits.
 
 To adopt this in another repo, copy the harness, select its native instruction files, and replace
 the fixture set with representative edits and reviews against known invariants. Hold some cases
