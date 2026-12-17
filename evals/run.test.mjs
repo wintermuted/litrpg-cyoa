@@ -1,9 +1,27 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { grade, loadSuite, summarize } from './run.mjs';
+import { agentArgs, grade, loadSuite, summarize } from './run.mjs';
 
 const bytes = readFileSync(new URL('./tasks.json', import.meta.url));
+
+test('passes one tool-list argument and grants only the declared write target', () => {
+  const cwd = resolve('eval fixture');
+  const target = 'books/story/book.yaml';
+  const prompt = 'Inspect the fixture.';
+  const relevantArgs = (task) => {
+    const args = agentArgs('model', cwd, task);
+    return args.slice(args.indexOf('--silent') + 1);
+  };
+  assert.deepEqual(relevantArgs({ prompt }), ['--available-tools=view,glob,grep', '-p', prompt]);
+  assert.deepEqual(relevantArgs({ prompt, write: target }), [
+    '--available-tools=view,glob,grep,edit,apply_patch',
+    `--allow-tool=write(${join(cwd, target)})`,
+    '-p',
+    prompt,
+  ]);
+});
 
 test('rejects context that loads hidden instructions or escapes the fixture', () => {
   for (const path of ['../other.txt', 'nested/AGENTS.md', '.github/hooks/hook.json']) {

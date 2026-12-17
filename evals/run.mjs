@@ -177,6 +177,25 @@ export function summarize(rows) {
   };
 }
 
+export function agentArgs(model, cwd, task) {
+  const tools = ['view', 'glob', 'grep', ...(task.write ? ['edit', 'apply_patch'] : [])];
+  return [
+    '--disable-builtin-mcps',
+    '--disable-client-telemetry',
+    '--trust-folder',
+    '--sync-session=off',
+    '--model',
+    model,
+    '--stream',
+    'off',
+    '--silent',
+    `--available-tools=${tools.join(',')}`,
+    ...(task.write ? [`--allow-tool=write(${join(cwd, task.write)})`] : []),
+    '-p',
+    task.prompt,
+  ];
+}
+
 async function main() {
   const { values: options } = parseArgs({
     options: {
@@ -272,28 +291,9 @@ async function main() {
               writeFileSync(file, content);
             }
             git(['init', '--quiet', '--template='], cwd);
-            const args = [
-              '--disable-builtin-mcps',
-              '--disable-client-telemetry',
-              '--trust-folder',
-              '--sync-session=off',
-              '--model',
-              options.model,
-              '--stream',
-              'off',
-              '--silent',
-              '--available-tools',
-              'view',
-              'glob',
-              'grep',
-              ...(task.write ? ['edit', 'apply_patch'] : []),
-              ...(task.write ? [`--allow-tool=write(${join(cwd, task.write)})`] : []),
-              '-p',
-              task.prompt,
-            ];
             let answer;
             try {
-              ({ stdout: answer } = await exec('copilot', args, {
+              ({ stdout: answer } = await exec('copilot', agentArgs(options.model, cwd, task), {
                 ...cliOptions,
                 cwd,
                 env: { ...agentEnv, COPILOT_HOME: join(temp, 'home', label) },
