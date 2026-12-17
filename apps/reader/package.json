@@ -4,6 +4,7 @@
   "type": "module",
   "dependencies": {
     "@litrpg-cyoa/engine": "*",
+    "@wintermuted/ui-theme": "^2.4.0",
     "canvas-confetti": "^1.9.4",
     "lucide-react": "^1.88.0",
     "marked": "^14.1.4",

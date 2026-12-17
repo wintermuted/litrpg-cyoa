@@ -73,7 +73,7 @@ export function App() {
     root.dataset.reducedMotion = String(reducedMotion);
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', getComputedStyle(root).getPropertyValue('--bg').trim());
+      ?.setAttribute('content', getComputedStyle(root).getPropertyValue('--wm-color-bg').trim());
   }, [theme, textSize, lineSpacing, reducedMotion]);
   const [sound, setSound] = useState(readAudioSettings);
   const [runSlot, setRunSlot] = useState<HTMLDivElement | null>(null);
