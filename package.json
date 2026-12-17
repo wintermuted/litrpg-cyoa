@@ -23,12 +23,12 @@
     "@types/react": "^18.3.32",
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^4.7.0",
-    "nx": "22.7.12",
+    "nx": "24.1.1",
     "oxfmt": "0.79.0",
     "oxlint": "1.94.0",
     "typescript": "^5.9.3",
-    "vite": "^5.4.21",
+    "vite": "^8.4.4",
     "vite-plugin-pwa": "^2.0.0",
-    "vitest": "^2.1.9"
+    "vitest": "^5.1.2"
   }
 }
