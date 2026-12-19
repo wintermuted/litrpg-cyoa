@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { webManifest } from './build/webManifest';
 import { KIDS_SKILL_LEVEL_KEY } from './ui/kidsSettings';
 import { SETTINGS_KEY } from './ui/readingSettings';
 
@@ -47,6 +51,35 @@ vi.mock('./ui/layout', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./ui/layout')>()),
   scrollContentToTop: vi.fn(),
 }));
+
+const entryPage = new DOMParser().parseFromString(
+  readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../index.html'), 'utf8'),
+  'text/html',
+);
+
+describe('Entry page', () => {
+  const meta = (key: string) =>
+    entryPage
+      .querySelector(`meta[name="${key}"], meta[property="${key}"]`)
+      ?.getAttribute('content');
+
+  it('repeats the page title and description in link previews for the site root', () => {
+    const description = meta('description');
+    expect(description).toBeTruthy();
+    expect([meta('og:title'), meta('twitter:title')]).toEqual([entryPage.title, entryPage.title]);
+    expect([meta('og:description'), meta('twitter:description')]).toEqual([
+      description,
+      description,
+    ]);
+    expect(meta('og:url')).toBe('https://wintermuted.github.io/litrpg-cyoa/');
+    expect(meta('twitter:card')).toBe('summary');
+  });
+
+  it('gives the installed app the same name and description as link previews', () => {
+    expect(webManifest.name).toBe(meta('og:site_name'));
+    expect(webManifest.description).toBe(meta('description'));
+  });
+});
 
 describe("Kids' Adventures", () => {
   let container: HTMLDivElement;
@@ -106,6 +139,14 @@ describe("Kids' Adventures", () => {
     expect(container.textContent).not.toContain('Long Trail');
     navigate(container.querySelector('nav a[href="#/"]'));
     expect(shelfLink()?.hasAttribute('aria-current')).toBe(false);
+  });
+
+  it('keeps the entry page title on the library, including after reading a book', () => {
+    expect(document.title).toBe(entryPage.title);
+    navigate(bookLink());
+    expect(document.title).toBe('Long Trail · Lit RPG Adventures');
+    navigate(container.querySelector('nav a[href="#/"]'));
+    expect(document.title).toBe(entryPage.title);
   });
 
   it('opens the simple reader, keeps reading settings, and restores autosave and Undo', () => {

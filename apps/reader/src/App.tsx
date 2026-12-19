@@ -126,7 +126,9 @@ export function App() {
 
   useEffect(() => {
     if (inLibrary || kidsShelf) {
-      document.title = kidsShelf ? "Kids' Adventures · Lit RPG Adventures" : 'Lit RPG Adventures';
+      document.title = kidsShelf
+        ? "Kids' Adventures · Lit RPG Adventures"
+        : 'Lit RPG Adventures | Play a branching gamebook';
       const url = new URL(window.location.href);
       if (url.searchParams.has('seed') || url.searchParams.has('origin')) {
         url.searchParams.delete('seed');
