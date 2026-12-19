@@ -1,3 +1,10 @@
+/**
+ * Validates a `cover.artwork` value: a lowercase id with hyphens between words.
+ *
+ * @param value - The raw value. `undefined` when the field is missing.
+ * @param error - Called with a message if the value is invalid.
+ * @returns The artwork id, or `undefined` if the value is missing or invalid.
+ */
 export function compileCoverArtwork(
   value: unknown,
   error: (message: string) => void,

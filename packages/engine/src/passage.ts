@@ -12,11 +12,15 @@ import {
   type StoryNode,
 } from './types';
 
+/** A problem found while parsing a story file. */
 export interface ParseError {
+  /** The 1-based line number in the file where the problem is. */
   line: number;
+  /** A description of the problem for authors. */
   message: string;
 }
 
+/** The most enemies one `{combat: ...}` encounter can contain, including the first. */
 export const MAX_ENCOUNTER_ENEMIES = 8;
 
 const HEADING = /^##\s+(\S+)\s*$/;
@@ -25,7 +29,13 @@ const DIRECTIVE =
 // A single `|` (not part of `||`) followed by `if:` or `req:`.
 const CHOICE_COND = /(?<!\|)\|(?!\|)\s*(if|req)\s*:/;
 
-/** Splits a Markdown file into `## passage_id` sections and parses each body. */
+/**
+ * Splits a Markdown file into `## passage_id` sections and parses each body.
+ *
+ * @param text - The contents of the file.
+ * @param file - The file's name, recorded on each passage.
+ * @returns The passages in file order, and every problem found, with 1-based file lines.
+ */
 export function parsePassages(
   text: string,
   file: string,
@@ -69,13 +79,19 @@ export function parsePassages(
   return { passages, errors };
 }
 
+/** Counts the line feeds in a string before index `end`. */
 function countNewlines(s: string, end: number): number {
   let n = 0;
   for (let i = 0; i < end; i++) if (s.charCodeAt(i) === 10) n++;
   return n;
 }
 
-/** If the token at [start, end) sits alone on its line, returns the index just past that line. */
+/**
+ * If the token at [start, end) sits alone on its line, returns the index just past that line.
+ *
+ * @returns The index after the line's line feed, or the body's length on the last line, or
+ *   `-1` if other text shares the line.
+ */
 function standaloneLineEnd(body: string, start: number, end: number): number {
   const lineStart = body.lastIndexOf('\n', start - 1) + 1;
   if (start > 0 && body.slice(lineStart, start).trim() !== '') return -1;
@@ -85,6 +101,17 @@ function standaloneLineEnd(body: string, start: number, end: number): number {
   return Math.min(nl + 1, body.length);
 }
 
+/**
+ * Parses a passage body into story nodes: text, choices, interpolations, directives and
+ * `{if}` blocks.
+ *
+ * Choices and directives alone on a line take the whole line with them, so they don't leave
+ * blank lines in the text. Problems are reported in `errors` rather than thrown.
+ *
+ * @param body - The passage text, without its heading.
+ * @param firstLine - The 1-based file line of the body's first line, used in errors.
+ *   Defaults to `1`.
+ */
 export function parseBody(
   body: string,
   firstLine = 1,
@@ -208,6 +235,13 @@ export function parseBody(
   return { nodes: root, errors };
 }
 
+/**
+ * Parses the inside of a `[[text -> passage_id]]` choice, with an optional `| if: ...` (hide
+ * when false) or `| req: ...` (lock when false) condition.
+ *
+ * @throws `Error` if the choice has no `->`, no text or an invalid target, or its condition
+ *   is not a valid expression.
+ */
 export function parseChoice(inner: string): Choice {
   let main = inner;
   let cond: Expr | undefined;
@@ -229,6 +263,13 @@ export function parseChoice(inner: string): Choice {
   return cond ? { text, target, cond, condSource, mode } : { text, target };
 }
 
+/**
+ * Parses the inside of a `{check: expression -> success_id | failure_id | label}` directive.
+ * The label is optional.
+ *
+ * @throws `Error` if the `->`, either target or the expression is missing or invalid, or
+ *   there are too many parts.
+ */
 export function parseCheck(inner: string): Check {
   const arrow = inner.indexOf('->');
   if (arrow < 0)
@@ -250,6 +291,13 @@ export function parseCheck(inner: string): Check {
   return check;
 }
 
+/**
+ * Parses the inside of a `{combat: enemy_id [+ enemy_id ...] -> victory_id | defeat_id |
+ * flee_id}` directive. The flee target is optional.
+ *
+ * @throws `Error` if the directive doesn't match that form.
+ * @throws `Error` if it names more than {@link MAX_ENCOUNTER_ENEMIES} enemies.
+ */
 export function parseCombat(inner: string): Combat {
   const match =
     /^\s*([A-Za-z_]\w*(?:\s*\+\s*[A-Za-z_]\w*)*)\s*->\s*([A-Za-z_]\w*)\s*\|\s*([A-Za-z_]\w*)(?:\s*\|\s*([A-Za-z_]\w*))?\s*$/.exec(
@@ -271,6 +319,19 @@ export function parseCombat(inner: string): Combat {
   };
 }
 
+/**
+ * Parses the inside of a `{spell: ...}` or `{math: ...}` learning directive.
+ *
+ * Spell tiles are mixed with distractors in a fixed order, so parsing never uses story
+ * randomness.
+ *
+ * @param kind - The directive keyword.
+ * @param inner - The text after the keyword's colon.
+ * @throws `Error` if the target, options, hints or reveal are missing or invalid.
+ * @throws `Error` if a spell word or its tiles are invalid.
+ * @throws `Error` if a math problem, its `max` or its `objects` are missing or invalid, or
+ *   a number is out of range.
+ */
 function parseLearning(kind: 'spell' | 'math', inner: string): LearningInteraction {
   const [main, ...fields] = inner.split('|').map((part) => part.trim());
   const [problem, target, ...extra] = main.split('->').map((part) => part.trim());
@@ -332,6 +393,15 @@ function parseLearning(kind: 'spell' | 'math', inner: string): LearningInteracti
   return { ...common, kind, left, operator, right, solution, objects, max };
 }
 
+/**
+ * Parses an effect directive: `{set: ...}`, `{give: ...}`, `{take: ...}`, `{stat: ...}` or
+ * `{xp: ...}`.
+ *
+ * @param keyword - The directive keyword.
+ * @param inner - The text after the keyword's colon.
+ * @throws `Error` if the arguments don't match the directive's form.
+ * @throws `Error` if the keyword is not an effect.
+ */
 export function parseEffect(keyword: string, inner: string): Effect {
   const arg = inner.trim();
   switch (keyword) {

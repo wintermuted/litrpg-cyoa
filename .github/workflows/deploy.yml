@@ -27,6 +27,7 @@ jobs:
       - run: node --test evals/run.test.mjs
       - run: npm ci
       - run: npm run format:check
+      - run: node --test tools/*.test.mjs
       - run: npx nx run-many -t lint typecheck test build
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

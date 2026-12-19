@@ -8,6 +8,7 @@ import type {
   ItemDef,
 } from './types';
 
+/** The display name of each combat status. */
 export const statusNames: Record<CombatStatus['kind'], string> = {
   poison: 'Poison',
   bleed: 'Bleed',
@@ -18,23 +19,30 @@ export const statusNames: Record<CombatStatus['kind'], string> = {
   regen: 'Regeneration',
 };
 
+/** Returns whether a value is a buff kind. */
 export function isBuffKind(value: unknown): value is CombatBuff['kind'] {
   return value === 'strengthened' || value === 'fortified' || value === 'regen';
 }
 
+/** Returns whether a value is a debuff kind. */
 export function isDebuffKind(value: unknown): value is CombatDebuff['kind'] {
   return value === 'poison' || value === 'bleed' || value === 'stun' || value === 'weakened';
 }
 
+/** Returns whether an item removes a status. Only debuffs can be cured. */
 export function itemCuresStatus(item: ItemDef, kind: CombatStatus['kind']): boolean {
   return isDebuffKind(kind) && (item.cures === 'all' || (item.cures?.includes(kind) ?? false));
 }
 
+/** Returns whether an item can be used in combat: it heals, cures, inflicts or buffs. */
 export function isCombatItem(item: ItemDef): boolean {
   return !!(item.heal || item.cures || item.inflicts || item.buffs);
 }
 
-/** Availability is evaluated before the round; only a stun cure can act through stun. */
+/**
+ * Returns why the player can't use an item in the current fight, or `undefined` if they can.
+ * Availability is evaluated before the round; only a stun cure can act through stun.
+ */
 export function combatItemUnavailableReason(item: ItemDef, state: GameState): string | undefined {
   if (!state.combat || !isCombatItem(item)) return 'This is not a combat item';
   if (!(state.inventory[item.id] > 0)) return 'None owned';
@@ -50,14 +58,20 @@ export function combatItemUnavailableReason(item: ItemDef, state: GameState): st
     return 'No matching status to cure';
 }
 
+/** Returns whether a value is a safe integer of at least 1. */
 export function positiveWhole(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
 }
 
+/** Returns whether a value is a plain object, not `null` or an array. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
+/**
+ * Returns whether a value is a well-formed status: a known kind, at least one round, an amount of
+ * at least 1 unless it is a stun, and no other fields.
+ */
 function isStatus(value: unknown): value is CombatStatus {
   if (
     !isRecord(value) ||
@@ -73,6 +87,10 @@ function isStatus(value: unknown): value is CombatStatus {
   );
 }
 
+/**
+ * Returns whether a value is a valid saved status map: `player` and `enemy` lists of well-formed
+ * statuses, at most one of each kind per side, and only debuffs on the enemy side.
+ */
 export function validCombatStatuses(value: unknown): value is NonNullable<CombatState['statuses']> {
   const validList = (list: unknown, side: CombatSide) =>
     Array.isArray(list) &&
@@ -86,7 +104,13 @@ export function validCombatStatuses(value: unknown): value is NonNullable<Combat
   );
 }
 
-/** Mutates an active combat draft; reapplication keeps the longer duration and stronger amount. */
+/**
+ * Applies a status to one side of an active combat draft, mutating it. Reapplication keeps the
+ * longer duration and stronger amount.
+ *
+ * @returns The status as now active on that side.
+ * @throws `Error` if the status is malformed, or if it is a buff aimed at the enemy.
+ */
 export function applyStatus(
   combat: CombatState,
   side: CombatSide,

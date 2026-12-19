@@ -1,5 +1,12 @@
 import { CATALOG_DIFFICULTIES, CATALOG_LENGTHS, type CatalogMetadata } from './types';
 
+/**
+ * Validates a front-matter `catalog` mapping and returns the browse metadata.
+ *
+ * @param value - The raw `catalog` value. `undefined` when the field is missing.
+ * @param error - Called with a message for each problem; invalid fields are left out.
+ * @returns The valid fields, or `undefined` if the value is missing or isn't a mapping.
+ */
 export function compileCatalog(
   value: unknown,
   error: (message: string) => void,

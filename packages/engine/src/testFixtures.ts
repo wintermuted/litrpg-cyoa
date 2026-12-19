@@ -1,6 +1,7 @@
 import { compileBook } from './compile';
 import type { BookDef } from './types';
 
+/** Front matter for the shared test book: stats, items, a flag and a death trigger. */
 export const TEST_YAML = `
 title: Test Book
 author: Tester
@@ -19,6 +20,7 @@ triggers:
     goto: dead
 `;
 
+/** Passages for the shared test book, covering locked and hidden choices, checks and triggers. */
 export const TEST_MD = `# Test passages
 
 ## start
@@ -56,16 +58,29 @@ Lose.
 Dead.
 `;
 
+/**
+ * Compiles a test book from one front-matter file and one passage file named `story.md`.
+ *
+ * @param yaml - The front matter. Defaults to `TEST_YAML`.
+ * @param md - The passages. Defaults to `TEST_MD`.
+ * @returns The compile result, including any errors.
+ */
 export function compileFixture(yaml = TEST_YAML, md = TEST_MD) {
   return compileBook('test-book', yaml, [{ file: 'story.md', text: md }]);
 }
 
+/**
+ * Returns the shared test book.
+ *
+ * @throws `Error` listing the compile errors if the book doesn't compile.
+ */
 export function testBook(): BookDef {
   const out = compileFixture();
   if (!out.book) throw new Error(out.errors.join('\n'));
   return out.book;
 }
 
+/** Front matter for a learning test book with a named ending. */
 export const LEARNING_YAML = `
 title: Shell Trail
 start: start
@@ -75,6 +90,7 @@ endings:
   shore: Shell Collector
 `;
 
+/** Passages for the learning book: a spelling puzzle, then a counting puzzle. */
 export const LEARNING_MD = `## start
 Mina points to the animal.
 {spell: cat -> garden | tiles: t a c | distractors: m s | hint: Listen for /k/. | hint: Listen for /a/ in the middle. | reveal: Mina arranges the letters.}
@@ -87,6 +103,7 @@ Mina sets out some shells.
 The path opens!
 `;
 
+/** Front matter for the combat test book: a goblin and a healing potion. */
 export const COMBAT_YAML = `
 title: Combat book
 start: fight
@@ -101,6 +118,7 @@ enemies:
   goblin: { name: Goblin, hp: 20, attack: 0, defense: 10, damage: 2, fleeDc: 10 }
 `;
 
+/** Passages for the combat test book: one fight with victory, defeat and flee outcomes. */
 export const COMBAT_MD = `
 ## fight
 {give: potion}
@@ -115,12 +133,20 @@ Defeat.
 Escaped.
 `;
 
+/**
+ * Returns a compiled combat test book.
+ *
+ * @param yaml - The front matter. Defaults to `COMBAT_YAML`.
+ * @param md - The passages. Defaults to `COMBAT_MD`.
+ * @throws `Error` listing the compile errors if the book doesn't compile.
+ */
 export function combatBook(yaml = COMBAT_YAML, md = COMBAT_MD): BookDef {
   const out = compileFixture(yaml, md);
   if (!out.book) throw new Error(out.errors.join('\n'));
   return out.book;
 }
 
+/** Front-matter lines adding three skills, an origin that grants two, and a level-2 grant. */
 export const SKILLS_YAML = `
 skills:
   cleave:

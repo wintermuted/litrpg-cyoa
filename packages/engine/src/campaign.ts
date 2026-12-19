@@ -76,18 +76,23 @@ const RESERVED_STATE = new Set<string>([
 ]);
 const STATUSES = new Set<AdventureStatus>(['locked', 'available', 'completed', 'closed']);
 
+/** A plain object from parsed YAML or save data, keyed by property name. */
 type Obj = Record<string, unknown>;
+/** Returns whether a value is a plain object, not `null` or an array. */
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** Returns whether a value is text, a boolean or a finite number. */
 const isValue = (v: unknown): v is Value =>
   typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v));
+/** Returns whether a value is a non-negative safe integer. */
 const isCount = (v: unknown): v is number =>
   typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+/** Returns whether a value is an array of strings. */
 const isTextList = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((entry) => typeof entry === 'string');
 
 const NAME_FUNCTIONS = new Set(['has', 'count', 'visited', 'completed', 'closed', 'ending']);
 
-/** Like walkExpr, but skips name arguments such as the `key` in `has(key)`. */
+/** Like `walkExpr`, but skips name arguments such as the `key` in `has(key)`. */
 function walkRefs(e: Expr, fn: (e: Expr) => void): void {
   fn(e);
   if (e.kind === 'unary') walkRefs(e.arg, fn);
@@ -100,6 +105,7 @@ function walkRefs(e: Expr, fn: (e: Expr) => void): void {
     });
 }
 
+/** Returns an expression that always evaluates to a constant value. */
 function literal(value: Value): Expr {
   return typeof value === 'number'
     ? { kind: 'num', value }
@@ -108,6 +114,7 @@ function literal(value: Value): Expr {
       : { kind: 'str', value };
 }
 
+/** Returns the 32-bit FNV-1a hash of a string as 8 lowercase hex digits. */
 function hash(s: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
@@ -132,15 +139,23 @@ function bookFlags(book: BookDef): Set<string> {
   return flags;
 }
 
+/** The result of compiling a campaign. */
 export interface CampaignCompileOutput {
+  /** The compiled campaign. Left out when there are any errors. */
   campaign?: CampaignDef;
+  /** Problems that stop the campaign from compiling, each prefixed with the file path. */
   errors: string[];
+  /** Problems that don't stop the campaign from compiling, each prefixed with the file path. */
   warnings: string[];
 }
 
 /**
- * Compiles a `campaign.yaml` against already compiled books. Like compileBook, this is pure,
+ * Compiles a `campaign.yaml` against already compiled books. Like `compileBook`, this is pure,
  * so the build, tests and future tools can share it.
+ *
+ * @param slug - The campaign's folder name under `campaigns/`.
+ * @param yamlText - The contents of `campaign.yaml`.
+ * @param books - The compiled books that adventures may refer to by slug.
  */
 export function compileCampaign(
   slug: string,
@@ -533,6 +548,11 @@ export function compileCampaign(
   };
 }
 
+/**
+ * Returns a campaign adventure and the book it plays.
+ *
+ * @throws `Error` if the adventure or its book doesn't exist.
+ */
 function adventureOf(campaign: CampaignDef, books: BookDef[], id: string) {
   const adventure = campaign.adventures.find((entry) => entry.id === id);
   const book = adventure && books.find((entry) => entry.slug === adventure.book);
@@ -573,7 +593,15 @@ export function evaluateCampaign(expr: Expr, progress: CampaignProgress): Value 
   return evaluate(expr, campaignContext(progress));
 }
 
-/** Renders active consequences, or only newly active or changed entries given prior progress. */
+/**
+ * Renders active consequences, or only newly active or changed entries given prior progress.
+ *
+ * @param campaign - The campaign whose consequences to render.
+ * @param progress - The progress to evaluate the consequences against.
+ * @param previous - Earlier progress. When given, consequences that were already active there
+ *   with the same text are left out. Defaults to returning every active consequence.
+ * @returns The rendered text of each consequence, in the order the campaign declares them.
+ */
 export function campaignConsequences(
   campaign: CampaignDef,
   progress: CampaignProgress,
@@ -596,8 +624,10 @@ export function campaignConsequences(
 
 /**
  * Recomputes locked and available adventures. Completed and closed adventures never change.
- * Conditions can depend on each other through completed() and closed(), so this repeats
+ * Conditions can depend on each other through `completed()` and `closed()`, so this repeats
  * until nothing changes.
+ *
+ * @returns A copy of `progress` with updated adventure statuses. `progress` is not changed.
  */
 export function updateStatuses(
   campaign: CampaignDef,
@@ -627,6 +657,10 @@ export function updateStatuses(
   return current;
 }
 
+/**
+ * Returns the shared character a new campaign starts with, using the first start adventure's
+ * book and, if given, an origin's stats and inventory.
+ */
 function defaultCharacter(
   campaign: CampaignDef,
   books: BookDef[],
@@ -655,6 +689,7 @@ function defaultCharacter(
   };
 }
 
+/** Returns a deep copy of only the progress fields of a save, without checkpoints. */
 function progressOf(save: CampaignProgress): CampaignProgress {
   return structuredClone({
     character: save.character,
@@ -663,6 +698,7 @@ function progressOf(save: CampaignProgress): CampaignProgress {
   });
 }
 
+/** Returns a campaign save with no adventure in progress. */
 function withProgress(
   campaign: CampaignDef,
   progress: CampaignProgress,
@@ -677,7 +713,11 @@ function withProgress(
   };
 }
 
-/** Starts a fresh campaign. The shared character starts from the first start adventure's book. */
+/**
+ * Starts a fresh campaign. The shared character starts from the first start adventure's book.
+ *
+ * @throws `Error` if `origin` is not one of the campaign's origins.
+ */
 export function newCampaign(
   campaign: CampaignDef,
   books: BookDef[],
@@ -693,6 +733,7 @@ export function newCampaign(
   return withProgress(campaign, progress, []);
 }
 
+/** Limits a stat value to the stat's `min` and `max` in a book, where they are set. */
 function clampStat(book: BookDef, id: string, value: number): number {
   const stat = book.stats.find((entry) => entry.id === id);
   let next = value;
@@ -701,6 +742,18 @@ function clampStat(book: BookDef, id: string, value: number): number {
   return next;
 }
 
+/**
+ * Writes an imported campaign value into a new game state.
+ *
+ * NPC standings are truncated to whole numbers, stats are clamped to their range, item
+ * counts are rounded down and floored at `0`, and anything else is set as a flag.
+ *
+ * @param book - The book the game plays.
+ * @param state - The game state to update in place.
+ * @param target - The import target, such as `stat.hp`, `item.key`, `npc.mira` or a flag id.
+ * @param value - The value to write.
+ * @throws `Error` if an NPC standing is not a safe integer.
+ */
 function applyImport(book: BookDef, state: GameState, target: string, value: Value): void {
   const [ns, key] = splitRef(target);
   if (ns === 'npc') {
@@ -715,7 +768,17 @@ function applyImport(book: BookDef, state: GameState, target: string, value: Val
   else state.flags[key] = value;
 }
 
-/** Begins an available adventure with the shared character and imports applied. */
+/**
+ * Begins an available adventure with the shared character and imports applied.
+ *
+ * @param campaign - The campaign being played.
+ * @param books - The compiled books the campaign's adventures use.
+ * @param save - The campaign save. It is not changed.
+ * @param id - The id of the adventure to start.
+ * @param seed - The adventure's random seed. Defaults to a new random seed.
+ * @throws `Error` if another adventure is already in progress.
+ * @throws `Error` if the adventure is not available.
+ */
 export function startAdventure(
   campaign: CampaignDef,
   books: BookDef[],
@@ -755,7 +818,11 @@ export function startAdventure(
   return { ...structuredClone(save), current: { adventure: id, game } };
 }
 
-/** Replaces the in-progress adventure's game state (after a move, undo or load). */
+/**
+ * Replaces the in-progress adventure's game state (after a move, undo or load).
+ *
+ * @throws `Error` if no adventure is in progress.
+ */
 export function updateAdventure(save: CampaignSave, game: GameState): CampaignSave {
   if (!save.current) throw new Error('No adventure is in progress');
   return { ...save, current: { ...save.current, game } };
@@ -764,6 +831,9 @@ export function updateAdventure(save: CampaignSave, game: GameState): CampaignSa
 /**
  * Records the ending of the current adventure: evaluates exports, carries the shared
  * character back, saves a checkpoint and recomputes which adventures are available.
+ *
+ * @throws `Error` if no adventure is in progress.
+ * @throws `Error` if the adventure hasn't reached an ending, or is still in combat.
  */
 export function commitAdventure(
   campaign: CampaignDef,
@@ -835,7 +905,15 @@ export function abandonAdventure(save: CampaignSave): CampaignSave {
   return next;
 }
 
-/** Restores the campaign to just before the checkpoint's adventure, discarding later progress. */
+/**
+ * Restores the campaign to just before the checkpoint's adventure, discarding later progress.
+ *
+ * @param campaign - The campaign being played.
+ * @param save - The campaign save. It is not changed.
+ * @param index - The 0-based index of the checkpoint in `save.checkpoints`. That checkpoint
+ *   and every later one are removed.
+ * @throws `Error` if there is no checkpoint at `index`.
+ */
 export function rewindCampaign(
   campaign: CampaignDef,
   save: CampaignSave,
@@ -857,10 +935,22 @@ export function campaignFinished(save: CampaignSave): boolean {
   );
 }
 
+/**
+ * The result of checking campaign save data: the restored save, with an optional `warning` to
+ * show the player, or the `reason` it couldn't be restored.
+ */
 export type CampaignSaveCheck =
   | { ok: true; save: CampaignSave; warning?: string }
   | { ok: false; reason: string };
 
+/**
+ * Validates untrusted campaign progress and fills it in to match the current campaign.
+ *
+ * Missing shared stats, items and campaign state take their default values, entries the
+ * campaign no longer declares are dropped, and adventure statuses are recomputed.
+ *
+ * @returns The restored progress, or `undefined` if the data is damaged.
+ */
 function checkProgress(
   campaign: CampaignDef,
   books: BookDef[],

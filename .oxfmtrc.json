@@ -4,5 +4,5 @@
   "tabWidth": 2,
   "endOfLine": "lf",
   "sortPackageJson": false,
-  "ignorePatterns": ["**/node_modules/**", "**/dist/**", ".nx/**", "books/**", "package-lock.json"]
+  "ignorePatterns": ["**/node_modules/**", "**/dist/**", ".nx/**", "books/**", "package-lock.json", "tools/fixtures/**"]
 }

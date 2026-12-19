@@ -15,15 +15,25 @@ import {
  * evaluated against game state; nothing is ever passed to `eval`.
  */
 
+/** A syntax error in an expression, with the expression text and column in its message. */
 export class ExprError extends Error {
+  /**
+   * Creates an error for a problem at a position in an expression.
+   *
+   * @param message - What went wrong, without the location.
+   * @param source - The full expression text, quoted in the message.
+   * @param pos - The 0-based character offset of the problem. The message shows it 1-based.
+   */
   constructor(message: string, source: string, pos: number) {
     super(`${message} in "${source}" (column ${pos + 1})`);
     this.name = 'ExprError';
   }
 }
 
+/** The names of the built-in functions that book expressions can call. */
 export const FUNCTIONS = ['has', 'count', 'visited', 'min', 'max', 'abs'] as const;
 
+/** A token of an expression, with its 0-based start offset in the source as `p`. */
 type Tok =
   | { t: 'num'; v: number; p: number }
   | { t: 'dice'; count: number; sides: number; p: number }
@@ -53,6 +63,14 @@ const OPS = [
 ];
 const WORD_OPS: Record<string, string> = { and: '&&', or: '||', not: '!' };
 
+/**
+ * Splits an expression into tokens, ending with an `eof` token.
+ *
+ * The words `and`, `or` and `not` become the operators `&&`, `||` and `!`.
+ *
+ * @throws `ExprError` if the text has invalid dice, an unterminated string or a character
+ *   that can't start a token.
+ */
 function tokenize(src: string): Tok[] {
   const toks: Tok[] = [];
   let i = 0;
@@ -116,7 +134,18 @@ const LEVELS: string[][] = [
   ['*', '/', '%'],
 ];
 
-/** `functions` limits which calls are allowed; campaigns use their own set. */
+/**
+ * Parses an expression into a syntax tree.
+ *
+ * Argument counts and the names passed to functions aren't checked here.
+ *
+ * @param src - The expression text.
+ * @param functions - The function names that calls may use. Defaults to {@link FUNCTIONS};
+ *   campaigns use their own set.
+ * @returns The root of the parsed expression.
+ * @throws `ExprError` if the text is empty, isn't a valid expression or calls a function not in
+ *   `functions`.
+ */
 export function parseExpr(src: string, functions: readonly string[] = FUNCTIONS): Expr {
   const toks = tokenize(src);
   let pos = 0;
@@ -201,10 +230,12 @@ export function parseExpr(src: string, functions: readonly string[] = FUNCTIONS)
   return expr;
 }
 
+/** Returns whether a value counts as true: nonempty text, a nonzero number or `true`. */
 export function truthy(v: Value): boolean {
   return typeof v === 'string' ? v.length > 0 : Boolean(v);
 }
 
+/** Converts a value to a number: `true` is `1`, `false` is `0` and non-numeric text is `0`. */
 export function toNum(v: Value): number {
   if (typeof v === 'number') return v;
   if (typeof v === 'boolean') return v ? 1 : 0;
@@ -224,7 +255,12 @@ const NAMESPACES: Record<string, string> = {
   npc: 'npc',
 };
 
-/** Splits `stat.hp` into `['stat', 'hp']`; bare names return `[undefined, name]`. */
+/**
+ * Splits `stat.hp` into `['stat', 'hp']`; bare names return `[undefined, name]`.
+ *
+ * Plural namespaces such as `stats` are normalized to their singular form. Other namespaces are
+ * returned unchanged, and everything after the first dot is the key.
+ */
 export function splitRef(name: string): [string | undefined, string] {
   const dot = name.indexOf('.');
   if (dot < 0) return [undefined, name];
@@ -232,7 +268,11 @@ export function splitRef(name: string): [string | undefined, string] {
   return [NAMESPACES[ns] ?? ns, name.slice(dot + 1)];
 }
 
-/** The name passed to has()/count()/visited(): a bare identifier or a string literal. */
+/**
+ * The name passed to has()/count()/visited(): a bare identifier or a string literal.
+ *
+ * @returns The name, or `undefined` if the argument is missing or is any other expression.
+ */
 export function nameArg(e: Expr | undefined): string | undefined {
   if (!e) return undefined;
   if (e.kind === 'ident') return e.name;
@@ -240,18 +280,39 @@ export function nameArg(e: Expr | undefined): string | undefined {
   return undefined;
 }
 
+/** The game data and state that an expression is evaluated against. */
 export interface EvalContext {
+  /** The book that defines the items and NPCs that names refer to. */
   book: Pick<BookDef, 'items' | 'npcs' | 'kidsSkillLevel'>;
+  /**
+   * The game state that names read from. Missing `xp` reads as `0` and missing `level` as `1`.
+   * Dice results are cached in `sceneDice` when it and {@link EvalContext.diceCacheKey} are set.
+   */
   state: Pick<GameState, 'stats' | 'flags' | 'inventory' | 'visited' | 'player'> &
     Partial<Pick<GameState, 'xp' | 'level' | 'sceneDice' | 'equipment' | 'standing'>>;
+  /**
+   * The random number generator for dice when {@link EvalContext.diceSeed} is left out. Without
+   * either, rolling dice throws.
+   */
   rng?: Rng;
+  /** A list that every dice roll is appended to. Left out, rolls aren't recorded. */
   rolls?: DiceRoll[];
+  /**
+   * The prefix for the keys that dice results are cached under in `state.sceneDice`, so the same
+   * dice give the same results when evaluated again. Left out, dice aren't cached.
+   */
   diceCacheKey?: string;
+  /**
+   * The seed that each die expression's generator is derived from, together with its cache key or
+   * position in the expression. When set, it is used instead of {@link EvalContext.rng}, but
+   * cached results are still reused.
+   */
   diceSeed?: number;
   /** Extra functions, checked before the built-ins (used by campaign conditions). */
   functions?: Record<string, (args: Expr[]) => Value>;
 }
 
+/** Returns a stat's value plus the modifier of the equipped item; a missing stat counts as `0`. */
 export function effectiveStat(
   book: Pick<BookDef, 'items'>,
   state: Pick<GameState, 'stats' | 'equipment'>,
@@ -261,6 +322,14 @@ export function effectiveStat(
   return (state.stats[id] ?? 0) + (gear ? (gear.equip?.[id] ?? 0) : 0);
 }
 
+/**
+ * Returns the value a name refers to, such as a stat, flag, item count or NPC standing.
+ *
+ * A bare name is looked up as `xp`, `level`, a stat, a flag and then an item, and is `false` if
+ * it is none of these.
+ *
+ * @throws `Error` if a namespaced name refers to nothing the namespace supports.
+ */
 function resolveIdent(name: string, ctx: EvalContext): Value {
   const { state, book } = ctx;
   const [ns, key] = splitRef(name);
@@ -292,6 +361,14 @@ function resolveIdent(name: string, ctx: EvalContext): Value {
   throw new Error(`Unknown reference '${name}'`);
 }
 
+/**
+ * Calls a function in an expression, trying `ctx.functions` before the built-ins.
+ *
+ * @param e - The call to evaluate.
+ * @param ctx - The context to evaluate the arguments against.
+ * @param path - The position of the call in the expression, used to key its arguments' dice.
+ * @throws `Error` if the function is neither a custom function nor a built-in.
+ */
 function callFn(e: Extract<Expr, { kind: 'call' }>, ctx: EvalContext, path: string): Value {
   const num = (i: number) => toNum(evaluate(e.args[i], ctx, `${path}.a${i}`));
   const custom = ctx.functions && Object.hasOwn(ctx.functions, e.name) && ctx.functions[e.name];
@@ -315,6 +392,7 @@ function callFn(e: Extract<Expr, { kind: 'call' }>, ctx: EvalContext, path: stri
   throw new Error(`Unknown function '${e.name}'`);
 }
 
+/** Derives an unsigned 32-bit seed for one die expression from a base seed and a key. */
 function diceSeed(seed: number, key: string): number {
   let hash = seed ^ 0x811c9dc5;
   for (let i = 0; i < key.length; i++) {
@@ -324,6 +402,22 @@ function diceSeed(seed: number, key: string): number {
   return hash >>> 0;
 }
 
+/**
+ * Evaluates an expression, rolling any dice it contains.
+ *
+ * Arithmetic treats values as numbers, except that `+` joins text when either side is text.
+ * Division truncates towards zero, and dividing by zero gives `0`. `&&` and `||` stop early and
+ * return booleans.
+ *
+ * @param e - The expression to evaluate.
+ * @param ctx - The data to evaluate against. Rolled dice may be cached in its state and
+ *   appended to its `rolls`.
+ * @param path - The position of `e` in the whole expression, used to key dice results. Defaults
+ *   to `'root'`.
+ * @throws `Error` if the expression rolls uncached dice and `ctx` has neither `rng` nor
+ *   `diceSeed`.
+ * @throws `Error` if a binary operator isn't supported.
+ */
 export function evaluate(e: Expr, ctx: EvalContext, path = 'root'): Value {
   switch (e.kind) {
     case 'num':
@@ -392,12 +486,13 @@ export function evaluate(e: Expr, ctx: EvalContext, path = 'root'): Value {
   }
 }
 
+/** Returns whether two values are equal: as text if either is text, and as numbers otherwise. */
 function looseEquals(l: Value, r: Value): boolean {
   if (typeof l === 'string' || typeof r === 'string') return String(l) === String(r);
   return toNum(l) === toNum(r);
 }
 
-/** Visits every sub-expression. */
+/** Visits every sub-expression, including `e` itself, parents before their children. */
 export function walkExpr(e: Expr, fn: (e: Expr) => void): void {
   fn(e);
   if (e.kind === 'unary') walkExpr(e.arg, fn);
