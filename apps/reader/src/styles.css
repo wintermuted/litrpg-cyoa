@@ -1,48 +1,78 @@
 :root {
-  --bg: #15161c;
-  --surface: #1e2029;
-  --surface-2: #272a36;
-  --border: #353949;
-  --text: #e8e4d8;
-  --muted: #9a9888;
-  --accent: #d9a650;
-  --accent-ink: #1b1406;
-  --success: #6fbf73;
-  --failure: #ec7970;
-  --radius: 10px;
-  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --wm-color-bg: #15161c;
+  --wm-color-surface-solid: #1e2029;
+  --wm-color-surface-strong: #272a36;
+  --wm-color-border: #353949;
+  --wm-color-text: #e8e4d8;
+  --wm-color-text-muted: #9a9888;
+  --wm-color-accent: #d9a650;
+  --wm-color-on-accent: #1b1406;
+  --wm-color-success: #6fbf73;
+  --wm-color-danger: #ec7970;
+  --wm-radius-sm: 10px;
+  --wm-font-prose: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --wm-font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --line-spacing: 1.5;
   --passage-spacing: 1.7;
   color-scheme: dark;
 }
 
 :root[data-theme='light'] {
-  --bg: #faf9f5;
-  --surface: #ffffff;
-  --surface-2: #eeece4;
-  --border: #77776d;
-  --text: #252820;
-  --muted: #585b50;
-  --accent: #79500b;
-  --accent-ink: #ffffff;
-  --success: #24622a;
-  --failure: #a42620;
+  --wm-color-bg: #faf9f5;
+  --wm-color-surface-solid: #ffffff;
+  --wm-color-surface-strong: #eeece4;
+  --wm-color-border: #77776d;
+  --wm-color-text: #252820;
+  --wm-color-text-muted: #585b50;
+  --wm-color-accent: #79500b;
+  --wm-color-on-accent: #ffffff;
+  --wm-color-success: #24622a;
+  --wm-color-danger: #a42620;
   color-scheme: light;
 }
 
 :root[data-theme='sepia'] {
-  --bg: #f3e8cd;
-  --surface: #f9efd8;
-  --surface-2: #e6d9bb;
-  --border: #83704c;
-  --text: #342b1e;
-  --muted: #645338;
-  --accent: #754511;
-  --accent-ink: #ffffff;
-  --success: #285d29;
-  --failure: #a1251d;
+  --wm-color-bg: #f3e8cd;
+  --wm-color-surface-solid: #f9efd8;
+  --wm-color-surface-strong: #e6d9bb;
+  --wm-color-border: #83704c;
+  --wm-color-text: #342b1e;
+  --wm-color-text-muted: #645338;
+  --wm-color-accent: #754511;
+  --wm-color-on-accent: #ffffff;
+  --wm-color-success: #285d29;
+  --wm-color-danger: #a1251d;
   color-scheme: light;
+}
+
+/*
+ * Wintermuted UI semantic roles derived from each reader palette above, so
+ * wm-* components inherit the active reader theme. --wm-color-on-accent and
+ * --wm-font-prose are reader-owned until Wintermuted UI provides equivalents.
+ */
+:root {
+  --wm-color-surface: var(--wm-color-surface-solid);
+  --wm-color-surface-muted: color-mix(
+    in srgb,
+    var(--wm-color-surface-solid) 50%,
+    var(--wm-color-surface-strong)
+  );
+  --wm-color-text-secondary: color-mix(
+    in srgb,
+    var(--wm-color-text) 50%,
+    var(--wm-color-text-muted)
+  );
+  --wm-color-text-faint: var(--wm-color-text-muted);
+  --wm-color-border-strong: color-mix(in srgb, var(--wm-color-border) 80%, var(--wm-color-text));
+  --wm-color-link-underline: color-mix(in srgb, var(--wm-color-accent) 40%, var(--wm-color-bg));
+  --wm-color-accent-soft: color-mix(in srgb, var(--wm-color-accent) 14%, var(--wm-color-bg));
+  --wm-color-accent-border: color-mix(in srgb, var(--wm-color-accent) 35%, var(--wm-color-bg));
+  --wm-color-success-soft: color-mix(in srgb, var(--wm-color-success) 14%, var(--wm-color-bg));
+  --wm-color-success-border: color-mix(in srgb, var(--wm-color-success) 35%, var(--wm-color-bg));
+  --wm-color-danger-soft: color-mix(in srgb, var(--wm-color-danger) 14%, var(--wm-color-bg));
+  --wm-color-danger-border: color-mix(in srgb, var(--wm-color-danger) 35%, var(--wm-color-bg));
+  --wm-control-on: var(--wm-color-accent);
+  --wm-font-heading: var(--wm-font-prose);
 }
 
 :root[data-text-size='large'] {
@@ -82,14 +112,14 @@
 
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--sans);
+  background: var(--wm-color-bg);
+  color: var(--wm-color-text);
+  font-family: var(--wm-font-sans);
   line-height: var(--line-spacing);
 }
 
 a {
-  color: var(--accent);
+  color: var(--wm-color-accent);
 }
 
 code {
@@ -101,9 +131,9 @@ button,
 .button {
   font: inherit;
   cursor: pointer;
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
+  border: 1px solid var(--wm-color-accent);
+  background: var(--wm-color-accent);
+  color: var(--wm-color-on-accent);
   border-radius: 8px;
   padding: 0.45rem 0.9rem;
   text-decoration: none;
@@ -120,12 +150,12 @@ button:disabled {
 button.ghost,
 .button.ghost {
   background: transparent;
-  color: var(--text);
-  border-color: var(--border);
+  color: var(--wm-color-text);
+  border-color: var(--wm-color-border);
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--wm-color-accent);
   outline-offset: 2px;
 }
 
@@ -133,9 +163,9 @@ button.ghost,
   margin: 1rem auto;
   padding: 0.75rem 1rem;
   max-width: 72rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+  border: 1px solid var(--wm-color-border);
+  border-radius: var(--wm-radius-sm);
+  background: var(--wm-color-surface-solid);
 }
 
 .offline-status p {
@@ -147,7 +177,7 @@ button.ghost,
 }
 
 .muted {
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
 }
 
 .topbar {
@@ -158,7 +188,7 @@ button.ghost,
   align-items: baseline;
   gap: 1rem;
   padding: 0.9rem 1.5rem;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--wm-color-border);
 }
 
 /* Fixed header and footer with the page scrolling between them. */
@@ -184,8 +214,8 @@ button.ghost,
   flex: none;
   display: flex;
   gap: 1px;
-  border-top: 1px solid var(--border);
-  background: var(--border);
+  border-top: 1px solid var(--wm-color-border);
+  background: var(--wm-color-border);
 }
 
 /* Hosts the reader's run panel; contributes no box of its own. */
@@ -202,23 +232,23 @@ button.ghost,
   padding: 0.75rem 1.5rem;
   border: 0;
   border-radius: 0;
-  color: var(--text);
-  background: var(--surface);
+  color: var(--wm-color-text);
+  background: var(--wm-color-surface-solid);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
 .footer-trigger:hover {
-  background: var(--bg);
+  background: var(--wm-color-bg);
 }
 
 .footer-trigger:has(+ :popover-open) {
-  background: var(--bg);
+  background: var(--wm-color-bg);
 }
 
 .footer-trigger:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--wm-color-accent);
   outline-offset: -2px;
 }
 
@@ -230,14 +260,14 @@ button.ghost,
 .footer-trigger-status {
   min-width: 0;
   overflow: hidden;
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .footer-trigger-icon {
   margin-left: auto;
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
   transition: transform 0.15s;
 }
 
@@ -255,10 +285,10 @@ button.ghost,
   padding: 1.25rem 1.5rem 1.5rem;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--text);
-  background: var(--surface);
+  border: 1px solid var(--wm-color-border);
+  border-radius: var(--wm-radius-sm);
+  color: var(--wm-color-text);
+  background: var(--wm-color-surface-solid);
   box-shadow: 0 18px 48px rgb(0 0 0 / 0.28);
 }
 
@@ -332,10 +362,10 @@ button.ghost,
   font: inherit;
   width: 100%;
   padding: 0.5rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--wm-color-border);
   border-radius: 6px;
-  color: var(--text);
-  background: var(--bg);
+  color: var(--wm-color-text);
+  background: var(--wm-color-bg);
 }
 
 .settings-controls p {
@@ -345,7 +375,7 @@ button.ghost,
 
 .settings-controls input[type='range'] {
   width: 100%;
-  accent-color: var(--accent);
+  accent-color: var(--wm-color-accent);
 }
 
 .settings-controls .sound-toggle {
@@ -356,12 +386,12 @@ button.ghost,
 }
 
 .art-credits-link {
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
   font-size: 0.875rem;
 }
 
 .brand {
-  color: var(--text);
+  color: var(--wm-color-text);
   text-decoration: none;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -375,13 +405,13 @@ button.ghost,
 }
 
 .hero h1 {
-  font-family: var(--serif);
+  font-family: var(--wm-font-prose);
   font-size: clamp(1.8rem, 4vw, 2.6rem);
   margin: 0 0 0.5rem;
 }
 
 .hero p {
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
   max-width: 60ch;
   margin: 0 0 2rem;
 }
@@ -438,9 +468,9 @@ button.ghost,
   height: 100%;
   color: inherit;
   text-decoration: none;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  background: var(--wm-color-surface-solid);
+  border: 1px solid var(--wm-color-border);
+  border-radius: var(--wm-radius-sm);
   overflow: hidden;
   transition:
     transform 0.15s ease,
@@ -449,7 +479,7 @@ button.ghost,
 
 .card:hover {
   transform: translateY(-2px);
-  border-color: var(--accent);
+  border-color: var(--wm-color-accent);
 }
 
 .cover {
@@ -518,7 +548,7 @@ button.ghost,
 
 .card-body h2,
 .card-body h3 {
-  font-family: var(--serif);
+  font-family: var(--wm-font-prose);
   margin: 0;
 }
 
@@ -527,26 +557,26 @@ button.ghost,
 }
 
 .byline {
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
   font-size: 0.9rem;
 }
 
 .book-progress {
   margin-top: 0.75rem;
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
   font-size: 0.9rem;
 }
 
 .cta {
   margin-top: auto;
   padding-top: 1rem;
-  color: var(--accent);
+  color: var(--wm-color-accent);
   font-weight: 600;
 }
 
 .footnote {
   margin-top: 3rem;
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
   font-size: 0.9rem;
 }
 
@@ -606,7 +636,7 @@ button.ghost,
 }
 
 .toolbar h1 {
-  font-family: var(--serif);
+  font-family: var(--wm-font-prose);
   font-size: 1.4rem;
   margin: 0;
 }
@@ -620,9 +650,9 @@ button.ghost,
 .seeded-run {
   padding: 1rem;
   margin-bottom: 1.5rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+  border: 1px solid var(--wm-color-border);
+  border-radius: var(--wm-radius-sm);
+  background: var(--wm-color-surface-solid);
 }
 
 .seeded-run p:first-child {
@@ -640,25 +670,25 @@ button.ghost,
   width: 100%;
   min-width: 0;
   padding: 0.5rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--wm-color-border);
   border-radius: 6px;
-  background: var(--bg);
-  color: var(--text);
+  background: var(--wm-color-bg);
+  color: var(--wm-color-text);
   font: inherit;
 }
 
 .playtest {
   padding: 1rem;
   margin-bottom: 1.5rem;
-  border: 1px dashed var(--accent);
-  border-radius: var(--radius);
-  background: var(--surface);
+  border: 1px dashed var(--wm-color-accent);
+  border-radius: var(--wm-radius-sm);
+  background: var(--wm-color-surface-solid);
 }
 
 .playtest summary {
   cursor: pointer;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--wm-color-accent);
 }
 
 .playtest label {
@@ -672,10 +702,10 @@ button.ghost,
   width: 100%;
   min-width: 0;
   padding: 0.5rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--wm-color-border);
   border-radius: 6px;
-  background: var(--bg);
-  color: var(--text);
+  background: var(--wm-color-bg);
+  color: var(--wm-color-text);
   font: inherit;
 }
 
@@ -698,7 +728,7 @@ button.ghost,
 }
 
 .topbar-links [aria-current='page'] {
-  color: var(--text);
+  color: var(--wm-color-text);
   text-decoration-thickness: 2px;
   text-underline-offset: 0.3em;
 }
@@ -711,24 +741,24 @@ button.ghost,
 
 .balance-grid {
   overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border: 1px solid var(--wm-color-border);
+  border-radius: var(--wm-radius-sm);
 }
 
 .balance-grid table {
   width: 100%;
   border-collapse: collapse;
-  background: var(--surface);
+  background: var(--wm-color-surface-solid);
 }
 
 .balance-grid :is(th, td) {
-  border: 1px solid var(--border);
+  border: 1px solid var(--wm-color-border);
   text-align: center;
 }
 
 .balance-grid th {
   padding: 0.4rem;
-  background: var(--surface-2);
+  background: var(--wm-color-surface-strong);
 }
 
 .balance-grid th[scope='row'] {
@@ -752,15 +782,15 @@ button.ghost,
 
 .balance-grid td span {
   display: block;
-  color: var(--text);
+  color: var(--wm-color-text);
 }
 
 .balance-grid td[data-balance='Too easy'] {
-  background: color-mix(in srgb, var(--success) 17%, var(--surface));
+  background: color-mix(in srgb, var(--wm-color-success) 17%, var(--wm-color-surface-solid));
 }
 
 .balance-grid td[data-balance='Near-impossible'] {
-  background: color-mix(in srgb, var(--failure) 17%, var(--surface));
+  background: color-mix(in srgb, var(--wm-color-danger) 17%, var(--wm-color-surface-solid));
 }
 
 .battler-layout {
@@ -775,12 +805,12 @@ button.ghost,
 
 .gauntlet-entry h2 {
   margin: 0;
-  font-family: var(--serif);
+  font-family: var(--wm-font-prose);
 }
 
 .battler-layout h2 {
   margin: 0 0 0.5rem;
-  font-family: var(--serif);
+  font-family: var(--wm-font-prose);
 }
 
 .bestiary > p {
@@ -826,12 +856,12 @@ button.ghost,
 }
 
 .bestiary-monster[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--surface-2);
+  border-color: var(--wm-color-accent);
+  background: var(--wm-color-surface-strong);
 }
 
 .bestiary-monster:not(:disabled):hover {
-  background: var(--surface);
+  background: var(--wm-color-surface-solid);
 }
 
 .bestiary-monster img {
@@ -846,7 +876,7 @@ button.ghost,
   width: 64px;
   height: 64px;
   border-radius: 6px;
-  background: var(--border);
+  background: var(--wm-color-border);
 }
 
 .bestiary-unknown-portrait::before,
@@ -903,9 +933,9 @@ button.ghost,
   width: 100%;
   min-height: 2.75rem;
   font: inherit;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  color: var(--wm-color-text);
+  background: var(--wm-color-surface-solid);
+  border: 1px solid var(--wm-color-border);
   border-radius: 6px;
   padding: 0.5rem;
 }
@@ -934,8 +964,8 @@ button.ghost,
 
 .enemy-editor fieldset {
   min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border: 1px solid var(--wm-color-border);
+  border-radius: var(--wm-radius-sm);
   padding: 0.75rem;
 }
 
@@ -955,7 +985,7 @@ button.ghost,
 }
 
 .practice-editor {
-  border: 1px solid var(--border);
+  border: 1px solid var(--wm-color-border);
   border-radius: 6px;
   padding: 0.75rem;
 }
@@ -1010,7 +1040,7 @@ button.ghost,
 
 .battle-stats dt {
   font-size: 0.875rem;
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
 }
 
 .battle-stats dd {
@@ -1020,7 +1050,7 @@ button.ghost,
 }
 
 .battle-ready {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--wm-color-border);
   padding-top: 1.25rem;
 }
 
@@ -1051,12 +1081,12 @@ button.ghost,
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 1rem;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--wm-color-border);
   padding: 0.65rem clamp(0.85rem, 3vw, 2rem);
 }
 
 .battle-screen-header h1 {
-  font: 700 clamp(1.25rem, 3vw, 1.75rem) / 1.15 var(--serif);
+  font: 700 clamp(1.25rem, 3vw, 1.75rem) / 1.15 var(--wm-font-prose);
   margin: 0;
 }
 
@@ -1136,7 +1166,7 @@ button.ghost,
 }
 
 .combat-arena .combat-field h2 {
-  font-family: var(--serif);
+  font-family: var(--wm-font-prose);
   margin: 0;
 }
 
@@ -1182,7 +1212,7 @@ button.ghost,
 }
 
 .combat-targets input {
-  accent-color: var(--accent);
+  accent-color: var(--wm-color-accent);
 }
 
 .combat-arena .combat-hud {
@@ -1192,8 +1222,8 @@ button.ghost,
   align-items: start;
   gap: 0.5rem clamp(1rem, 4vw, 3rem);
   padding: 0.75rem clamp(0.85rem, 3vw, 2rem) 1rem;
-  border-top: 2px solid var(--accent);
-  background: var(--surface);
+  border-top: 2px solid var(--wm-color-accent);
+  background: var(--wm-color-surface-solid);
 }
 
 .combat-arena .combat-commands {
@@ -1250,14 +1280,14 @@ button.ghost,
 .combat-player-portrait {
   width: 56px;
   height: 56px;
-  border-color: var(--success);
+  border-color: var(--wm-color-success);
 }
 
 .combat-player-initial {
   display: grid;
   place-items: center;
-  background: var(--surface);
-  color: var(--success);
+  background: var(--wm-color-surface-solid);
+  color: var(--wm-color-success);
   font-family: Georgia, 'Times New Roman', serif;
   font-size: 1.6rem;
   font-weight: 700;
@@ -1281,8 +1311,8 @@ button.ghost,
   flex-direction: column;
   width: min(22rem, 86vw);
   padding: 1rem clamp(0.85rem, 3vw, 1.25rem);
-  border-right: 2px solid var(--accent);
-  background: var(--surface);
+  border-right: 2px solid var(--wm-color-accent);
+  background: var(--wm-color-surface-solid);
   box-shadow: 0.5rem 0 2rem #0008;
   animation: combat-log-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -1296,7 +1326,7 @@ button.ghost,
 }
 
 .combat-log-panel h2 {
-  font: 700 1.25rem / 1.2 var(--serif);
+  font: 700 1.25rem / 1.2 var(--wm-font-prose);
   margin: 0;
 }
 
@@ -1337,7 +1367,7 @@ button.ghost,
 .combat-toast {
   max-width: 100%;
   padding: 0.5rem 1rem;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--wm-color-accent);
   border-radius: 6px;
   background: #122526f2;
   color: #fff8e6;
@@ -1399,7 +1429,7 @@ button.ghost,
 }
 
 .combat-fx-float {
-  font: 800 clamp(1.6rem, 4vw, 2.4rem) / 1 var(--serif);
+  font: 800 clamp(1.6rem, 4vw, 2.4rem) / 1 var(--wm-font-prose);
   white-space: nowrap;
   -webkit-text-stroke: 1px #0009;
   text-shadow: 0 0.15rem 0.5rem #000c;
@@ -1512,7 +1542,7 @@ button.ghost,
 }
 
 .combat-fx-banner {
-  font: 800 clamp(2.5rem, 9vw, 5rem) / 1 var(--serif);
+  font: 800 clamp(2.5rem, 9vw, 5rem) / 1 var(--wm-font-prose);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -1562,16 +1592,16 @@ button.ghost,
 .battle-result {
   width: min(100%, 30rem);
   padding: clamp(1.25rem, 4vw, 2rem);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  border: 1px solid var(--wm-color-accent);
+  border-radius: var(--wm-radius-sm);
+  background: color-mix(in srgb, var(--wm-color-surface-solid) 94%, transparent);
   box-shadow: 0 1rem 3rem #000a;
   text-align: center;
   animation: battle-result-in 360ms cubic-bezier(0.22, 1, 0.36, 1) 250ms both;
 }
 
 .battle-result h2 {
-  font: 700 clamp(1.35rem, 4vw, 1.75rem) / 1.2 var(--serif);
+  font: 700 clamp(1.35rem, 4vw, 1.75rem) / 1.2 var(--wm-font-prose);
   margin: 0 0 0.5rem;
   overflow-wrap: anywhere;
 }
@@ -1610,7 +1640,7 @@ button.ghost,
   justify-content: space-between;
   gap: 0.5rem;
   padding-block: 0.3rem;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--wm-color-border);
 }
 
 .fight-stats dd {
@@ -1658,11 +1688,11 @@ button.ghost,
 }
 
 .health-bar-enemy {
-  --bar-fill: var(--failure);
+  --bar-fill: var(--wm-color-danger);
 }
 
 .health-bar-player {
-  --bar-fill: var(--success);
+  --bar-fill: var(--wm-color-success);
 }
 
 /* Damage: the fill drops at once while a bright trail lingers, then drains to match. */
@@ -1730,9 +1760,9 @@ button.ghost,
 
 .combat {
   padding: 1rem;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--surface);
+  border: 1px solid var(--wm-color-accent);
+  border-radius: var(--wm-radius-sm);
+  background: var(--wm-color-surface-solid);
 }
 
 .combat h2 {
@@ -1742,9 +1772,9 @@ button.ghost,
 .shop {
   padding: 1rem;
   margin-top: 1.5rem;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--surface);
+  border: 1px solid var(--wm-color-accent);
+  border-radius: var(--wm-radius-sm);
+  background: var(--wm-color-surface-solid);
 }
 
 .shop h2 {
@@ -1759,7 +1789,7 @@ button.ghost,
 
 .shop-offers li {
   padding: 1rem 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--wm-color-border);
   overflow-wrap: anywhere;
 }
 
@@ -1776,7 +1806,7 @@ button.ghost,
 .portrait {
   flex: none;
   object-fit: cover;
-  border: 1px solid var(--border);
+  border: 1px solid var(--wm-color-border);
   border-radius: 6px;
 }
 
@@ -1799,13 +1829,13 @@ button.ghost,
 
 .combat progress {
   width: 100%;
-  accent-color: var(--failure);
+  accent-color: var(--wm-color-danger);
   margin-bottom: 1rem;
 }
 
 .combat fieldset {
   margin-top: 1rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--wm-color-border);
   border-radius: 8px;
 }
 
@@ -1820,20 +1850,20 @@ button.ghost,
 }
 
 .combat fieldset button:disabled {
-  border-color: var(--border);
-  background: var(--surface-2);
-  color: var(--muted);
+  border-color: var(--wm-color-border);
+  background: var(--wm-color-surface-strong);
+  color: var(--wm-color-text-muted);
   opacity: 1;
 }
 
 .combat-log ol {
   max-height: 16rem;
   overflow-y: auto;
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
 }
 
 .passage {
-  font-family: var(--serif);
+  font-family: var(--wm-font-prose);
   font-size: 1.15rem;
   line-height: var(--passage-spacing);
   max-width: 68ch;
@@ -1843,7 +1873,7 @@ button.ghost,
   margin: 1rem 0;
   padding: 0 1.5rem;
   font-style: italic;
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
 }
 
 .skip-typing {
@@ -1900,29 +1930,29 @@ button.ghost,
   justify-content: space-between;
   flex-wrap: wrap;
   text-align: left;
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border);
+  background: var(--wm-color-surface-solid);
+  color: var(--wm-color-text);
+  border: 1px solid var(--wm-color-border);
   padding: 0.8rem 1rem;
 }
 
 .choice:not(:disabled):hover {
-  border-color: var(--accent);
-  background: var(--surface-2);
+  border-color: var(--wm-color-accent);
+  background: var(--wm-color-surface-strong);
 }
 
 .choice.check {
   border-style: dashed;
-  border-color: var(--accent);
+  border-color: var(--wm-color-accent);
 }
 
 .learning {
   max-width: 42rem;
   margin: 1.5rem 0;
   padding: 1.25rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+  border: 1px solid var(--wm-color-border);
+  border-radius: var(--wm-radius-sm);
+  background: var(--wm-color-surface-solid);
 }
 
 .learning h2 {
@@ -1930,7 +1960,7 @@ button.ghost,
 }
 
 .learning-instructions {
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
 }
 
 .spell-slots,
@@ -1963,10 +1993,10 @@ button.ghost,
   height: 3.75rem;
   align-items: center;
   justify-content: center;
-  border: 2px solid var(--border);
+  border: 2px solid var(--wm-color-border);
   border-radius: 12px;
-  background: var(--surface-2);
-  color: var(--text);
+  background: var(--wm-color-surface-strong);
+  color: var(--wm-color-text);
   font-size: 1.75rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -1978,12 +2008,12 @@ button.ghost,
 
 .spell-slot.filled,
 .spell-tile {
-  border-color: var(--accent);
+  border-color: var(--wm-color-accent);
 }
 
 .spell-slot.shown,
 .math-answer.shown {
-  color: var(--success);
+  color: var(--wm-color-success);
 }
 
 .spell-tile {
@@ -1994,9 +2024,9 @@ button.ghost,
 }
 
 .spell-tile:disabled {
-  border-color: var(--border);
-  background: var(--surface);
-  color: var(--muted);
+  border-color: var(--wm-color-border);
+  background: var(--wm-color-surface-solid);
+  color: var(--wm-color-text-muted);
   opacity: 0.7;
 }
 
@@ -2029,9 +2059,9 @@ button.ghost,
 
 .learning-bubble {
   padding: 0.9rem 1rem;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--surface-2);
+  border: 1px solid var(--wm-color-accent);
+  border-radius: var(--wm-radius-sm);
+  background: var(--wm-color-surface-strong);
 }
 
 .learning-bubble p:first-child {
@@ -2055,8 +2085,8 @@ button.ghost,
   gap: 1rem;
   min-height: 4rem;
   padding: 0.75rem;
-  border-radius: var(--radius);
-  background: var(--surface-2);
+  border-radius: var(--wm-radius-sm);
+  background: var(--wm-color-surface-strong);
 }
 
 .count-group {
@@ -2091,7 +2121,7 @@ button.ghost,
 .math-answer {
   display: inline-block;
   min-width: 2.5rem;
-  border-bottom: 3px solid var(--accent);
+  border-bottom: 3px solid var(--wm-color-accent);
   text-align: center;
 }
 
@@ -2107,14 +2137,14 @@ button.ghost,
 }
 
 .hint {
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
   font-size: 0.85rem;
   font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
 }
 
 .notice {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
+  background: var(--wm-color-surface-strong);
+  border: 1px solid var(--wm-color-border);
   border-radius: 8px;
   padding: 0.6rem 0.9rem;
 }
@@ -2126,12 +2156,12 @@ button.ghost,
 }
 
 .ending > h2 {
-  font-family: var(--serif);
+  font-family: var(--wm-font-prose);
   font-size: 1.6rem;
   font-weight: normal;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--wm-color-accent);
 }
 
 .ending .toolbar-actions {
@@ -2141,7 +2171,7 @@ button.ghost,
 .ending-collection {
   margin: 1rem 0;
   max-width: 68ch;
-  border-block: 1px solid var(--border);
+  border-block: 1px solid var(--wm-color-border);
   padding: 0.6rem 0;
 }
 
@@ -2172,7 +2202,7 @@ button.ghost,
 .journal {
   margin: 1rem 0;
   max-width: 68ch;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--wm-color-border);
   padding-bottom: 0.6rem;
 }
 
@@ -2190,7 +2220,7 @@ button.ghost,
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.12em;
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
   margin: 1rem 0 0.35rem;
 }
 
@@ -2204,7 +2234,7 @@ button.ghost,
 }
 
 .journal .resolved {
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
 }
 
 .journal details {
@@ -2217,7 +2247,7 @@ button.ghost,
 }
 
 .journal-path li::marker {
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
   font-size: 0.85em;
 }
 
@@ -2226,7 +2256,7 @@ button.ghost,
 }
 
 .journal-path .path-combat {
-  color: var(--accent);
+  color: var(--wm-color-accent);
 }
 
 /* Story map (author playtest only) */
@@ -2234,14 +2264,14 @@ button.ghost,
   overflow: auto;
   max-height: 32rem;
   margin-top: 0.75rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--wm-color-border);
   border-radius: 8px;
-  background: var(--bg);
+  background: var(--wm-color-bg);
 }
 
 .story-map svg {
   display: block;
-  font-family: var(--sans);
+  font-family: var(--wm-font-sans);
 }
 
 .story-map-fight a {
@@ -2259,7 +2289,7 @@ button.ghost,
 
 .story-map .edge {
   fill: none;
-  stroke: var(--border);
+  stroke: var(--wm-color-border);
   stroke-width: 1.5;
 }
 
@@ -2272,11 +2302,11 @@ button.ghost,
 }
 
 .story-map .edge.flee {
-  stroke: var(--muted);
+  stroke: var(--wm-color-text-muted);
 }
 
 .story-map .edge.active {
-  stroke: var(--accent);
+  stroke: var(--wm-color-accent);
   stroke-width: 2;
 }
 
@@ -2285,7 +2315,7 @@ button.ghost,
 }
 
 .story-map .arrow {
-  fill: var(--border);
+  fill: var(--wm-color-border);
 }
 
 .story-map .arrow.good {
@@ -2297,11 +2327,11 @@ button.ghost,
 }
 
 .story-map .arrow.flee {
-  fill: var(--muted);
+  fill: var(--wm-color-text-muted);
 }
 
 .story-map .arrow.active {
-  fill: var(--accent);
+  fill: var(--wm-color-accent);
 }
 
 .story-map .node {
@@ -2310,13 +2340,13 @@ button.ghost,
 }
 
 .story-map .node rect {
-  fill: var(--surface);
-  stroke: var(--border);
+  fill: var(--wm-color-surface-solid);
+  stroke: var(--wm-color-border);
   stroke-width: 1;
 }
 
 .story-map .node.visited rect {
-  fill: var(--surface-2);
+  fill: var(--wm-color-surface-strong);
 }
 
 .story-map .node.ending rect {
@@ -2324,28 +2354,28 @@ button.ghost,
 }
 
 .story-map .node.current rect {
-  fill: var(--accent);
-  stroke: var(--accent);
+  fill: var(--wm-color-accent);
+  stroke: var(--wm-color-accent);
 }
 
 .story-map .node:is(:hover, :focus-visible) rect {
-  stroke: var(--accent);
+  stroke: var(--wm-color-accent);
   stroke-width: 2;
 }
 
 .story-map .node-id {
-  fill: var(--text);
+  fill: var(--wm-color-text);
   font-size: 13px;
   font-weight: 600;
 }
 
 .story-map .node-sub {
-  fill: var(--muted);
+  fill: var(--wm-color-text-muted);
   font-size: 11px;
 }
 
 .story-map .node.current :is(.node-id, .node-sub) {
-  fill: var(--accent-ink);
+  fill: var(--wm-color-on-accent);
 }
 
 .story-map-legend {
@@ -2368,28 +2398,28 @@ button.ghost,
   width: 0.9rem;
   height: 0.9rem;
   border-radius: 3px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--wm-color-border);
 }
 
 .story-map-legend .swatch.current {
-  background: var(--accent);
+  background: var(--wm-color-accent);
 }
 
 .story-map-legend .swatch.visited {
-  background: var(--surface-2);
+  background: var(--wm-color-surface-strong);
 }
 
 .story-map-legend .line {
   width: 1.4rem;
-  border-top: 2px solid var(--border);
+  border-top: 2px solid var(--wm-color-border);
 }
 
 .story-map-legend .line.good {
-  border-color: var(--success);
+  border-color: var(--wm-color-success);
 }
 
 .story-map-legend .line.bad {
-  border-color: var(--failure);
+  border-color: var(--wm-color-danger);
 }
 
 .story-map-legend .line.conditional {
@@ -2398,7 +2428,7 @@ button.ghost,
 
 .origins h2,
 .origin-options h3 {
-  font-family: var(--serif);
+  font-family: var(--wm-font-prose);
 }
 
 .origins h2 {
@@ -2418,7 +2448,7 @@ button.ghost,
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--wm-color-border);
   padding-block: 0.9rem;
 }
 
@@ -2437,11 +2467,11 @@ button.ghost,
 
 /* Dice */
 .roll {
-  border: 1px solid var(--border);
+  border: 1px solid var(--wm-color-border);
   border-radius: 8px;
   padding: 0.75rem 1rem;
   margin-bottom: 1.25rem;
-  background: var(--surface);
+  background: var(--wm-color-surface-solid);
   max-width: 68ch;
 }
 
@@ -2471,8 +2501,8 @@ button.ghost,
   display: grid;
   place-items: center;
   border-radius: 8px;
-  background: var(--text);
-  color: var(--bg);
+  background: var(--wm-color-text);
+  color: var(--wm-color-bg);
   font-weight: 700;
   font-size: 1.1rem;
   animation: tumble 0.5s ease-out both;
@@ -2483,15 +2513,15 @@ button.ghost,
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: baseline;
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
 }
 
 .roll.success strong {
-  color: var(--success);
+  color: var(--wm-color-success);
 }
 
 .roll.failure strong {
-  color: var(--failure);
+  color: var(--wm-color-danger);
 }
 
 @keyframes tumble {
@@ -2509,14 +2539,14 @@ button.ghost,
 .sheet {
   position: sticky;
   top: 1rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  background: var(--wm-color-surface-solid);
+  border: 1px solid var(--wm-color-border);
+  border-radius: var(--wm-radius-sm);
   padding: 1rem 1.25rem;
 }
 
 .sheet h2 {
-  font-family: var(--serif);
+  font-family: var(--wm-font-prose);
   margin: 0 0 0.5rem;
 }
 
@@ -2528,7 +2558,7 @@ button.ghost,
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.12em;
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
   margin: 1rem 0 0.5rem;
 }
 
@@ -2549,14 +2579,14 @@ button.ghost,
 .bar {
   height: 6px;
   border-radius: 3px;
-  background: var(--surface-2);
+  background: var(--wm-color-surface-strong);
   overflow: hidden;
   margin-top: 0.25rem;
 }
 
 .bar > div {
   height: 100%;
-  background: var(--accent);
+  background: var(--wm-color-accent);
   transform-origin: left;
   transition: transform 0.3s ease;
 }
@@ -2589,9 +2619,9 @@ button.ghost,
   align-items: center;
   gap: 0.35rem;
   padding: 0.2rem 0.6rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--wm-color-border);
   border-radius: 999px;
-  background: var(--surface-2);
+  background: var(--wm-color-surface-strong);
   font-size: 0.9rem;
 }
 
@@ -2612,7 +2642,7 @@ button.ghost,
 .inventory-group h4 {
   font-size: 0.8rem;
   font-weight: 600;
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
   margin: 0 0 0.3rem;
 }
 
@@ -2627,14 +2657,14 @@ button.ghost,
   align-items: start;
   gap: 0.6rem;
   padding: 0.55rem 0.65rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--wm-color-border);
   border-radius: 8px;
-  background: var(--surface-2);
+  background: var(--wm-color-surface-strong);
 }
 
 .item-card.equipped {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
+  border-color: var(--wm-color-accent);
+  background: color-mix(in srgb, var(--wm-color-accent) 12%, var(--wm-color-surface-strong));
 }
 
 .item-icon {
@@ -2658,7 +2688,7 @@ button.ghost,
 }
 
 .item-count {
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2669,14 +2699,14 @@ button.ghost,
   letter-spacing: 0.08em;
   padding: 0 0.4rem;
   border-radius: 4px;
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--wm-color-accent);
+  color: var(--wm-color-on-accent);
 }
 
 .item-description {
   margin: 0.15rem 0 0;
   font-size: 0.85rem;
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
 }
 
 .item-footer {
@@ -2703,11 +2733,11 @@ button.ghost,
 }
 
 .item-effects .positive {
-  color: var(--success);
+  color: var(--wm-color-success);
 }
 
 .item-effects .negative {
-  color: var(--failure);
+  color: var(--wm-color-danger);
 }
 
 .item-action {
@@ -2721,7 +2751,7 @@ button.ghost,
   align-items: center;
   margin-top: 1.25rem;
   font-size: 0.85rem;
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
 }
 
 /* Saves */
@@ -2736,9 +2766,9 @@ button.ghost,
 }
 
 .modal {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  background: var(--wm-color-surface-solid);
+  border: 1px solid var(--wm-color-border);
+  border-radius: var(--wm-radius-sm);
   padding: 1.25rem;
   width: min(560px, 100%);
 }
@@ -2751,7 +2781,7 @@ button.ghost,
 
 .modal h2 {
   margin: 0;
-  font-family: var(--serif);
+  font-family: var(--wm-font-prose);
 }
 
 .slots {
@@ -2768,7 +2798,7 @@ button.ghost,
   gap: 0.75rem;
   justify-content: space-between;
   align-items: center;
-  background: var(--surface-2);
+  background: var(--wm-color-surface-strong);
   border-radius: 8px;
   padding: 0.6rem 0.8rem;
 }
@@ -2796,7 +2826,7 @@ button.ghost,
 }
 
 .campaign h2 {
-  font-family: var(--serif);
+  font-family: var(--wm-font-prose);
   margin: 2rem 0 0.75rem;
 }
 
@@ -2812,13 +2842,13 @@ button.ghost,
 }
 
 .campaign-header .cover {
-  border-radius: var(--radius);
+  border-radius: var(--wm-radius-sm);
   font-size: 2.75rem;
   aspect-ratio: 1;
 }
 
 .campaign-header h1 {
-  font-family: var(--serif);
+  font-family: var(--wm-font-prose);
   margin: 0;
 }
 
@@ -2834,13 +2864,13 @@ button.ghost,
 .campaign-story {
   margin-top: 1.5rem;
   padding: 1rem 1.25rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  background: var(--wm-color-surface-solid);
+  border: 1px solid var(--wm-color-border);
+  border-radius: var(--wm-radius-sm);
 }
 
 .campaign-current {
-  border-color: var(--accent);
+  border-color: var(--wm-color-accent);
 }
 
 .campaign-current p {
@@ -2867,7 +2897,7 @@ button.ghost,
 .story-consequences {
   margin: 0.35rem 0 0;
   padding-left: 1.25rem;
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
   font-size: 0.9em;
 }
 
@@ -2890,11 +2920,11 @@ button.ghost,
 
 .campaign-adventures .card:hover {
   transform: none;
-  border-color: var(--border);
+  border-color: var(--wm-color-border);
 }
 
 .campaign-adventures .card h3 {
-  font-family: var(--serif);
+  font-family: var(--wm-font-prose);
   margin: 0;
 }
 
@@ -2904,7 +2934,7 @@ button.ghost,
 }
 
 .status-badge {
-  color: var(--muted);
+  color: var(--wm-color-text-muted);
   font-size: 0.8rem;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -2912,15 +2942,15 @@ button.ghost,
 }
 
 .adventure-available .status-badge {
-  color: var(--accent);
+  color: var(--wm-color-accent);
 }
 
 .adventure-completed .status-badge {
-  color: var(--success);
+  color: var(--wm-color-success);
 }
 
 .adventure-closed .status-badge {
-  color: var(--failure);
+  color: var(--wm-color-danger);
 }
 
 .adventure-closed,
