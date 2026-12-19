@@ -7,6 +7,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { webManifest } from './build/webManifest';
 import { KIDS_SKILL_LEVEL_KEY } from './ui/kidsSettings';
 import { SETTINGS_KEY } from './ui/readingSettings';
 
@@ -72,6 +73,11 @@ describe('Entry page', () => {
     ]);
     expect(meta('og:url')).toBe('https://wintermuted.github.io/litrpg-cyoa/');
     expect(meta('twitter:card')).toBe('summary');
+  });
+
+  it('gives the installed app the same name and description as link previews', () => {
+    expect(webManifest.name).toBe(meta('og:site_name'));
+    expect(webManifest.description).toBe(meta('description'));
   });
 });
 
