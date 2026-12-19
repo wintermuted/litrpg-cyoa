@@ -3,13 +3,20 @@ import type { BookDef, GameState } from '@litrpg-cyoa/engine';
 import { runLink, validateSeededRun, type SeededRunInput } from './seededRuns';
 import { FooterPopover } from './FooterPopover';
 
+/**
+ * Shows the run's seed and origin in a footer popover, and lets the user copy a link that starts
+ * the same run or open the form to start a run from a seed.
+ */
 export function RunIdentity({
   book,
   state,
   onEnterSeed,
 }: {
+  /** The book being played. */
   book: BookDef;
+  /** The current game. Older saves have no seed, so they can't be shared. */
   state: GameState;
+  /** Called when the user chooses to start a run from a seed. */
   onEnterSeed: () => void;
 }) {
   const [message, setMessage] = useState('');
@@ -67,15 +74,24 @@ export function RunIdentity({
   );
 }
 
+/**
+ * Lets the user start a new run of a book from a seed and, if the book has origins, an origin.
+ * Asks for confirmation first, because the new run replaces the book's autosave. Moves focus to
+ * its heading when shown.
+ */
 export function SeededRunForm({
   book,
   input,
   onStart,
   onCancel,
 }: {
+  /** The book to start a run of. */
   book: BookDef;
+  /** The seed and origin to fill in, such as from a run link, or the error to show for them. */
   input: SeededRunInput;
+  /** Called when the user confirms the run, with its seed and origin id, if any. */
   onStart: (seed: number, origin?: string) => void;
+  /** Called when the user cancels. */
   onCancel: () => void;
 }) {
   const [seed, setSeed] = useState(input.kind === 'valid' ? String(input.run.seed) : '');

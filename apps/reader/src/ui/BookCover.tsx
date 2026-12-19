@@ -1,12 +1,23 @@
 import type { CoverDef } from '@litrpg-cyoa/engine';
 
+/**
+ * Shows a book or campaign cover: the pulp artwork with its title and author, or a colored tile
+ * with the cover emoji when there is no artwork or the entry is locked. The cover is decorative
+ * and hidden from assistive technology.
+ */
 export function BookCover({
   entry: { cover, title, author },
   locked = false,
   eager = false,
 }: {
+  /** The book or campaign whose cover to show. The author line is left out when unset. */
   entry: { cover: CoverDef; title: string; author?: string };
+  /** Whether to show a padlock tile instead of the cover. Defaults to `false`. */
   locked?: boolean;
+  /**
+   * Whether to load the artwork right away rather than lazily, for covers that are on screen
+   * at first paint. Defaults to `false`.
+   */
   eager?: boolean;
 }) {
   if (!cover.artwork || locked) {

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 /**
- * A footer button that opens a large native popover. The browser keeps one open at a time,
+ * Shows a footer button that opens a large native popover. The browser keeps one open at a time,
  * closes it on Escape or an outside click, and returns focus to the button.
  */
 export function FooterPopover({
@@ -12,13 +12,17 @@ export function FooterPopover({
   className,
   children,
 }: {
+  /** The popover element's id, unique on the page. Also the prefix of its heading's id. */
   id: string;
+  /** The title shown on the footer button and as the popover's heading. */
   title: string;
-  /** Short state shown next to the title on the footer button. */
+  /** Short state shown next to the title on the footer button. Nothing is shown when unset. */
   status?: ReactNode;
-  /** Accessible name for the popover, when it differs from the title. */
+  /** Accessible name for the popover, when it differs from the title. Defaults to the heading. */
   label?: string;
+  /** An extra class name for the popover element. */
   className?: string;
+  /** The popover's content, shown under its header. */
   children: ReactNode;
 }) {
   const headingId = `${id}-heading`;

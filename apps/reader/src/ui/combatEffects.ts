@@ -14,6 +14,7 @@ const affinityOf: Record<string, ElementAffinity> = {
   resisted: 'resist',
   immune: 'immune',
 };
+/** The callout text shown over an enemy for each element affinity a hit triggered. */
 export const affinityCallouts: Record<ElementAffinity, string> = {
   weak: 'Super effective!',
   resist: 'Resisted',
@@ -27,6 +28,10 @@ const enemyAbilityName: Record<Exclude<EnemyAbility['kind'], 'inflict'>, string>
   flee: 'Enemy retreat',
 };
 
+/**
+ * Returns a short label for an enemy ability, such as "Heavy attack" or, for a status it
+ * inflicts, the status with its chance per hit, duration in rounds and effect.
+ */
 export function describeEnemyAbility(ability: EnemyAbility): string {
   if (ability.kind !== 'inflict') return enemyAbilityName[ability.kind];
   const { status, chance, rounds, amount } = ability;
@@ -39,10 +44,37 @@ export function describeEnemyAbility(ability: EnemyAbility): string {
   return `${statusNames[status]} (${Intl.NumberFormat('en', { style: 'percent', maximumSignificantDigits: 3 }).format(chance)} on hit, ${rounds} ${rounds === 1 ? 'round' : 'rounds'}${effect})`;
 }
 
+/**
+ * Returns the ability label that a combat log message starts with, or `undefined` if the
+ * message isn't an enemy using a heavy attack, enrage, self-heal or retreat.
+ *
+ * @param text - A log message with its `Round N: ` and target prefixes removed.
+ */
 export function enemyAbilityMessage(text: string): string | undefined {
   return Object.values(enemyAbilityName).find((label) => text.startsWith(`${label}: `));
 }
 
+/**
+ * Something that happened in a battle round that the reader animates.
+ *
+ * `target` is the 0-based index of the enemy involved in a group fight, and is left out when
+ * the log line names no target, as in a fight with one enemy:
+ *
+ * - `enemy-hit`: the player hit an enemy, possibly critically or with an element affinity.
+ * - `player-miss`: the player missed an enemy, possibly by fumbling.
+ * - `player-hit`: an enemy hit the player.
+ * - `dodge`: an enemy missed the player, possibly by fumbling.
+ * - `defend`: the player defended.
+ * - `heal`: the player restored health with an item, regeneration or a skill.
+ * - `status-damage`: poison or bleed hurt the player or an enemy.
+ * - `enemy-ability`: an enemy used an ability, named by `label`.
+ * - `enemy-retreat`: one enemy in a group retreated.
+ * - `flee-failed`: the player failed to flee.
+ * - `victory`: the fight was won, with the XP gained if any. `retreat` means the only
+ *   enemy retreated, and `group` means every enemy in a group was beaten.
+ * - `defeat`: the player was defeated.
+ * - `fled`: the player escaped.
+ */
 export type CombatEvent =
   | {
       kind: 'enemy-hit';
@@ -64,10 +96,16 @@ export type CombatEvent =
   | { kind: 'defeat' }
   | { kind: 'fled' };
 
+/** Returns `{ critical: true }` when a log line's critical-hit marker matched, or `{}`. */
 const critical = (marker?: string) => (marker ? { critical: true as const } : {});
+/** Returns `{ fumble: true }` when a log line's fumble marker matched, or `{}`. */
 const fumble = (marker?: string) => (marker ? { fumble: true as const } : {});
 
-/** Battle events described by new combat log lines, in the order they happened. */
+/**
+ * Returns the battle events described by new combat log lines, in the order they happened.
+ *
+ * Lines that don't start with `Round N: ` or don't describe an animated event are skipped.
+ */
 export function combatEvents(lines: readonly string[]): CombatEvent[] {
   const events: CombatEvent[] = [];
   let gainedXp = 0;
@@ -134,8 +172,18 @@ export function combatEvents(lines: readonly string[]): CombatEvent[] {
 const STEP_MS = 420;
 const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
-type Spot = { x: number; y: number };
+/** A point in the viewport, in CSS pixels. */
+type Spot = {
+  /** The distance from the left edge of the viewport. */
+  x: number;
+  /** The distance from the top edge of the viewport. */
+  y: number;
+};
 
+/**
+ * Returns the center of an element in the viewport, or `undefined` if there is no element or
+ * it has no size, such as when it is hidden.
+ */
 export function centerOf(element: Element | null): Spot | undefined {
   if (!element) return undefined;
   const rect = element.getBoundingClientRect();
@@ -143,12 +191,27 @@ export function centerOf(element: Element | null): Spot | undefined {
   return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
 }
 
+/**
+ * Returns the portrait or silhouette of an enemy on the battlefield, falling back to the first
+ * one shown, or `null` if there is none.
+ *
+ * @param index - The 0-based index of the enemy in the fight. Defaults to `0`.
+ */
 export const enemyElement = (index = 0) =>
   document.querySelector(
     `[data-combatant-index="${index}"] header :is(.portrait, .combat-silhouette)`,
   ) ?? document.querySelector('.combat-field header :is(.portrait, .combat-silhouette)');
+/** Returns the player's health bar in the combat arena, or `null` if it isn't shown. */
 const playerElement = () => document.querySelector('.combat-arena .combat-health');
 
+/**
+ * Adds an effect element to the layer, centered by CSS on a point, and returns it.
+ *
+ * @param layer - The fixed overlay that holds the effects.
+ * @param className - Extra classes for the element, after `combat-fx-item`.
+ * @param at - Where to place the element.
+ * @param text - The element's text. Defaults to none.
+ */
 function spawn(layer: HTMLElement, className: string, at: Spot, text = '') {
   const element = document.createElement('div');
   element.className = `combat-fx-item ${className}`;
@@ -159,6 +222,15 @@ function spawn(layer: HTMLElement, className: string, at: Spot, text = '') {
   return element;
 }
 
+/**
+ * Shows text that pops up from a point, drifts upward and fades, then removes it.
+ *
+ * @param layer - The fixed overlay that holds the effects.
+ * @param className - Extra classes for the text, after `combat-fx-float`.
+ * @param at - Where the text starts.
+ * @param text - The text to show.
+ * @param delay - How long to wait before starting, in milliseconds.
+ */
 function float(layer: HTMLElement, className: string, at: Spot, text: string, delay: number) {
   const element = spawn(layer, `combat-fx-float ${className}`, at, text);
   element.style.opacity = '0';
@@ -169,6 +241,14 @@ function float(layer: HTMLElement, className: string, at: Spot, text: string, de
   ).then(() => element.remove());
 }
 
+/**
+ * Shows a shape that grows and fades at a point, such as a slash or shield, then removes it.
+ *
+ * @param layer - The fixed overlay that holds the effects.
+ * @param className - Extra classes for the shape, which set how it looks.
+ * @param at - Where to center the shape.
+ * @param delay - How long to wait before starting, in milliseconds.
+ */
 function burst(layer: HTMLElement, className: string, at: Spot, delay: number) {
   const element = spawn(layer, className, at);
   element.style.opacity = '0';
@@ -179,6 +259,15 @@ function burst(layer: HTMLElement, className: string, at: Spot, delay: number) {
   ).then(() => element.remove());
 }
 
+/**
+ * Shows a large heading in the upper middle of the window for about two seconds, then
+ * removes it.
+ *
+ * @param layer - The fixed overlay that holds the effects.
+ * @param className - Extra classes for the heading, after `combat-fx-banner`.
+ * @param text - The heading text.
+ * @param delay - How long to wait before starting, in milliseconds.
+ */
 function banner(layer: HTMLElement, className: string, text: string, delay: number) {
   const at = { x: window.innerWidth / 2, y: window.innerHeight * 0.4 };
   const element = spawn(layer, `combat-fx-banner ${className}`, at, text);
@@ -190,6 +279,13 @@ function banner(layer: HTMLElement, className: string, text: string, delay: numb
   ).then(() => element.remove());
 }
 
+/**
+ * Briefly flashes an overlay, such as red when the player is hurt, then removes it.
+ *
+ * @param layer - The fixed overlay that holds the effects.
+ * @param className - Extra classes for the overlay, after `combat-fx-flash`.
+ * @param delay - How long to wait before starting, in milliseconds.
+ */
 function flash(layer: HTMLElement, className: string, delay: number) {
   const element = spawn(layer, `combat-fx-flash ${className}`, { x: 0, y: 0 });
   element.style.opacity = '0';
@@ -200,6 +296,13 @@ function flash(layer: HTMLElement, className: string, delay: number) {
   ).then(() => element.remove());
 }
 
+/**
+ * Shakes an element from side to side for 0.4 seconds. Does nothing if there is no element.
+ *
+ * @param element - The element to shake.
+ * @param delay - How long to wait before starting, in milliseconds.
+ * @param distance - How far to move each way, in CSS pixels. Defaults to `10`.
+ */
 function shake(element: Element | null, delay: number, distance = 10) {
   if (!element) return;
   animate(
@@ -209,13 +312,24 @@ function shake(element: Element | null, delay: number, distance = 10) {
   );
 }
 
+/**
+ * Returns whether the browser asks for reduced motion. Returns `false` outside a browser or
+ * when `matchMedia` isn't available.
+ */
 export const prefersReducedMotion = () =>
   typeof window !== 'undefined' &&
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
 /**
  * Plays on-screen animations for battle events, one step apart so a round reads in order.
- * `lastEnemy` is where the enemy was last drawn, for the final blow after the encounter closes.
+ *
+ * Does nothing when the browser asks for reduced motion. A victory also fires confetti.
+ *
+ * @param layer - The fixed overlay that the effect elements are added to.
+ * @param events - The events to animate, in order.
+ * @param lastEnemy - Where the enemy was last drawn, for the final blow after the encounter
+ *   closes and its portrait is gone. When left out, enemy effects are skipped if no enemy is
+ *   shown.
  */
 export function playCombatEffects(
   layer: HTMLElement,

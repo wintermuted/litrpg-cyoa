@@ -1,3 +1,4 @@
+/** The game events that have a sound effect. */
 export type Cue =
   | 'choice'
   | 'dice'
@@ -16,23 +17,32 @@ export type Cue =
   | 'equip'
   | 'ending';
 
+/** The licenses that audio assets are allowed to use. */
 export type License = 'CC0 1.0' | 'CC BY 3.0' | 'CC BY 4.0';
 
+/** Where an audio asset comes from, for attribution. */
 export interface Source {
+  /** The title of the track or asset pack. */
   title: string;
+  /** The creator to credit. */
   author: string;
+  /** The page the asset was downloaded from. */
   url: string;
+  /** The license the asset is used under. */
   license: License;
 }
 
+/** An audio file shipped with the reader, with its attribution. */
 export interface AudioAsset {
   /** Path under the reader's public folder. */
   file: string;
+  /** Where the file comes from. */
   source: Source;
-  /** Original file name within the source pack, when the source is a pack. */
+  /** Original file name within the source pack, when the source is a pack. Left out otherwise. */
   original?: string;
 }
 
+/** Returns the attribution for one of Kenney's CC0 asset packs. */
 const kenney = (pack: string, slug: string): Source => ({
   title: pack,
   author: 'Kenney',
@@ -45,11 +55,13 @@ const CASINO = kenney('Casino Audio', 'casino-audio');
 const IMPACT = kenney('Impact Sounds', 'impact-sounds');
 const JINGLES = kenney('Music Jingles', 'music-jingles');
 
+/** Returns a {@link SOUND_EFFECTS} entry for a cue, stored at `audio/sfx/<cue>.mp3`. */
 const sfx = (cue: Cue, source: Source, original: string): [Cue, AudioAsset] => [
   cue,
   { file: `audio/sfx/${cue}.mp3`, source, original },
 ];
 
+/** The sound effect file for each cue. */
 export const SOUND_EFFECTS: Record<Cue, AudioAsset> = Object.fromEntries([
   sfx('choice', RPG, 'bookFlip2.ogg'),
   sfx('dice', CASINO, 'dice-throw-1.ogg'),
@@ -69,6 +81,7 @@ export const SOUND_EFFECTS: Record<Cue, AudioAsset> = Object.fromEntries([
   sfx('ending', JINGLES, 'jingles_PIZZI10.ogg'),
 ]) as Record<Cue, AudioAsset>;
 
+/** The music tracks books can choose, by track id. Tracks loop while they play. */
 export const MUSIC: Record<string, AudioAsset> = {
   'tomb-ambience': {
     file: 'audio/music/tomb-ambience.mp3',
@@ -99,6 +112,7 @@ export const MUSIC: Record<string, AudioAsset> = {
   },
 };
 
-/** Used when a book doesn't choose its own tracks. */
+/** The track id for passages, used when a book doesn't choose its own music. */
 export const DEFAULT_MUSIC = 'tomb-ambience';
+/** The track id for combat, used when a book doesn't choose its own combat music. */
 export const DEFAULT_COMBAT_MUSIC = 'battle-theme-a';

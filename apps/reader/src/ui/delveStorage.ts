@@ -1,34 +1,64 @@
 import { checkSave, type BookDef, type GameState, type StockEnemy } from '@litrpg-cyoa/engine';
 import { DELVE_FLOORS, delveDepth, generateDelve } from './delve';
 
+/** The local storage key for the seeded Delve's run and records. */
 export const DELVE_STORAGE_KEY = 'litrpg-cyoa-delve:v1';
+/** The local storage key for the Daily Delve's run and records. */
 export const DAILY_DELVE_STORAGE_KEY = 'litrpg-cyoa-daily-delve:v1';
 
+/** Returns the Daily Delve date, in UTC as `YYYY-MM-DD`. Defaults to now. */
 export const dailyDelveDate = (now = new Date()) => now.toISOString().slice(0, 10);
+/** Returns the dungeon seed for a Daily Delve date, such as `20261219` for `2026-12-19`. */
 export const dailyDelveSeed = (date: string) => Number(date.replaceAll('-', ''));
 
+/** The outcome of one finished Delve run. */
 type Summary = {
+  /** The dungeon seed. */
   seed: number;
+  /** The deepest floor reached, from 1 to {@link DELVE_FLOORS}. */
   depth: number;
+  /** The number of enemies defeated. */
   enemies: number;
+  /** The gold found. */
   gold: number;
+  /** Whether the run cleared the final floor. */
   cleared: boolean;
 };
 
-export type DelveRecords = { runs: number; cleared: number; best: Summary | null };
+/** The reader's Delve history. */
+export type DelveRecords = {
+  /** The number of finished runs. */
+  runs: number;
+  /** The number of runs that cleared the dungeon. */
+  cleared: number;
+  /** The best run so far, or `null` before the first finished run. */
+  best: Summary | null;
+};
+/** The saved Delve progress loaded at startup. */
 export type DelveSession = {
+  /** The finished-run records. For the Daily Delve, empty when the save couldn't be resumed. */
   records: DelveRecords;
+  /**
+   * The run in progress, with its generated dungeon and, for the Daily Delve, the challenge
+   * date. Left out when there is no run to resume.
+   */
   run?: { book: BookDef; state: GameState; challengeDate?: string };
+  /** A message to show when the save couldn't be resumed. Left out otherwise. */
   error?: string;
 };
 
+/** The records of a reader who hasn't finished a run. */
 export const emptyDelveRecords: DelveRecords = { runs: 0, cleared: 0, best: null };
+/** Returns whether a value is a plain object, not `null` or an array. */
 const object = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
+/** Returns whether a value is a non-negative safe integer. */
 const count = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+/** Returns whether a value is a valid 32-bit unsigned dungeon seed. */
 const validSeed = (value: unknown): value is number => count(value) && value <= 0xffffffff;
 
+/** Returns the summary of a finished run for the records. */
 export function delveSummary(state: GameState, seed: number): Summary {
   return {
     seed,
@@ -39,6 +69,10 @@ export function delveSummary(state: GameState, seed: number): Summary {
   };
 }
 
+/**
+ * Returns the records with one more finished run. The run becomes the best one if it beats the
+ * previous best, comparing clearing the dungeon, then depth, then enemies defeated, then gold.
+ */
 export function recordDelve(records: DelveRecords, summary: Summary): DelveRecords {
   const { best } = records;
   const score = (run: Summary) => [Number(run.cleared), run.depth, run.enemies, run.gold];
@@ -53,6 +87,7 @@ export function recordDelve(records: DelveRecords, summary: Summary): DelveRecor
   };
 }
 
+/** Returns whether a stored value is a consistent run summary. */
 function isSummary(value: unknown): value is Summary {
   return (
     object(value) &&
@@ -68,6 +103,11 @@ function isSummary(value: unknown): value is Summary {
   );
 }
 
+/**
+ * Returns validated records from stored data.
+ *
+ * @throws `Error` if the records are missing, inconsistent or damaged.
+ */
 function readRecords(value: unknown): DelveRecords {
   if (!object(value)) throw new Error('Delve records are damaged.');
   const { runs, cleared, best } = value;
@@ -82,6 +122,16 @@ function readRecords(value: unknown): DelveRecords {
   return { runs, cleared, best: isSummary(best) ? best : null };
 }
 
+/**
+ * Loads the saved Delve run and records, regenerating the dungeon from the saved seed and
+ * validating the run against it.
+ *
+ * @param stock - The stock enemies the dungeon is generated from.
+ * @param getStorage - Returns the storage to read. Defaults to local storage.
+ * @param daily - Whether to load the Daily Delve rather than the seeded Delve. Defaults to
+ *   `false`.
+ * @returns The session. When the save can't be resumed, an `error` message and no run.
+ */
 export function loadDelve(
   stock: readonly StockEnemy[],
   getStorage: () => Pick<Storage, 'getItem'> = () => window.localStorage,
@@ -148,6 +198,15 @@ export function loadDelve(
   }
 }
 
+/**
+ * Saves the Delve run and records.
+ *
+ * @param state - The run in progress.
+ * @param records - The finished-run records.
+ * @param getStorage - Returns the storage to write. Defaults to local storage.
+ * @param challengeDate - The Daily Delve date. When left out, saves the seeded Delve instead.
+ * @returns A message to show if saving failed, otherwise `undefined`.
+ */
 export function saveDelve(
   state: GameState,
   records: DelveRecords,

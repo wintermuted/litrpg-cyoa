@@ -7,9 +7,15 @@ import {
   type Passage,
 } from '@litrpg-cyoa/engine';
 
+/** The default number of simulated fights behind a practice odds estimate. */
 export const PRACTICE_ODDS_RUNS = 500;
+/** The number of rounds after which a simulated practice fight counts as unfinished. */
 export const PRACTICE_ODDS_ROUND_LIMIT = 40;
 
+/**
+ * The built-in player character used for stock enemies: 10 health, 2 Strength, 3 Dexterity and
+ * one of each consumable. It has no enemies or passages of its own.
+ */
 export const STOCK_CHARACTER: BookDef = {
   slug: 'stock-practice',
   title: 'Stock bestiary',
@@ -40,6 +46,19 @@ export const STOCK_CHARACTER: BookDef = {
   passages: {},
 };
 
+/**
+ * Returns a copy of a book that starts straight in a fight against one enemy and ends in a
+ * `victory`, `defeat` or `fled` passage. The book's character, items and combat rules are kept;
+ * its passages, triggers, endings and journal are not.
+ *
+ * @param source - The book that provides the player character and rules.
+ * @param enemyId - The id of the enemy to fight.
+ * @param opponent - The enemy to fight, such as a rescaled copy. Defaults to the enemy with
+ *   `enemyId` in `source`. Its id must be `enemyId`.
+ * @param options - Fight settings. `allowFlee` defaults to `true`. `companions` are extra
+ *   enemies fought as a group alongside the main one; leave it out for a solo fight.
+ * @throws `Error` if the enemy isn't found or its id isn't `enemyId`.
+ */
 export function practiceBook(
   source: BookDef,
   enemyId: string,
@@ -85,7 +104,22 @@ export function practiceBook(
   };
 }
 
-/** Estimates the outcome of attacking every round in a practice battle. */
+/**
+ * Estimates the outcome of attacking every round in a practice battle.
+ *
+ * Simulates `runs` fights with seeds `1` to `runs`, so the same inputs always give the same
+ * estimate. Fights still going after {@link PRACTICE_ODDS_ROUND_LIMIT} rounds count as
+ * unfinished.
+ *
+ * @param book - A practice book, from {@link practiceBook}.
+ * @param origin - The id of the player's origin. Leave it out for the default character.
+ * @param startingState - The state to start each fight from, with only the dice seed changed.
+ *   Leave it out to start a new game each time.
+ * @param runs - The number of fights to simulate. Defaults to {@link PRACTICE_ODDS_RUNS}.
+ * @returns The win, loss and unfinished rates in percent, and the average rounds per fight.
+ * @throws `Error` if `runs` isn't a positive whole number.
+ * @throws `Error` if a fight ends in a passage other than `victory` or `defeat`.
+ */
 export function estimatePracticeOdds(
   book: BookDef,
   origin?: string,

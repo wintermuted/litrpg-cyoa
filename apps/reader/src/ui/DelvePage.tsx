@@ -34,15 +34,31 @@ import {
 } from './delveStorage';
 import { STOCK_CHARACTER } from './practiceBattle';
 
+/**
+ * Lets the user play a delve or the Daily Delve: a seeded run through {@link DELVE_FLOORS}
+ * generated floors with the stock character. Saves the run and records in browser storage after
+ * every move, shows the user's records, and lets them start, resume, replay or share a seed.
+ * Plays music and sound effects when `audio` is given.
+ */
 export function DelvePage({
   stockEnemies,
   rawSeed,
   audio,
   daily = false,
 }: {
+  /** The enemies a delve can draw its fights from. A delve can't start when this is empty. */
   stockEnemies: readonly StockEnemy[];
+  /**
+   * The `seed` parameter of the page's link, unparsed, or `null` when there is none. Ignored
+   * for the Daily Delve, which uses the day's seed.
+   */
   rawSeed: string | null;
+  /** The player for music and sound effects. The page is silent when unset. */
   audio?: AudioPlayer;
+  /**
+   * Whether to play the Daily Delve, which uses the same seed for everyone each UTC day.
+   * Defaults to `false`.
+   */
   daily?: boolean;
 }) {
   const [session, setSession] = useState(() => loadDelve(stockEnemies, undefined, daily));

@@ -14,10 +14,12 @@ import { isKidsSkillLevel, KIDS_SKILL_LEVEL_OPTIONS, type KidsSkillLevel } from 
 import { ReadAloudNote } from './ReadAloud';
 import { AUTOSAVE, readCampaignProgress, readLibraryProgress } from './storage';
 
+/** Returns a short description of a book's saved run: its turn and, unless autosaved, its slot. */
 function bookRunText(run: NonNullable<ReturnType<typeof readLibraryProgress>['resume']>) {
   return `Turn ${run.state.turn}${run.slot === AUTOSAVE ? '' : ` · Slot ${run.slot}`}`;
 }
 
+/** Returns a short description of a player's progress through a campaign. */
 function campaignProgressText(progress: ReturnType<typeof readCampaignProgress>) {
   if (progress.unavailable) return 'Saved progress could not be restored.';
   if (!progress.started) return 'Not started';
@@ -27,8 +29,16 @@ function campaignProgressText(progress: ReturnType<typeof readCampaignProgress>)
 }
 
 const EMPTY_FILTERS = { type: '', genre: '', length: '', difficulty: '' };
+/**
+ * The library filters the user has picked, by catalog field. An empty string matches any value;
+ * `type` is `book` or `campaign`.
+ */
 type LibraryFilters = typeof EMPTY_FILTERS;
 
+/**
+ * Returns whether a book or campaign matches every picked filter. An entry without catalog
+ * metadata only matches when no genre, length or difficulty is picked.
+ */
 function matchesFilters(
   type: 'book' | 'campaign',
   catalog: CatalogMetadata | undefined,
@@ -42,11 +52,17 @@ function matchesFilters(
   );
 }
 
+/** Returns the label shown for a filter option, such as `Books` or `Dark fantasy`. */
 function filterLabel(key: keyof LibraryFilters, value: string) {
   if (key === 'type') return value === 'book' ? 'Books' : 'Campaigns';
   return value.replace(/-/g, ' ').replace(/^\w/, (first) => first.toUpperCase());
 }
 
+/**
+ * Shows the library: runs to continue, catalog filters, and the shelves of campaigns and books
+ * with each one's progress, read from browser storage. The kids' library shows only kids' books,
+ * with a skill level picker and a read-aloud note, and no filters, campaigns or delve.
+ */
 export function Library({
   books: allBooks,
   campaigns = [],
@@ -56,12 +72,19 @@ export function Library({
   skillLevelError,
   onSkillLevelChange,
 }: {
+  /** Every book, including campaign-only books, which are hidden from the shelf. */
   books: BookDef[];
+  /** The campaigns to show. Defaults to none. */
   campaigns?: CampaignDef[];
+  /** The stock enemies, used to restore a saved delve to continue. */
   stockEnemies: readonly StockEnemy[];
+  /** Whether to show the kids' library. Defaults to `false`. */
   kids?: boolean;
+  /** The kids' skill level. The picker is hidden when this or `onSkillLevelChange` is unset. */
   skillLevel?: KidsSkillLevel;
+  /** A message about the skill level, such as a failure to save it. Nothing is shown when unset. */
   skillLevelError?: string;
+  /** Called when the adult picks a kids' skill level. The picker is hidden when unset. */
   onSkillLevelChange?: (skillLevel: KidsSkillLevel) => void;
 }) {
   const [filters, setFilters] = useState(EMPTY_FILTERS);

@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 
+/**
+ * Shows a dismissible notice when the reader is ready offline, an update is waiting, or offline
+ * setup failed, and lets the user reload to update. Registers the service worker and checks for
+ * updates when the browser comes back online or the tab becomes visible. Renders nothing when
+ * there is nothing to report.
+ */
 export function OfflineStatus() {
   const [error, setError] = useState(false);
   const registration = useRef<ServiceWorkerRegistration>();

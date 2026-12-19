@@ -12,9 +12,15 @@ const RESOLVED = new Map([
 ]);
 
 /**
- * Exposes every compiled book as `import books from 'virtual:books'` and every campaign as
- * `import campaigns from 'virtual:campaigns'`.
- * Validation errors fail `vite build` and show in the dev server overlay.
+ * Returns a Vite plugin that exposes every compiled book as `import books from 'virtual:books'`,
+ * every campaign as `import campaigns from 'virtual:campaigns'` and the shared stock enemies as
+ * `import bestiary from 'virtual:bestiary'`.
+ * Validation errors fail `vite build` and show in the dev server overlay. The dev server
+ * reloads the page when a source file changes.
+ *
+ * @param dir - The books folder, relative to the Vite root. Defaults to `books`.
+ * @param campaignsDir - The campaigns folder, relative to the Vite root. Defaults to the
+ *   `campaigns` folder next to `dir`.
  */
 export function booksPlugin(
   dir = 'books',

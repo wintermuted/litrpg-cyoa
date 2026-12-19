@@ -68,6 +68,12 @@ const BLANK_ENEMY: EnemyDef = {
 };
 const ODDS_DELAY = 250;
 
+/**
+ * Returns the editor's form state for an enemy, with every value as text.
+ *
+ * @param enemy - The enemy to edit.
+ * @param growth - The per-level growth of a stock enemy. Leave it out for a story enemy.
+ */
 function draftFrom(enemy: EnemyDef, growth?: StockEnemy['growth']) {
   const abilities: Partial<Record<EnemyAbility['kind'], Record<string, string>>> = {};
   const affinities: Partial<Record<DamageElement, ElementAffinity>> = Object.fromEntries(
@@ -96,9 +102,24 @@ function draftFrom(enemy: EnemyDef, growth?: StockEnemy['growth']) {
   };
 }
 
+/** The enemy editor's form state, with every value as the text the user typed. */
 type Draft = ReturnType<typeof draftFrom>;
+/**
+ * The YAML format the editor exports:
+ *
+ * - `story`: an inline enemy for a book's `book.yaml`.
+ * - `stock`: a stock template with per-level growth for `bestiary.yaml`.
+ */
 type Format = 'story' | 'stock';
 
+/**
+ * Returns the enemy definition the editor's form describes, ready for validation and export.
+ * Numeric fields are converted to numbers; blank or invalid ones are kept as text so validation
+ * can report them.
+ *
+ * @param draft - The form state.
+ * @param format - The format to export. Story enemies keep `xp`; stock templates keep `growth`.
+ */
 function draftDefinition(draft: Draft, format: Format) {
   const { name, damage, portrait, xp, growth } = draft;
   const abilities = Object.entries(draft.abilities).flatMap(([kind, fields]) => {
@@ -151,11 +172,17 @@ function draftDefinition(draft: Draft, format: Format) {
   };
 }
 
+/**
+ * Lets the user design an enemy, see its estimated win odds against a chosen practice character
+ * as they type, open a practice fight against it, and copy its YAML.
+ */
 export function EnemyEditor({
   books,
   stockEnemies,
 }: {
+  /** The books whose enemies can be used as a starting point and whose characters can fight. */
   books: readonly BookDef[];
+  /** The stock enemies that can be used as a starting point. */
   stockEnemies: readonly StockEnemy[];
 }) {
   const examples = useMemo<

@@ -6,6 +6,13 @@ import { compileCampaign } from '../../../../packages/engine/src/campaign';
 import type { BookDef, CampaignDef, StockEnemy } from '@litrpg-cyoa/engine';
 import { MUSIC } from '../audio/catalog';
 
+/**
+ * Reports cover artwork that names a bitmap missing from `public/covers/`.
+ *
+ * @param source - The file the cover came from, used to label the error.
+ * @param publicDir - The reader's public folder. When empty, every named artwork is reported.
+ * @returns One error message when the artwork is missing, otherwise an empty array.
+ */
 function missingArtwork(
   { artwork }: BookDef['cover'],
   source: string,
@@ -41,16 +48,27 @@ export function unknownTracks(book: BookDef): string[] {
     );
 }
 
+/** The output of {@link compileBooks}. */
 export interface CompileBooksResult {
+  /** The books that compiled without errors, sorted by title. */
   books: BookDef[];
+  /** The shared enemies from `books/bestiary.yaml`, or empty when there is none. */
   stockEnemies: StockEnemy[];
+  /** Problems that should fail the build, each prefixed with the file it came from. */
   errors: string[];
+  /** Problems worth reporting that don't fail the build. */
   warnings: string[];
   /** Every source file read, so the dev server can watch them. */
   files: string[];
 }
 
-/** Compiles every `books/<slug>/` folder that has a `book.yaml`. */
+/**
+ * Compiles every `books/<slug>/` folder that has a `book.yaml`, after the shared
+ * `bestiary.yaml`. Also checks audio track names and cover artwork.
+ *
+ * @param dir - The books folder.
+ * @param publicDir - The reader's public folder, where cover bitmaps live.
+ */
 export function compileBooks(dir: string, publicDir: string): CompileBooksResult {
   const result: CompileBooksResult = {
     books: [],
@@ -108,14 +126,25 @@ export function compileBooks(dir: string, publicDir: string): CompileBooksResult
   return result;
 }
 
+/** The output of {@link compileCampaigns}. */
 export interface CompileCampaignsResult {
+  /** The campaigns that compiled without errors, sorted by title. */
   campaigns: CampaignDef[];
+  /** Problems that should fail the build, each prefixed with the file it came from. */
   errors: string[];
+  /** Problems worth reporting that don't fail the build. */
   warnings: string[];
+  /** Every source file read, so the dev server can watch them. */
   files: string[];
 }
 
-/** Compiles every `campaigns/<slug>/campaign.yaml` against the compiled books. */
+/**
+ * Compiles every `campaigns/<slug>/campaign.yaml` against the compiled books.
+ *
+ * @param dir - The campaigns folder. A missing folder gives an empty result.
+ * @param books - The compiled books that campaigns can include.
+ * @param publicDir - The reader's public folder, where cover bitmaps live.
+ */
 export function compileCampaigns(
   dir: string,
   books: BookDef[],

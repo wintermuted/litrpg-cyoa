@@ -49,6 +49,21 @@ import {
   writeSave,
 } from './storage';
 
+/**
+ * Returns the game to open a book with: the save in the chosen slot or the autosave, or a new
+ * game when there is none or `startNew` is set.
+ *
+ * Kids' books always use the autosave. When a save can't be restored, it is copied to the
+ * backup slot in local storage, except in kids' books, and a new game starts.
+ *
+ * @param book - The book to open.
+ * @param resumeSlot - The manual save slot to resume. Defaults to the autosave, which is also
+ *   used when the slot isn't one of {@link SLOTS}.
+ * @param startNew - Whether to ignore saves and start a new game. Defaults to `false`.
+ * @returns The starting state, or `null` when the player must first pick an origin or the
+ *   book couldn't be started; a notice to show; whether to leave the autosave alone until the
+ *   player makes a move; whether to show the origin picker; and the undo history.
+ */
 function initialState(
   book: BookDef,
   resumeSlot?: string,
@@ -98,10 +113,15 @@ function initialState(
 
 /** Lets the reader play one adventure inside a campaign instead of a standalone run. */
 export interface CampaignPlay {
+  /** The campaign's title, shown on the link back to the campaign hub. */
   title: string;
+  /** The URL of the campaign hub, used for the exit links. */
   hubHref: string;
+  /** The game state to start or resume the adventure from. */
   initial: GameState;
+  /** The undo history to resume with, oldest first. */
   history: GameState[];
+  /** A message to show when the adventure opens, such as a save warning. Defaults to none. */
   notice?: string;
   /** Persists the adventure; returns a storage notice when saving failed. */
   onChange: (state: GameState, history: GameState[]) => string | undefined;
@@ -109,6 +129,16 @@ export interface CampaignPlay {
   onFinish: (state: GameState) => void;
 }
 
+/**
+ * Lets the user play a book: shows the current passage with its choices, checks, fights,
+ * shops and learning prompts, plus the character sheet, journal, saves and endings.
+ *
+ * Autosaves each move to local storage (or hands it to the campaign), records endings
+ * reached, and plays music and sound cues through `audio` when given. `resumeSlot` picks the
+ * save slot to resume, except in kids' books, and `startNew` starts over; both are ignored in
+ * campaigns and when the URL holds a seeded run. `reducedMotion` turns off typewriter text
+ * and smooth scrolling.
+ */
 export function Reader({
   book,
   resumeSlot,

@@ -10,24 +10,34 @@ import {
 import { marked, type Token } from 'marked';
 import type { ReadAloud, ReadAloudSnapshot } from '../audio/speech';
 
+/** The read-aloud voice and sound setting shared by {@link ReadAloudProvider}. */
 interface ReadAloudContextValue {
+  /** The voice that reads text aloud. Read-aloud is unavailable when unset. */
   speaker?: ReadAloud;
+  /** Whether sound is turned on. Read-aloud only speaks when it is. */
   soundOn: boolean;
 }
 
 const ReadAloudContext = createContext<ReadAloudContextValue>({ soundOn: false });
 
 const IDLE: ReadAloudSnapshot = { available: false, speaking: null };
+/** Subscribes to nothing and returns a function that does nothing, for when there is no voice. */
 const noSubscription = () => () => {};
 
-/** Shares the read-aloud voice; it follows the Sound on/off setting. */
+/**
+ * Provides the read-aloud voice to the components inside it. Stops reading when sound is turned
+ * off, the page is hidden, or the voice changes or goes away.
+ */
 export function ReadAloudProvider({
   speaker,
   soundOn,
   children,
 }: {
+  /** The voice that reads text aloud. Read-aloud is unavailable when unset. */
   speaker?: ReadAloud;
+  /** Whether sound is turned on. Read-aloud only speaks when it is. */
   soundOn: boolean;
+  /** The components that can use read-aloud. */
   children: ReactNode;
 }) {
   useEffect(() => {
@@ -48,8 +58,22 @@ export function ReadAloudProvider({
   return <ReadAloudContext.Provider value={value}>{children}</ReadAloudContext.Provider>;
 }
 
+/**
+ * Whether read-aloud can be used.
+ *
+ * - `ready`: a voice is available and sound is on.
+ * - `sound-off`: a voice is available but sound is turned off.
+ * - `unsupported`: the browser has no voice for reading aloud.
+ */
 export type ReadAloudStatus = 'ready' | 'sound-off' | 'unsupported';
 
+/**
+ * Returns the read-aloud state from the nearest {@link ReadAloudProvider}, and re-renders when
+ * reading starts or stops.
+ *
+ * @returns `status`, whether read-aloud can be used; `speaking`, the owner id of the text being
+ * read, or `null` when nothing is; and `speaker`, the voice, if any.
+ */
 export function useReadAloud() {
   const { speaker, soundOn } = useContext(ReadAloudContext);
   const snapshot = useSyncExternalStore(
@@ -66,17 +90,20 @@ export function useReadAloud() {
 }
 
 /**
- * A button that reads `text` aloud, then turns into a Stop button while reading. It
- * renders nothing when read-aloud is unavailable, because the same words are on screen.
+ * Shows a button that reads `text` aloud, then turns into a Stop button while reading. It
+ * renders nothing when read-aloud is unavailable or `text` is blank, because the same words are
+ * on screen. Reading stops when `text` changes or the button goes away.
  */
 export function ReadAloudButton({
   text,
   children,
   className,
 }: {
+  /** The words to read aloud. */
   text: string;
   /** Visible label, for example "Read to me". */
   children: string;
+  /** An extra class name for the button. */
   className?: string;
 }) {
   const owner = useId();
@@ -96,13 +123,20 @@ export function ReadAloudButton({
   );
 }
 
-/** True for a read-aloud button, whose Enter key must not also submit an answer. */
+/**
+ * Returns whether an event target is in a read-aloud button, whose Enter key must not also
+ * submit an answer.
+ */
 export const isReadAloud = (target: EventTarget | null) =>
   target instanceof Element && !!target.closest('.read-aloud');
 
 const SKIPPED = new Set(['html', 'image', 'space', 'hr']);
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
+/**
+ * Appends the text of Markdown tokens to `out`, followed by a space for each token, skipping raw
+ * HTML, images, blank lines and rules. Entities are left encoded.
+ */
 function collectText(tokens: Token[], out: string[]) {
   for (const token of tokens) {
     if (SKIPPED.has(token.type)) continue;

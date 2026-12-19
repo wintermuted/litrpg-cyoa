@@ -11,36 +11,50 @@ import {
 } from '@litrpg-cyoa/engine';
 import { STOCK_CHARACTER } from './practiceBattle';
 
+/** The number of floors in a delve. The last floor holds the guardian. */
 export const DELVE_FLOORS = 5;
+/** The hero's starting and maximum health in a delve. */
 export const DELVE_HEALTH = 28;
 const DELVE_VERSION = '1';
 
+/** Returns the hash route that starts a delve with a seed. */
 export const delveSeedLink = (seed: number) => `#/delve?seed=${seed}`;
 
+/**
+ * Returns the delve seed in a URL parameter, or `undefined` if it isn't a whole number from `0`
+ * to `4294967295`.
+ */
 export function parseDelveSeed(raw: string): number | undefined {
   if (!/^\d+$/.test(raw)) return undefined;
   const seed = Number(raw);
   return seed === seed >>> 0 ? seed : undefined;
 }
 
+/** Returns the passage id of a floor, counted from `1`. */
 const floorId = (floor: number) => `floor_${floor}`;
+/** Returns a story node that shows a line of text. */
 const text = (value: string): StoryNode => ({ kind: 'text', text: value });
+/** Returns a story node offering a choice that goes to the passage `target`. */
 const choice = (label: string, target: string): StoryNode => ({
   kind: 'choice',
   choice: { text: label, target },
 });
+/** Returns an effect amount that is always `value`. */
 const amount = (value: number): Extract<Effect, { kind: 'give' }>['amount'] => ({
   kind: 'num',
   value,
 });
+/** Returns a story node that gives the player `count` of an item. */
 const give = (item: string, count: number): StoryNode => ({
   kind: 'effect',
   effect: { kind: 'give', item, amount: amount(count) },
 });
+/** Returns a story node that adds `delta` to a stat. A negative `delta` lowers it. */
 const addStat = (stat: string, delta: number): StoryNode => ({
   kind: 'effect',
   effect: { kind: 'stat', stat, op: '+', amount: amount(delta) },
 });
+/** Returns the story nodes that give the player gold and add it to the `gold_found` tally. */
 const gold = (count: number) => [give('gold', count), addStat('gold_found', count)];
 
 const rest = {
@@ -79,6 +93,16 @@ const quietRooms = [
   },
 ];
 
+/**
+ * Builds a delve: a short generated book of {@link DELVE_FLOORS} floors using the stock character.
+ * On each floor but the last the player picks a fight or a quiet room before descending, and the
+ * last floor ends with a fight against a guardian. The same stock and seed always build the same
+ * book.
+ *
+ * @param stock - The enemies to draw fights from. Their level is scaled to the floor.
+ * @param seed - The seed that picks the enemies, rooms and choice order.
+ * @throws `Error` if `stock` is empty.
+ */
 export function generateDelve(stock: readonly StockEnemy[], seed: number): BookDef {
   if (!stock.length) throw new Error('Delve requires at least one stock enemy.');
   const rng = createRng(seed);
@@ -179,6 +203,7 @@ export function generateDelve(stock: readonly StockEnemy[], seed: number): BookD
   };
 }
 
+/** Returns the deepest floor a delve has reached, from `1` to {@link DELVE_FLOORS}. */
 export function delveDepth(state: GameState): number {
   for (let floor = DELVE_FLOORS; floor > 1; floor--) {
     if (state.visited[floorId(floor)]) return floor;

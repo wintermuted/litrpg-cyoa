@@ -9,6 +9,11 @@ import {
   type GameState,
 } from '@litrpg-cyoa/engine';
 
+/**
+ * Lets an author playtest a book: jump to any passage, force dice rolls, edit stats, inventory,
+ * flags and progression, start a test fight with the current enemy, and run the coverage checker.
+ * Its fields start from the game state when it mounts, so key it by the state to keep them current.
+ */
 export function PlaytestPanel({
   book,
   state,
@@ -16,10 +21,21 @@ export function PlaytestPanel({
   onOverride,
   onMove,
 }: {
+  /** The book being playtested. */
   book: BookDef;
+  /** The current game. */
   state: GameState;
+  /**
+   * The value every check and combat die is forced to, or `undefined` for normal seeded rolls.
+   */
   override: DiceOverride | undefined;
+  /** Called when the user changes the dice override, with `undefined` for normal rolls. */
   onOverride: (value: DiceOverride | undefined) => void;
+  /**
+   * Called when the user jumps or applies state edits, with a function that returns the new
+   * game. The function throws if the edits are invalid, for example when a field isn't valid
+   * JSON.
+   */
   onMove: (move: () => GameState) => void;
 }) {
   const [passage, setPassage] = useState(state.scene.passageId);

@@ -25,18 +25,31 @@ const STATUS_LABELS = {
   closed: 'Closed',
 } as const;
 
-/** The book an adventure plays, and the title of an ending reached in it. */
+/**
+ * Returns an adventure of a campaign and the book it plays. Either is `undefined` when it
+ * can't be found.
+ */
 function adventureInfo(campaign: CampaignDef, books: BookDef[], id: string) {
   const adventure = campaign.adventures.find((entry) => entry.id === id);
   const book = adventure && books.find((entry) => entry.slug === adventure.book);
   return { adventure, book };
 }
 
+/**
+ * Returns the title of the ending at a passage of a book, `The End` for an unnamed ending, or
+ * `undefined` when no ending was reached.
+ */
 function endingTitle(book: BookDef | undefined, passage: string | undefined) {
   if (!passage) return undefined;
   return book?.endings?.find((entry) => entry.passage === passage)?.title ?? 'The End';
 }
 
+/**
+ * Shows a campaign's hub: before it begins, the origins to begin with; afterwards, the
+ * adventure in progress, every adventure and its status, the character carried between
+ * adventures, consequences, the codex and the story so far. Asks for confirmation before
+ * abandoning, rewinding or starting over.
+ */
 export function CampaignHub({
   campaign,
   books,
@@ -48,14 +61,23 @@ export function CampaignHub({
   onRewind,
   onRestart,
 }: {
+  /** The campaign to show. */
   campaign: CampaignDef;
+  /** Every book, used to look up the campaign's adventures. */
   books: BookDef[];
+  /** The player's progress through the campaign, or `null` if they haven't begun it. */
   save: CampaignSave | null;
+  /** A message to show at the top, such as a save error. Nothing is shown when unset. */
   notice?: string;
+  /** Called when the user begins the campaign, with the chosen origin id, if any. */
   onBegin: (origin?: string) => void;
+  /** Called when the user plays or continues an adventure, with its id. */
   onPlay: (adventure: string) => void;
+  /** Called when the user confirms abandoning the adventure in progress. */
   onAbandon: () => void;
+  /** Called when the user confirms rewinding, with the 0-based index of the checkpoint. */
   onRewind: (checkpoint: number) => void;
+  /** Called when the user confirms starting the campaign over. */
   onRestart: () => void;
 }) {
   const firstBook = adventureInfo(campaign, books, campaign.start[0]).book;
@@ -325,7 +347,10 @@ export function CampaignHub({
   );
 }
 
-/** Routes between the campaign hub and the adventure being played. */
+/**
+ * Routes between the campaign hub and the adventure being played, and saves campaign progress
+ * to browser storage after every change.
+ */
 export function CampaignView({
   campaign,
   books,
@@ -334,11 +359,17 @@ export function CampaignView({
   audio,
   footerSlot,
 }: {
+  /** The campaign to show. */
   campaign: CampaignDef;
+  /** Every book, used to look up the campaign's adventures. */
   books: BookDef[];
+  /** Whether to play the adventure in progress. Shows the hub when there is none. */
   play: boolean;
+  /** Whether to reduce motion in the reader, such as by skipping the typewriter effect. */
   reducedMotion: boolean;
+  /** The player for music and sound effects. Adventures are silent when unset. */
   audio?: AudioPlayer;
+  /** Footer element that hosts the reader's run seed panel; renders inline when absent. */
   footerSlot?: HTMLElement | null;
 }) {
   const hubHref = `#/campaign/${campaign.slug}`;

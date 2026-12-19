@@ -1,5 +1,12 @@
 import type { CombatReport } from '@litrpg-cyoa/engine';
 
+/**
+ * Returns statistics about a finished fight for the results screen.
+ *
+ * @returns The rounds fought; damage dealt and taken, including status damage; the player's
+ *   attacks and hits; natural 20s (crits) and natural 1s (fumbles) on each side; healing items
+ *   used; and the player's best and worst d20 attack rolls, or `null` if they never attacked.
+ */
 export function summarizeFight({ rounds, events }: CombatReport) {
   const stats = {
     rounds,

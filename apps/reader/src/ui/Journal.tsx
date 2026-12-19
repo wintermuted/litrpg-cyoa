@@ -2,6 +2,12 @@ import { journalView, type BookDef, type GameState } from '@litrpg-cyoa/engine';
 
 const RECENT = 8;
 
+/**
+ * Shows a collapsible journal of the people met, open and resolved leads, discoveries,
+ * decisions and the moves made, with the older moves folded away.
+ *
+ * `defaultOpen` sets whether the journal starts expanded.
+ */
 export function Journal({
   book,
   state,

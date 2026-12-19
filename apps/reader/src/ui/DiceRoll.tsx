@@ -1,5 +1,6 @@
 import type { RollResult } from '@litrpg-cyoa/engine';
 
+/** Shows a dice check: its label, each die rolled, the expression, and whether it succeeded. */
 export function DiceRoll({ roll }: { roll: RollResult }) {
   const dice = roll.rolls.flatMap((r) => r.values.map((value) => ({ value, sides: r.sides })));
   return (

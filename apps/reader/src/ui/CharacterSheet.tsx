@@ -1,16 +1,28 @@
 import { effectiveStat, knownNpcs, type BookDef, type GameState } from '@litrpg-cyoa/engine';
 import { Inventory } from './Inventory';
 
+/** Props for {@link CharacterSheet}. */
 interface Props {
+  /** The book being played, which defines the stats, items, origins and leveling. */
   book: BookDef;
+  /** The current game state to show. */
   state: GameState;
+  /** Whether to show the raw story flags and the current turn and passage, for debugging. */
   showFlags: boolean;
+  /** Called when the user ticks or clears the "Show story flags" box, with its new value. */
   onToggleFlags: (show: boolean) => void;
+  /** Called when the user chooses to spend unspent stat points. */
   onSpendPoints: () => void;
+  /** Called when the user equips an item, with its id, or removes it, with `undefined`. */
   onEquipmentChange: (itemId?: string) => void;
+  /** Called when the user uses a healing item, with its id. */
   onUseItem: (itemId: string) => void;
 }
 
+/**
+ * Shows the player's portrait, name, origin, level and XP, stats, inventory, standing with
+ * known people and, if asked, the story flags.
+ */
 export function CharacterSheet({
   book,
   state,
