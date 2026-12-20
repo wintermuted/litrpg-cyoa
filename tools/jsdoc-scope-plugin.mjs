@@ -2,23 +2,23 @@
 // with `contexts` selectors. Load it next to that rule: in oxlint through `jsPlugins`, in ESLint as
 // a flat-config plugin. Each check finds comments the way `require-jsdoc` does.
 
-const functionLike = new Set(['ArrowFunctionExpression', 'FunctionExpression', 'ClassExpression']);
-const typeWrappers = new Set(['TSAsExpression', 'TSSatisfiesExpression']);
+const functionLike = new Set(["ArrowFunctionExpression", "FunctionExpression", "ClassExpression"]);
+const typeWrappers = new Set(["TSAsExpression", "TSSatisfiesExpression"]);
 const defaultsCheckedByRequireJsdoc = new Set([
   ...functionLike,
-  'ClassDeclaration',
-  'FunctionDeclaration',
-  'TSDeclareFunction',
-  'TSInterfaceDeclaration',
+  "ClassDeclaration",
+  "FunctionDeclaration",
+  "TSDeclareFunction",
+  "TSInterfaceDeclaration",
 ]);
 const accessorTypes = new Set([
-  'MethodDefinition',
-  'TSAbstractMethodDefinition',
-  'TSMethodSignature',
+  "MethodDefinition",
+  "TSAbstractMethodDefinition",
+  "TSMethodSignature",
 ]);
 
 const moduleLevel =
-  ':matches(Program, Program > ExportNamedDeclaration, Program > ExportDefaultDeclaration)';
+  ":matches(Program, Program > ExportNamedDeclaration, Program > ExportDefaultDeclaration)";
 const moduleClass =
   ":matches(Program > ClassDeclaration, Program > ExportNamedDeclaration > ClassDeclaration, Program > ExportDefaultDeclaration > ClassDeclaration, Program > ExportDefaultDeclaration > ClassExpression, Program > VariableDeclaration[kind='const'] > VariableDeclarator > ClassExpression, Program > ExportNamedDeclaration > VariableDeclaration[kind='const'] > VariableDeclarator > ClassExpression)";
 
@@ -32,9 +32,9 @@ function hasJsdoc(sourceCode, node) {
   let current = decorator && decorator.range[0] < node.range[0] ? decorator : node;
   for (;;) {
     const token = sourceCode.getTokenBefore(current, { includeComments: true });
-    if (!token || (token.type !== 'Block' && token.type !== 'Line')) return false;
+    if (!token || (token.type !== "Block" && token.type !== "Line")) return false;
     if (current.loc.start.line - token.loc.end.line > 1) return false;
-    if (token.type === 'Block' && /^\*\s/.test(token.value)) return true;
+    if (token.type === "Block" && /^\*\s/.test(token.value)) return true;
     current = token;
   }
 }
@@ -49,17 +49,17 @@ function isFunctionLike(init) {
 /** Returns the names a declaration binds, including those in destructuring patterns. */
 function bindingNames(pattern) {
   switch (pattern?.type) {
-    case 'Identifier':
+    case "Identifier":
       return [pattern.name];
-    case 'ObjectPattern':
+    case "ObjectPattern":
       return pattern.properties.flatMap((property) =>
-        bindingNames(property.type === 'RestElement' ? property.argument : property.value),
+        bindingNames(property.type === "RestElement" ? property.argument : property.value),
       );
-    case 'ArrayPattern':
+    case "ArrayPattern":
       return pattern.elements.flatMap((element) => bindingNames(element));
-    case 'RestElement':
+    case "RestElement":
       return bindingNames(pattern.argument);
-    case 'AssignmentPattern':
+    case "AssignmentPattern":
       return bindingNames(pattern.left);
     default:
       return [];
@@ -70,21 +70,21 @@ function bindingNames(pattern) {
 function keyText(sourceCode, member) {
   const { key } = member;
   if (member.computed) return `[${sourceCode.getText(key)}]`;
-  if (key.type === 'PrivateIdentifier') return `#${key.name}`;
-  return key.type === 'Identifier' ? key.name : String(key.value);
+  if (key.type === "PrivateIdentifier") return `#${key.name}`;
+  return key.type === "Identifier" ? key.name : String(key.value);
 }
 
 const exportedConstants = {
   meta: {
-    type: 'suggestion',
+    type: "suggestion",
     docs: {
       description:
-        'Require JSDoc on module-level constants exported by name or as the default export, and on other default-exported values.',
+        "Require JSDoc on module-level constants exported by name or as the default export, and on other default-exported values.",
     },
     schema: [],
     messages: {
-      constant: 'Missing JSDoc comment on an exported constant.',
-      defaultExport: 'Missing JSDoc comment on a default export.',
+      constant: "Missing JSDoc comment on an exported constant.",
+      defaultExport: "Missing JSDoc comment on a default export.",
     },
   },
   create(context) {
@@ -93,36 +93,36 @@ const exportedConstants = {
       Program(program) {
         const exported = new Set();
         for (const statement of program.body) {
-          if (statement.type === 'ExportNamedDeclaration' && !statement.source) {
+          if (statement.type === "ExportNamedDeclaration" && !statement.source) {
             for (const { local } of statement.specifiers) {
-              if (local.type === 'Identifier') exported.add(local.name);
+              if (local.type === "Identifier") exported.add(local.name);
             }
           } else if (
-            statement.type === 'ExportDefaultDeclaration' ||
-            statement.type === 'TSExportAssignment'
+            statement.type === "ExportDefaultDeclaration" ||
+            statement.type === "TSExportAssignment"
           ) {
             const value = statement.declaration ?? statement.expression;
-            if (value.type === 'Identifier') {
+            if (value.type === "Identifier") {
               exported.add(value.name);
             } else if (
               !(
-                statement.type === 'ExportDefaultDeclaration' &&
+                statement.type === "ExportDefaultDeclaration" &&
                 defaultsCheckedByRequireJsdoc.has(value.type)
               ) &&
               !hasJsdoc(sourceCode, statement)
             ) {
-              context.report({ node: statement, messageId: 'defaultExport' });
+              context.report({ node: statement, messageId: "defaultExport" });
             }
           }
         }
 
         for (const statement of program.body) {
-          if (statement.type !== 'VariableDeclaration' || statement.kind !== 'const') continue;
+          if (statement.type !== "VariableDeclaration" || statement.kind !== "const") continue;
           const names = statement.declarations
             .filter((declarator) => !isFunctionLike(declarator.init))
             .flatMap((declarator) => bindingNames(declarator.id));
           if (names.some((name) => exported.has(name)) && !hasJsdoc(sourceCode, statement)) {
-            context.report({ node: statement, messageId: 'constant' });
+            context.report({ node: statement, messageId: "constant" });
           }
         }
       },
@@ -132,48 +132,48 @@ const exportedConstants = {
 
 const writeOnlySetters = {
   meta: {
-    type: 'suggestion',
+    type: "suggestion",
     docs: {
       description:
-        'Require JSDoc on non-private setters that have no getter, in module-level classes, interfaces and object type aliases.',
+        "Require JSDoc on non-private setters that have no getter, in module-level classes, interfaces and object type aliases.",
     },
     schema: [],
     messages: {
-      setter: 'Missing JSDoc comment on a setter without a getter.',
+      setter: "Missing JSDoc comment on a setter without a getter.",
     },
   },
   create(context) {
     const { sourceCode } = context;
     const check = (members) => {
       for (const setter of members) {
-        if (!accessorTypes.has(setter.type) || setter.kind !== 'set') continue;
-        if (setter.accessibility === 'private' || setter.key.type === 'PrivateIdentifier') continue;
+        if (!accessorTypes.has(setter.type) || setter.kind !== "set") continue;
+        if (setter.accessibility === "private" || setter.key.type === "PrivateIdentifier") continue;
         const key = keyText(sourceCode, setter);
         const hasGetter = members.some(
           (member) =>
             accessorTypes.has(member.type) &&
-            member.kind === 'get' &&
+            member.kind === "get" &&
             Boolean(member.static) === Boolean(setter.static) &&
             keyText(sourceCode, member) === key,
         );
         if (!hasGetter && !hasJsdoc(sourceCode, setter)) {
-          context.report({ node: setter, messageId: 'setter' });
+          context.report({ node: setter, messageId: "setter" });
         }
       }
     };
     return {
       [`${moduleClass} > ClassBody`]: (node) => check(node.body),
       [`${moduleLevel} > TSInterfaceDeclaration > TSInterfaceBody`]: (node) => check(node.body),
-      [':matches(Program, Program > ExportNamedDeclaration) > TSTypeAliasDeclaration > TSTypeLiteral']:
+      [":matches(Program, Program > ExportNamedDeclaration) > TSTypeAliasDeclaration > TSTypeLiteral"]:
         (node) => check(node.members),
     };
   },
 };
 
 export default {
-  meta: { name: 'jsdoc-scope' },
+  meta: { name: "jsdoc-scope" },
   rules: {
-    'exported-constants': exportedConstants,
-    'write-only-setters': writeOnlySetters,
+    "exported-constants": exportedConstants,
+    "write-only-setters": writeOnlySetters,
   },
 };

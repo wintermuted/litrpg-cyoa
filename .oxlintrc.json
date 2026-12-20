@@ -1,5 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "extends": ["./.oxlintrc.jsdoc.json"],
   "plugins": ["eslint", "typescript", "react"],
   "categories": { "correctness": "error" },
   "ignorePatterns": ["**/node_modules/**", "**/dist/**", ".nx/**"],
