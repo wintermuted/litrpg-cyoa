@@ -11,7 +11,13 @@ export type Move =
 
 const STINGERS: Cue[] = ['victory', 'defeat', 'flee'];
 
-/** Sound effects for one move, in play order, derived by comparing the states around it. */
+/**
+ * Returns the sound effects for one move, in play order, by comparing the states around it.
+ *
+ * @param prev - The state before the move.
+ * @param next - The state after the move.
+ * @param move - The move the player made.
+ */
 export function deriveCues(prev: GameState, next: GameState, move: Move): Cue[] {
   const cues: Cue[] = [];
   switch (move.kind) {
@@ -63,10 +69,16 @@ export function deriveCues(prev: GameState, next: GameState, move: Move): Cue[] 
   return cues;
 }
 
+/** Returns the book's track, or the fallback when the book leaves it out. `null` means silence. */
 const pick = (track: string | null | undefined, fallback: string) =>
   track === undefined ? fallback : track;
 
-/** The music track for the current screen, or null for silence. */
+/**
+ * Returns the music track id for the current screen, or `null` for silence.
+ *
+ * @param book - The book being read, whose `audio` settings choose the tracks.
+ * @param state - The current game, or `null` before a game starts.
+ */
 export function musicFor(book: BookDef, state: GameState | null): string | null {
   const audio = book.audio;
   if (state?.combat) return pick(audio?.combat, DEFAULT_COMBAT_MUSIC);

@@ -1,15 +1,25 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { ReadAloudButton, isReadAloud, useReadAloud } from './ReadAloud';
 
+/** Props for {@link SpellTiles}. */
 export interface SpellTilesProps {
+  /** The lowercase letters to build the word from, including distractors, in display order. */
   tiles: string[];
+  /** The number of letters in the word. */
   length: number;
-  /** The word a character is demonstrating; locks the tiles and fills every space. */
+  /**
+   * The word a character is demonstrating; locks the tiles and fills every space. The user
+   * builds their own word when unset.
+   */
   solution?: string;
+  /** Called when the user checks their word, with the letters of every space joined. */
   onSubmit: (word: string) => void;
 }
 
-/** Builds a word from letter tiles by tapping, dragging or typing. */
+/**
+ * Lets the user build a word from letter tiles by tapping, dragging or typing. Says each letter
+ * aloud as it is placed or taken back, when read-aloud is ready.
+ */
 export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProps) {
   const [slots, setSlots] = useState<(number | null)[]>(() => Array(length).fill(null));
   const [dragged, setDragged] = useState<number | null>(null);

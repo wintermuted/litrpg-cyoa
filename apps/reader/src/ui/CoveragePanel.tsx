@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { coverageSteps, type BookDef, type CoverageReport } from '@litrpg-cyoa/engine';
 
+/**
+ * Shows an author's soft-lock and coverage checker for a book and its report: the soft-locks it
+ * witnessed, the endings it didn't reach and the choices it never unlocked. The check runs in
+ * small steps so the page stays responsive, and doesn't change the current run or saves. A check
+ * in progress is abandoned when the book changes.
+ */
 export function CoveragePanel({ book }: { book: BookDef }) {
   const [report, setReport] = useState<CoverageReport>();
   const [progress, setProgress] = useState<number>();

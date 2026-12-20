@@ -1,12 +1,25 @@
 import { elementNames, type BookDef, type GameState, type ItemDef } from '@litrpg-cyoa/engine';
 
+/** Props for {@link Inventory}. */
 interface Props {
+  /** The book being played, which defines the items and stats. */
   book: BookDef;
+  /** The current game state, with what the player owns and has equipped. */
   state: GameState;
+  /** Called when the user equips an item, with its id, or removes it, with `undefined`. */
   onEquipmentChange: (itemId?: string) => void;
+  /** Called when the user uses a healing item, with its id. */
   onUseItem: (itemId: string) => void;
 }
 
+/**
+ * The inventory group an item is listed under.
+ *
+ * - `equipped`: the gear the player has equipped.
+ * - `gear`: other items that can be equipped.
+ * - `consumable`: items that heal.
+ * - `other`: everything else, apart from currencies.
+ */
 type Kind = 'equipped' | 'gear' | 'consumable' | 'other';
 
 const GROUPS: { kind: Kind; label: string; icon: string }[] = [
@@ -16,6 +29,10 @@ const GROUPS: { kind: Kind; label: string; icon: string }[] = [
   { kind: 'other', label: 'Items', icon: '📜' },
 ];
 
+/**
+ * Shows the player's currencies and owned items, grouped by kind, and lets the user equip,
+ * remove and use them outside combat.
+ */
 export function Inventory({ book, state, onEquipmentChange, onUseItem }: Props) {
   const currencyIds = new Set(book.merchants?.map((merchant) => merchant.currency));
   const currencies = book.items.filter((item) => currencyIds.has(item.id));

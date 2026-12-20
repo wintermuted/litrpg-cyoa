@@ -2,14 +2,27 @@ import { useEffect, useRef, useState } from 'react';
 import { checkSave, type BookDef, type GameState } from '@litrpg-cyoa/engine';
 import { SLOTS, deleteSave, readSave, writeSave } from './storage';
 
+/** Props for {@link SaveMenu}. */
 interface Props {
+  /** The book being played, whose saves are listed. */
   book: BookDef;
+  /** The game to save or export, or `null` when there is none, which turns off saving. */
   state: GameState | null;
+  /**
+   * Called when the user loads a slot or imports a file that passes the save check, with the
+   * checked state and a note to show the user, such as that the save was updated for a newer
+   * version of the book.
+   */
   onLoad: (state: GameState, warning?: string) => void;
+  /** Called when the user closes the menu, presses Escape, or loads a save. */
   onClose: () => void;
 }
 
-/** Slot data is unvalidated, so only show the last move if it looks like one. */
+/**
+ * Returns the text of the last journal entry in a saved game, or `undefined` if there is none.
+ *
+ * Slot data is unvalidated, so this only returns the text if it looks like a journal entry.
+ */
 function lastMove(state: GameState): string | undefined {
   const journal: unknown = state.journal;
   if (!Array.isArray(journal)) return undefined;
@@ -17,6 +30,10 @@ function lastMove(state: GameState): string | undefined {
   return typeof text === 'string' ? text : undefined;
 }
 
+/**
+ * Shows a dialog that lets the user save to, load from and delete the book's save slots, and
+ * export or import a save as a JSON file. Saving writes to local storage.
+ */
 export function SaveMenu({ book, state, onLoad, onClose }: Props) {
   const [, setRevision] = useState(0);
   const [message, setMessage] = useState('');

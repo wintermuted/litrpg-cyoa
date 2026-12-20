@@ -7,20 +7,34 @@ import {
   type GameState,
 } from '@litrpg-cyoa/engine';
 
+/** The save slot the reader writes after every move. */
 export const AUTOSAVE = 'auto';
+/** The save slot that keeps a copy of an autosave that couldn't be restored. */
 export const AUTOSAVE_BACKUP = 'auto-backup';
+/** The manual save slots, in the order they are shown. */
 export const SLOTS = ['1', '2', '3'];
+/** The most undo steps kept in a save. */
 export const MAX_UNDO = 50;
+/** The largest saved undo history, in bytes of UTF-8 JSON. */
 export const MAX_UNDO_BYTES = 512 * 1024;
 
+/** A book save as stored in local storage. */
 export interface SaveEnvelope {
+  /** When the save was written, as an ISO 8601 timestamp. */
   savedAt: string;
+  /** The saved game. Unvalidated until passed through `checkSave`. */
   state: GameState;
+  /** Earlier states for undo, oldest first. Left out when no history was saved. */
   undo?: GameState[];
 }
 
+/** Returns the local storage key for a book's save slot or ending collection. */
 const key = (slug: string, slot: string) => `litrpg-cyoa:${slug}:${slot}`;
 
+/**
+ * Returns the newest undo states that fit within {@link MAX_UNDO} steps and
+ * {@link MAX_UNDO_BYTES}, dropping the oldest first. Doesn't change `history`.
+ */
 export function boundUndo(history: GameState[]): GameState[] {
   const bounded = history.slice(-MAX_UNDO);
   while (
@@ -31,6 +45,13 @@ export function boundUndo(history: GameState[]): GameState[] {
   return bounded;
 }
 
+/**
+ * Returns the valid states from saved undo data, bounded like {@link boundUndo}. Invalid or
+ * damaged entries are dropped one by one.
+ *
+ * @param book - The book the states belong to.
+ * @param data - The saved undo history. Anything other than an array gives no history.
+ */
 export function restoreUndo(book: BookDef, data: unknown): GameState[] {
   if (!Array.isArray(data)) return [];
   const valid: GameState[] = [];
@@ -45,7 +66,13 @@ export function restoreUndo(book: BookDef, data: unknown): GameState[] {
   return boundUndo(valid);
 }
 
-/** Save state and undo together so a partial write can never attach history to another run. */
+/**
+ * Writes the autosave, with state and undo together so a partial write can never attach
+ * history to another run. Falls back to saving without undo if the full save doesn't fit.
+ *
+ * @returns A notice to show the reader if undo or the whole save could not be stored, otherwise
+ *   `undefined`.
+ */
 export function writeAutosave(
   slug: string,
   state: GameState,
@@ -59,6 +86,14 @@ export function writeAutosave(
   return 'Could not autosave to browser storage. Your run and undo history are available for this visit only. Export a save before closing.';
 }
 
+/**
+ * Creates an autosaver for a book whose latest storage error can be watched with
+ * `useSyncExternalStore`.
+ *
+ * @returns An object with `write`, which autosaves a state and its undo history, and
+ *   `subscribe` and `getSnapshot`, which report the notice from the last write, or `undefined`
+ *   when it succeeded.
+ */
 export function createAutosaver(slug: string) {
   let error: string | undefined;
   const listeners = new Set<() => void>();
@@ -79,11 +114,15 @@ export function createAutosaver(slug: string) {
   };
 }
 
+/** The endings a reader has found in a book. */
 interface EndingCollection {
+  /** The passage ids of the endings found. */
   ids: string[];
+  /** A notice to show when the collection couldn't be read or saved. Left out otherwise. */
   error?: string;
 }
 
+/** Returns the endings found in a book, from local storage. */
 export function readEndings(slug: string): EndingCollection {
   try {
     const raw = localStorage.getItem(key(slug, 'endings'));
@@ -102,6 +141,15 @@ export function readEndings(slug: string): EndingCollection {
   }
 }
 
+/**
+ * Adds endings to a book's collection and saves it to local storage. When the stored collection
+ * is damaged it is left alone and the error is returned.
+ *
+ * @param slug - The book's slug.
+ * @param passage - The ending just reached.
+ * @param known - Endings already known this visit, saved too in case storage was unavailable.
+ * @returns The updated collection.
+ */
 export function recordEnding(slug: string, passage: string, known: string[]): EndingCollection {
   const saved = readEndings(slug);
   const ids = [...new Set([...saved.ids, ...known, passage])];
@@ -114,6 +162,15 @@ export function recordEnding(slug: string, passage: string, known: string[]): En
   }
 }
 
+/**
+ * Writes a book save to a slot in local storage.
+ *
+ * @param slug - The book's slug.
+ * @param slot - The slot to write, such as {@link AUTOSAVE} or one of {@link SLOTS}.
+ * @param state - The game to save.
+ * @param undo - The undo history to save with it. Defaults to none.
+ * @returns Whether the save was written.
+ */
 export function writeSave(
   slug: string,
   slot: string,
@@ -129,7 +186,11 @@ export function writeSave(
   }
 }
 
-/** Returns raw, unvalidated save data. Pass `state` through checkSave() before using it. */
+/**
+ * Returns raw, unvalidated save data. Pass `state` through checkSave() before using it.
+ *
+ * @returns The save, or `null` when the slot is empty, unreadable or has no state.
+ */
 export function readSave(slug: string, slot: string): SaveEnvelope | null {
   try {
     const raw = localStorage.getItem(key(slug, slot));
@@ -141,6 +202,13 @@ export function readSave(slug: string, slot: string): SaveEnvelope | null {
   }
 }
 
+/**
+ * Returns a book's progress for the library card, from its saves and ending collection.
+ *
+ * @returns The run to resume (the autosave, or else the newest unfinished save), whether a save
+ *   couldn't be used, the endings `found` out of `total`, and a storage `error`, if any. Kids'
+ *   books only check the autosave and have no ending counts.
+ */
 export function readLibraryProgress(book: BookDef) {
   const runs: { slot: string; state: GameState; savedAt: string }[] = [];
   let unavailableSave = false;
@@ -178,6 +246,7 @@ export function readLibraryProgress(book: BookDef) {
   };
 }
 
+/** Deletes a book's save slot from local storage. Does nothing if storage is unavailable. */
 export function deleteSave(slug: string, slot: string): void {
   try {
     localStorage.removeItem(key(slug, slot));
@@ -186,25 +255,40 @@ export function deleteSave(slug: string, slot: string): void {
   }
 }
 
-// Campaign saves live under their own prefix so they never collide with book saves.
+/**
+ * Returns the local storage key for a campaign save slot. Campaign saves live under their own
+ * prefix so they never collide with book saves.
+ */
 const campaignKey = (slug: string, slot: 'auto' | 'backup') =>
   `litrpg-cyoa:campaign:${slug}:${slot}`;
 
+/** A campaign save as stored in local storage. */
 export interface CampaignEnvelope {
+  /** When the save was written, as an ISO 8601 timestamp. */
   savedAt: string;
+  /** The campaign progress. */
   save: CampaignSave;
-  /** Undo history for the adventure in progress. */
+  /** Undo history for the adventure in progress. Left out when it couldn't be saved. */
   undo?: GameState[];
 }
 
+/** The result of {@link readCampaign}. */
 export interface CampaignLoad {
+  /** The validated campaign progress, or `null` when there is none to use. */
   save: CampaignSave | null;
+  /** The undo history for the adventure in progress, or empty. */
   undo: GameState[];
+  /** A message to show the reader about the load. Left out when there is nothing to say. */
   notice?: string;
   /** A stored save exists but could not be used; it has been copied to a backup. */
   unavailable?: boolean;
 }
 
+/**
+ * Writes a campaign envelope, or a damaged value being backed up, to a slot in local storage.
+ *
+ * @returns Whether it was written.
+ */
 function writeCampaignEnvelope(
   slug: string,
   slot: 'auto' | 'backup',
@@ -233,7 +317,13 @@ export function writeCampaign(
   return 'Could not save your campaign to browser storage. Progress is available for this visit only.';
 }
 
-/** Reads and validates the campaign autosave. Damaged saves are copied to a backup slot. */
+/**
+ * Reads and validates the campaign autosave. Damaged saves are copied to a backup slot unless
+ * the `backup` option is `false`; it defaults to `true`.
+ *
+ * @param campaign - The campaign to load.
+ * @param books - The compiled books, used to validate the save and its undo history.
+ */
 export function readCampaign(
   campaign: CampaignDef,
   books: BookDef[],
@@ -281,6 +371,7 @@ export function readCampaign(
   };
 }
 
+/** Deletes a campaign's autosave from local storage. Does nothing if storage is unavailable. */
 export function deleteCampaign(slug: string): void {
   try {
     localStorage.removeItem(campaignKey(slug, 'auto'));
@@ -289,6 +380,13 @@ export function deleteCampaign(slug: string): void {
   }
 }
 
+/**
+ * Returns a campaign's progress for the library card, without backing up a damaged save.
+ *
+ * @returns Whether it was `started`, whether the save is `unavailable`, the `current`
+ *   adventure, and how many visible adventures are `completed` or `closed` out of `total`.
+ *   Hidden adventures count only once they are available or completed.
+ */
 export function readCampaignProgress(campaign: CampaignDef, books: BookDef[]) {
   const { save, unavailable } = readCampaign(campaign, books, { backup: false });
   const visible = campaign.adventures.filter((adventure) => {

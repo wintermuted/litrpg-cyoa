@@ -15,7 +15,17 @@ const ROW_H = 64;
 const PAD = 18;
 const LINK_H = 28;
 
-type NodePosition = { x: number; y: number; height: number; enemy?: EnemyDef };
+/** Where a passage is drawn on the story map. */
+type NodePosition = {
+  /** The left edge of the passage box, in SVG pixels. */
+  x: number;
+  /** The top edge of the passage box, in SVG pixels. */
+  y: number;
+  /** The height of the passage box plus its test fight link, if any, in SVG pixels. */
+  height: number;
+  /** The enemy fought in the passage, shown with a test fight link. None when unset. */
+  enemy?: EnemyDef;
+};
 
 const TONE: Record<MapEdgeKind, 'neutral' | 'good' | 'bad' | 'flee'> = {
   choice: 'neutral',
@@ -27,17 +37,25 @@ const TONE: Record<MapEdgeKind, 'neutral' | 'good' | 'bad' | 'flee'> = {
   flee: 'flee',
 };
 
+/** Returns `text` shortened to at most `length` characters, ending with an ellipsis if cut. */
 const clip = (text: string, length: number) =>
   text.length > length ? `${text.slice(0, length - 1)}…` : text;
 
-/** Author-only graph of passages and outcomes. Clicking a passage uses the normal playtest jump. */
+/**
+ * Shows authors a graph of a book's passages and the outcomes that link them, with the current
+ * and visited passages highlighted. Selecting a passage uses the normal playtest jump. Scrolls the
+ * current passage into view when it changes or the map opens.
+ */
 export function StoryMap({
   book,
   state,
   onJump,
 }: {
+  /** The book whose passages to show. */
   book: BookDef;
+  /** The current game, used to mark the current and visited passages. */
   state: GameState;
+  /** Called when the user selects a passage, with its id. */
   onJump: (passageId: string) => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);

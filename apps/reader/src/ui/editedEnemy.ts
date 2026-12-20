@@ -16,6 +16,11 @@ import {
 const ENEMY_PARAM = 'edit';
 const MAX_TOKEN_LENGTH = 2048;
 
+/**
+ * Returns the authored fields of an enemy that an edited fight link carries, leaving out its id,
+ * stock template and level, and any empty optional fields. Dice damage is written as text, such
+ * as `1d8+1`.
+ */
 export function authoredEnemyStats(enemy: EnemyDef) {
   const {
     name,
@@ -47,6 +52,17 @@ export function authoredEnemyStats(enemy: EnemyDef) {
   };
 }
 
+/**
+ * Returns the Battler link for a practice fight against an enemy from the live enemy editor. The
+ * enemy is stored in the link as URL-safe base64 JSON.
+ *
+ * @param enemy - The edited enemy.
+ * @param source - The book that provides the player character, or {@link STOCK_CHARACTER}.
+ * @param origin - The id of the player's origin. Leave it out for the default character.
+ * @param character - A custom practice character. Leave it out, or pass the default character,
+ *   to fight as `source`'s character.
+ * @returns The link, or `undefined` when the enemy is too large to fit in it.
+ */
 export function editedFightHref(
   enemy: EnemyDef,
   source: BookDef,
@@ -67,7 +83,15 @@ export function editedFightHref(
   return `#/battler/fight?${params}`;
 }
 
-/** Undefined means an ordinary fight; null means the edited fight URL is invalid. */
+/**
+ * Reads an edited-enemy fight from the query parameters of a Battler fight link.
+ *
+ * @param params - The link's query parameters.
+ * @param books - The books the player character can come from.
+ * @returns The enemy, the book providing the player character, the origin and any custom
+ *   practice character; `undefined` when the link isn't an edited fight; or `null` when the
+ *   edited fight URL is invalid or its book or origin is unavailable.
+ */
 export function decodeEditedFight(params: URLSearchParams, books: readonly BookDef[]) {
   const tokens = params.getAll(ENEMY_PARAM);
   if (!tokens.length) return undefined;

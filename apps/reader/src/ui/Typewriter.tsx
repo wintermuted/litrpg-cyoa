@@ -1,15 +1,28 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
+/** The speed at which {@link Typewriter} reveals text, in characters per second. */
 export const CHARS_PER_SECOND = 80;
 
-type Run = { node: Text; text: string };
+/** A text node of the passage and the full text it shows once revealed. */
+type Run = {
+  /** The text node whose content is revealed. */
+  node: Text;
+  /** The node's full text from the author HTML. */
+  text: string;
+};
 
-/** Total characters revealed after `elapsedMs`, never exceeding `total`. */
+/**
+ * Returns the total characters revealed after `elapsedMs` milliseconds, never exceeding `total`.
+ * Defaults to {@link CHARS_PER_SECOND} when `cps` is left out.
+ */
 export function revealedCount(elapsedMs: number, total: number, cps = CHARS_PER_SECOND) {
   return Math.min(total, Math.max(0, Math.floor((elapsedMs * cps) / 1000)));
 }
 
-/** Writes the first `count` characters across text runs in document order. */
+/**
+ * Writes the first `count` characters across text runs in document order, and empties the rest.
+ * Only touches nodes whose text changes.
+ */
 export function applyReveal(runs: Run[], count: number) {
   let left = count;
   for (const run of runs) {
@@ -21,16 +34,20 @@ export function applyReveal(runs: Run[], count: number) {
 }
 
 /**
- * Renders author HTML and reveals its text character by character, keeping the markup
- * intact. Screen readers get the full passage immediately via a hidden copy.
+ * Shows author HTML and reveals its text character by character, keeping the markup
+ * intact. Screen readers get the full passage immediately via a hidden copy. Clicking the
+ * passage shows all of it at once. The reveal restarts when `html` changes.
  */
 export function Typewriter({
   html,
   skip,
   onDone,
 }: {
+  /** The passage HTML to show. It is trusted and inserted without sanitizing. */
   html: string;
+  /** Whether to show the whole passage at once. Changing it to `true` finishes the reveal. */
   skip: boolean;
+  /** Called once per `html` when the whole passage is shown, by the reveal, a click or `skip`. */
   onDone: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);

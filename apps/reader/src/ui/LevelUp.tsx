@@ -1,6 +1,13 @@
 import { useState } from 'react';
 import type { BookDef, GameState } from '@litrpg-cyoa/engine';
 
+/**
+ * Lets the user spend stat points after leveling up, one point at a time, without going over a
+ * stat's maximum.
+ *
+ * `onConfirm` is called with the points added to each stat by id, and `onClose` when the user
+ * chooses to spend the points later.
+ */
 export function LevelUp({
   book,
   state,

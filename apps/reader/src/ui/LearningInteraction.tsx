@@ -7,9 +7,11 @@ import { SpellTiles } from './SpellTiles';
 const HINT_LEADS = ['Good try! Here’s a clue:', 'You’re getting closer! Another clue:'];
 
 /**
- * Plays the passage's learning interaction. Retries happen in place, and after the
- * demonstration the same component offers the shared continuation. Key it by passage
- * so a new interaction starts with empty answers.
+ * Lets the user play the passage's learning interaction: building a word from letter tiles or
+ * answering a counting sum. Shows a clue after a wrong answer and, once the answer is revealed,
+ * the worked solution and the shared continuation. Retries happen in place. Key it by passage
+ * so a new interaction starts with empty answers. Renders nothing when the scene has no
+ * learning interaction.
  */
 export function LearningInteraction({
   book,
@@ -17,9 +19,13 @@ export function LearningInteraction({
   onAnswer,
   onContinue,
 }: {
+  /** The book being played, used to look up feedback for the interaction. */
   book: BookDef;
+  /** The current game, whose scene holds the learning interaction. */
   state: GameState;
+  /** Called when the user submits an answer: the spelled word, or the number for a sum. */
   onAnswer: (answer: string | number) => void;
+  /** Called when the user continues the story after the solution is revealed. */
   onContinue: () => void;
 }) {
   const learning = state.scene.learning;

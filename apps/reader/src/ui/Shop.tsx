@@ -1,5 +1,11 @@
 import type { BookDef, GameState } from '@litrpg-cyoa/engine';
 
+/**
+ * Lets the user buy and sell items at the current scene's merchant. Shows nothing when the
+ * scene has no shop or a fight is in progress.
+ *
+ * `onTrade` is called with `buy` or `sell` and the item's id.
+ */
 export function Shop({
   book,
   state,

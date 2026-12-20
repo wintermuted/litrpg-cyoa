@@ -80,15 +80,31 @@ import { decodeEditedFight } from './editedEnemy';
 
 const NO_STOCK_ENEMIES: readonly StockEnemy[] = [];
 const RECORDS_WARNING = 'Battler records could not be saved to this browser.';
+/** The saved Gauntlet totals and best run. */
 type GauntletRecords = BattlerRecords['gauntlet'];
 
-type Opponent = { book: BookDef; enemy: EnemyDef; stock?: StockEnemy; template?: StockEnemy };
+/** An enemy in the Battler's bestiary, with the book whose character fights it. */
+type Opponent = {
+  /** The enemy's book, or {@link STOCK_CHARACTER} for stock enemies. */
+  book: BookDef;
+  /** The enemy as authored, or a stock enemy at level 1. */
+  enemy: EnemyDef;
+  /** The stock template, for a stock enemy. Left out for story enemies. */
+  stock?: StockEnemy;
+  /** The stock template a story enemy is based on. Left out when it doesn't have one. */
+  template?: StockEnemy;
+};
 
+/**
+ * Returns the opponent's enemy at a level. Story enemies without a stock template ignore the
+ * level and keep their authored stats.
+ */
 function practiceEnemy({ enemy, stock, template }: Opponent, level: number) {
   if (stock && level !== 1) return scaleEnemy(stock, level);
   return template ? scaleStoryEnemy(enemy, template, level) : enemy;
 }
 
+/** Returns the key the practice record for an opponent at a level and origin is stored under. */
 function opponentRecordKey({ book, enemy, stock }: Opponent, level: number, origin?: string) {
   return practiceRecordKey(
     book.slug,
@@ -99,17 +115,24 @@ function opponentRecordKey({ book, enemy, stock }: Opponent, level: number, orig
   );
 }
 
+/** Returns a one-line summary of a practice record, or "Not yet fought" when there is none. */
 function practiceSummary(record?: PracticeRecord) {
   if (!record) return 'Not yet fought';
   return `${record.fights} ${record.fights === 1 ? 'fight' : 'fights'} · ${record.wins} ${record.wins === 1 ? 'win' : 'wins'} · ${record.losses} ${record.losses === 1 ? 'loss' : 'losses'} · ${record.escapes} ${record.escapes === 1 ? 'escape' : 'escapes'}`;
 }
 
+/** Returns a one-line summary of the best Gauntlet run, or a placeholder when there is none. */
 function bestRunSummary(best: GauntletRecords['best']) {
   return best
     ? `Best run: ${best.wins}/${GAUNTLET_FIGHTS} wins · ${best.rounds} ${best.rounds === 1 ? 'round' : 'rounds'} · Seed ${best.seed}`
     : 'No Gauntlet record yet.';
 }
 
+/**
+ * Shows the Battler: the bestiary home screen, or, when there are fight parameters, a practice
+ * fight, group fight, edited-enemy fight or Gauntlet run. Saves practice and Gauntlet records to
+ * local storage.
+ */
 export function BattlerPage({
   books,
   stockEnemies = NO_STOCK_ENEMIES,
@@ -118,11 +141,17 @@ export function BattlerPage({
   battleRevision = 0,
   showBalanceLab = false,
 }: {
+  /** The books whose enemies appear in the bestiary. */
   books: BookDef[];
+  /** The stock bestiary, also used for the Gauntlet. Defaults to none. */
   stockEnemies?: readonly StockEnemy[];
+  /** The player for fight music and sound effects. Leave it out for silent fights. */
   audio?: AudioPlayer;
+  /** The query parameters of a fight link. Leave it out to show the home screen. */
   battleParams?: URLSearchParams;
+  /** A number that restarts the current fight when it changes. Defaults to `0`. */
   battleRevision?: number;
+  /** Whether to link to the Balance lab and live enemy editor. Defaults to `false`. */
   showBalanceLab?: boolean;
 }) {
   const entries = useMemo<Opponent[]>(() => {
@@ -627,11 +656,17 @@ export function BattlerPage({
   );
 }
 
+/**
+ * Lets the user customize the stats, items, skills and weapon element of the practice character
+ * used against stock enemies.
+ */
 export function PracticeCharacterEditor({
   character,
   onChange,
 }: {
+  /** The character being edited. */
   character: PracticeCharacter;
+  /** Called with the updated character whenever the user changes a setting or resets it. */
   onChange: (character: PracticeCharacter) => void;
 }) {
   return (
@@ -712,6 +747,7 @@ export function PracticeCharacterEditor({
   }
 }
 
+/** Shows the Gauntlet's rules and records, with a link that starts a run with a random seed. */
 function GauntletEntry({ records }: { records: GauntletRecords }) {
   const [seed] = useState(randomSeed);
   return (
@@ -735,14 +771,29 @@ function GauntletEntry({ records }: { records: GauntletRecords }) {
   );
 }
 
-type GauntletProgress = { totals: GauntletTotals; carry?: GauntletCarry };
+/** How far a Gauntlet run has got. */
+type GauntletProgress = {
+  /** The run's totals so far. */
+  totals: GauntletTotals;
+  /** The player's state from the last fight. Left out before the first fight. */
+  carry?: GauntletCarry;
+};
+/** The current Gauntlet fight, as passed to {@link BattleScreen}. */
 type GauntletStage = GauntletProgress & {
+  /** The run's seed. */
   seed: number;
+  /** The best run before this one, or `null` if there is none. */
   best: GauntletRecords['best'];
+  /**
+   * Called when the run ends, by defeat or by winning every fight, with its final totals.
+   * Returns whether the run is a new best.
+   */
   onFinish: (totals: GauntletTotals) => boolean;
+  /** Called when the player picks a reward, with the totals and the state for the next fight. */
   onReward: (totals: GauntletTotals, carry: GauntletCarry) => void;
 };
 
+/** Shows a Gauntlet run, one fight at a time. */
 function GauntletRun({
   seed,
   stockEnemies,
@@ -751,11 +802,17 @@ function GauntletRun({
   recordsError,
   onFinish,
 }: {
+  /** The run's seed, which picks the opponents and the dice. */
   seed: number;
+  /** The stock enemies the opponents are drawn from. Must not be empty. */
   stockEnemies: readonly StockEnemy[];
+  /** The player for fight music and sound effects. Leave it out for silent fights. */
   audio?: AudioPlayer;
+  /** The best run before this one, or `null` if there is none. */
   best: GauntletRecords['best'];
+  /** Whether to warn that records couldn't be saved. */
   recordsError: boolean;
+  /** Called when the run ends. See {@link GauntletStage}. */
   onFinish: GauntletStage['onFinish'];
 }) {
   const opponents = useMemo(() => gauntletOpponents(stockEnemies, seed), [stockEnemies, seed]);
@@ -780,6 +837,10 @@ function GauntletRun({
   );
 }
 
+/**
+ * Shows the practice character, the chosen opponent's stats, the player's practice record
+ * against it, estimated odds and a button that starts the fight.
+ */
 export function BattleSetup({
   source,
   enemy,
@@ -790,14 +851,21 @@ export function BattleSetup({
   fought = false,
   record,
 }: {
+  /** The book that provides the player character, or the stock character for stock enemies. */
   source: BookDef;
+  /** The opponent, scaled to the chosen level. */
   enemy: EnemyDef;
+  /** The story enemy as authored, used for the fight link. Defaults to `enemy`. */
   authoredEnemy?: EnemyDef;
+  /** The id of the player's origin, or `''` for the default character. */
   origin: string;
+  /** Whether the opponent is a stock enemy rather than a story enemy. */
   stock: boolean;
+  /** A custom practice character. Leave it out to fight as `source`'s character. */
   character?: PracticeCharacter;
   /** Elemental weaknesses stay hidden until the opponent has been fought. */
   fought?: boolean;
+  /** The practice record against this opponent. Leave it out when it hasn't been fought. */
   record?: PracticeRecord;
 }) {
   const book = useMemo(
@@ -887,11 +955,14 @@ export function BattleSetup({
   );
 }
 
+/** Shows estimated win, loss and unfinished rates and the average fight length. */
 export function BattleOdds({
   odds,
   heading = true,
 }: {
+  /** The estimate to show, from `estimatePracticeOdds`. */
   odds: ReturnType<typeof estimatePracticeOdds>;
+  /** Whether to show the "Estimated battle odds" heading. Defaults to `true`. */
   heading?: boolean;
 }) {
   return (
@@ -927,15 +998,23 @@ export function BattleOdds({
   );
 }
 
+/**
+ * Shows the result of a finished Gauntlet fight: the reward choice after a win, or the run's
+ * final totals once it is over.
+ */
 function GauntletResult({
   stage,
   fight,
   enemy,
   newBest,
 }: {
+  /** The Gauntlet stage the fight belongs to. */
   stage: GauntletStage;
+  /** The game state after the fight ended. */
   fight: GameState;
+  /** The opponent. */
   enemy: EnemyDef;
+  /** Whether the finished run is a new best. */
   newBest: boolean;
 }) {
   const won = fight.scene.passageId === 'victory';
@@ -996,6 +1075,10 @@ function GauntletResult({
   );
 }
 
+/**
+ * Shows a practice fight's seed with a button that copies a link to the same fight. Replaces the
+ * current history entry so the address bar holds that link.
+ */
 function PracticeSeed({ seed, query }: { seed: number; query: string }) {
   const [message, setMessage] = useState('');
   const params = new URLSearchParams(query);
@@ -1028,6 +1111,7 @@ function PracticeSeed({ seed, query }: { seed: number; query: string }) {
   );
 }
 
+/** Shows statistics about a finished practice fight, such as hit rate and damage dealt. */
 function FightStats({ report }: { report: CombatReport }) {
   const stats = summarizeFight(report);
   const hitRate = stats.attacks
@@ -1061,6 +1145,10 @@ function FightStats({ report }: { report: CombatReport }) {
   );
 }
 
+/**
+ * Shows a practice or Gauntlet fight and its result, and plays its music and sound effects.
+ * Practice fights can be replayed with the same or new dice.
+ */
 function BattleScreen({
   source,
   enemy,
@@ -1073,15 +1161,31 @@ function BattleScreen({
   recordsError,
   onPracticeFinish,
 }: {
+  /** The book that provides the player character. Ignored in the Gauntlet. */
   source: BookDef;
+  /** The opponent, or the main opponent of a group. */
   enemy: EnemyDef;
+  /** The enemies fought alongside `enemy`. Leave it out for a solo fight. */
   companions?: readonly EnemyDef[];
+  /** The id of the player's origin. Leave it out for the default character. */
   origin?: string;
+  /** Called to change the new game state before the fight starts, such as to equip a weapon. */
   prepare?: (state: GameState) => void;
+  /** The player for fight music and sound effects. Leave it out for silent fights. */
   audio?: AudioPlayer;
+  /** The Gauntlet fight this is. Leave it out for a practice fight. */
   gauntlet?: GauntletStage;
+  /**
+   * The practice fight's seed and fight link query, for the seed display and rematches. The seed
+   * is random when left out. Leave `practice` out in the Gauntlet.
+   */
   practice?: { seed?: number; query: string };
+  /** Whether to warn that records couldn't be saved. */
   recordsError: boolean;
+  /**
+   * Called when a practice fight ends, with its outcome, the rounds it took and the player's
+   * remaining health.
+   */
   onPracticeFinish?: (outcome: PracticeOutcome, rounds: number, health: number) => void;
 }) {
   const isGauntlet = !!gauntlet;

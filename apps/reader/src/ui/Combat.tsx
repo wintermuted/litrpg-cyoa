@@ -34,9 +34,14 @@ import {
 /** Time for one health-bar step: the change preview, then the bar settling into it. */
 const BAR_STEP_MS = 1200;
 const NO_STEPS: readonly number[] = [];
-/** How long a finished fight stays on the battlefield before the outcome appears. */
+/** How long a finished fight stays on the battlefield before the outcome appears, in ms. */
 export const FINALE_MS = 3000;
 
+/**
+ * Returns a description of a status a skill or item inflicts on an enemy, with its duration
+ * and effect. Set `onHit` when the status only lands when a strike hits, to add an "On hit:"
+ * prefix.
+ */
 function describeInflict({ kind, rounds, amount }: CombatDebuff, onHit = false) {
   const detail =
     kind === 'stun'
@@ -47,6 +52,7 @@ function describeInflict({ kind, rounds, amount }: CombatDebuff, onHit = false) 
   return `${onHit ? 'On hit: ' : ''}Inflicts ${statusNames[kind]} on enemy (${rounds} ${rounds === 1 ? 'round' : 'rounds'}${detail})`;
 }
 
+/** Returns a description of a buff a skill or item grants, with its duration and benefit. */
 function describeBuff({ kind, rounds, amount }: CombatBuff) {
   const benefit =
     kind === 'strengthened'
@@ -57,6 +63,7 @@ function describeBuff({ kind, rounds, amount }: CombatBuff) {
   return `Grants ${statusNames[kind]} (${rounds} ${rounds === 1 ? 'round' : 'rounds'}, ${benefit})`;
 }
 
+/** Returns what a combat item does, such as healing, curing or inflicting, joined by ` · `. */
 function describeCombatItem({ heal, cures, inflicts, buffs }: ItemDef) {
   const effects: string[] = [];
   if (heal) effects.push(`Heals ${heal} HP`);
@@ -71,6 +78,10 @@ function describeCombatItem({ heal, cures, inflicts, buffs }: ItemDef) {
   return effects.join(' · ');
 }
 
+/**
+ * Returns what a skill does, effect by effect and joined by ` · `, including the element its
+ * strike deals with the player's current gear.
+ */
 function describeSkill(book: BookDef, state: GameState, skill: SkillDef) {
   const effects = skillEffects(skill);
   const strikes = effects.some(({ kind }) => kind === 'strike');
@@ -97,12 +108,23 @@ function describeSkill(book: BookDef, state: GameState, skill: SkillDef) {
     .join(' · ');
 }
 
+/**
+ * Returns the player's maximum health: the `hp` stat's maximum, else its default, else the
+ * current health, and never less than 1.
+ */
 function maxHealthOf(book: BookDef, state: GameState) {
   const health = book.stats.find((stat) => stat.id === 'hp');
   return Math.max(1, health?.max ?? health?.default ?? state.stats.hp);
 }
 
-/** Player health after each heal or hit, in the order they happened. */
+/**
+ * Returns the player's health after each heal or hit, in the order they happened.
+ *
+ * @param start - The player's health before the events.
+ * @param events - The battle events, of which only heals and damage to the player count.
+ * @param max - The player's maximum health, which heals don't go past.
+ * @returns One value per heal or hit, never below 0. Empty if there were none.
+ */
 export function healthSteps(start: number, events: readonly CombatEvent[], max: number) {
   const steps: number[] = [];
   let hp = start;
@@ -119,11 +141,26 @@ export function healthSteps(start: number, events: readonly CombatEvent[], max: 
   return steps;
 }
 
-export type CombatFinale = { previous: GameState; state: GameState };
+/** A fight that just finished, kept on screen while its last round plays out. */
+export type CombatFinale = {
+  /** The last game state of the fight, before the action that ended it. */
+  previous: GameState;
+  /**
+   * The battlefield to show: `previous` with everyone's final health, the new inventory and
+   * the closing log.
+   */
+  state: GameState;
+};
 
 /**
  * Keeps a just-finished fight on the battlefield for a moment, so the final blow,
  * health bars and enemy knockout play out before the outcome replaces it.
+ *
+ * Skipped when the browser asks for reduced motion.
+ *
+ * @param book - The book being played.
+ * @param state - The current game state, or `undefined` before a game starts.
+ * @returns The finale to show for {@link FINALE_MS} after a fight ends, or `undefined`.
  */
 export function useCombatFinale(book: BookDef, state: GameState | undefined) {
   const [last, setLast] = useState(state?.combat ? state : undefined);
@@ -193,7 +230,7 @@ export function useCombatFinale(book: BookDef, state: GameState | undefined) {
   return finale;
 }
 
-/** The player's portrait, or a lettered badge when the book has none. */
+/** Shows the player's portrait, or the first letter of their name when the book has none. */
 export function PlayerAvatar({ portrait, name }: { portrait?: string; name: string }) {
   return portrait ? (
     <img
@@ -210,6 +247,7 @@ export function PlayerAvatar({ portrait, name }: { portrait?: string; name: stri
   );
 }
 
+/** Shows the battlefield background image behind the combatants. */
 export function CombatBackdrop() {
   return (
     <img
@@ -223,10 +261,12 @@ export function CombatBackdrop() {
 }
 
 /**
- * Health bar that previews a change before settling: damage leaves a highlighted
+ * Shows a health bar that previews a change before settling: damage leaves a highlighted
  * trail that then drains, and healing shows the gain before the fill catches up.
- * `steps` are intermediate values (a heal, then a hit) played one after another;
- * `from` starts a newly mounted bar at an earlier value and animates to `value`.
+ * `steps` are intermediate values (a heal, then a hit) played one after another, each
+ * {@link BAR_STEP_MS} apart; `from` starts a newly mounted bar at an earlier value and
+ * animates to `value`. `tone` picks the enemy or player colors. With reduced motion, the bar
+ * skips the steps.
  */
 export function HealthBar({
   label,
@@ -296,6 +336,14 @@ export function HealthBar({
   );
 }
 
+/**
+ * Shows a fight: each enemy with its health and statuses, the player's health and statuses,
+ * and the commands to pick a target, attack, defend, flee, use a skill or item, and open the
+ * combat log. Shows nothing when there is no fight or its enemy isn't in the book.
+ *
+ * `onAction` is called with the command the user picks. Attacks, skills and items that
+ * inflict a status are aimed at the selected enemy.
+ */
 export function CombatEncounter({
   book,
   state,
@@ -308,7 +356,7 @@ export function CombatEncounter({
   onAction: (action: CombatAction) => void;
   /** State before the latest action, for a battlefield mounted mid-change (the finale). */
   previous?: GameState;
-  /** The fight is over and only playing out; commands are disabled. */
+  /** Whether the fight is over and only playing out, which disables commands. Defaults to no. */
   ended?: boolean;
 }) {
   const [logOpen, setLogOpen] = useState(false);
@@ -620,7 +668,7 @@ const TOAST_MS = 3500;
 const TOAST_STAGGER_MS = 700;
 const MAX_TOASTS = 4;
 
-/** Lines added to a combat log since `previous`; a restarted log counts as all new. */
+/** Returns the lines added to a combat log since `previous`; a restarted log counts as all new. */
 export function newCombatLines(
   previous: readonly string[] | undefined,
   next: readonly string[] | undefined,
@@ -633,6 +681,7 @@ export function newCombatLines(
   return next.slice(continues ? previous.length : 0);
 }
 
+/** Shows a combatant's active statuses with the rounds left, or nothing when there are none. */
 function StatusBadges({ label, statuses }: { label: string; statuses?: CombatStatus[] }) {
   if (!statuses?.length) return null;
   return (
@@ -647,6 +696,11 @@ function StatusBadges({ label, statuses }: { label: string; statuses?: CombatSta
   );
 }
 
+/**
+ * Returns the class, with a leading space, that colors a combat toast by what its log line
+ * describes: a super effective, critical, resisted, fumbled or ability message. Returns an
+ * empty string for other lines.
+ */
 const toastTone = (text: string) =>
   text.endsWith(' (super effective).')
     ? ' combat-toast-weak'
@@ -665,6 +719,7 @@ const toastTone = (text: string) =>
  * Shows new combat log lines as short-lived toasts at the top of the screen and plays
  * on-screen animations for the battle events they describe. Stays mounted around the
  * encounter so closing lines (final blow, victory, XP) still appear after it closes.
+ * Set `announceInitial` to also show the lines already in the log when it mounts.
  */
 export function CombatFeedback({
   state,
@@ -722,6 +777,11 @@ export function CombatFeedback({
   );
 }
 
+/**
+ * Shows the fight's combat log, or the log of the fight that just ended, scrolled to the
+ * newest line. `compact` hides the heading and live announcements, for use inside the log
+ * panel. Shows nothing when there is no log.
+ */
 export function CombatLog({ state, compact = false }: { state: GameState; compact?: boolean }) {
   const listRef = useRef<HTMLOListElement>(null);
   const log = state.combat?.log ?? state.scene.combatLog;

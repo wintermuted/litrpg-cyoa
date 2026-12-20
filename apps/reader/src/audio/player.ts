@@ -4,9 +4,13 @@ import type { AudioSettings } from './audioSettings';
 const FADE = 1.5;
 const CUE_SPACING = 0.12;
 
+/** The music track that is playing. */
 interface Playing {
+  /** The track id in {@link MUSIC}. */
   track: string;
+  /** The looping source playing the track. */
   source: AudioBufferSourceNode;
+  /** The gain node that fades the track in and out. */
   gain: GainNode;
 }
 
@@ -24,6 +28,11 @@ export class AudioPlayer {
   private wanted: string | null = null;
   private settings: AudioSettings = { enabled: false, music: 0, effects: 0 };
 
+  /**
+   * Creates a player with sound turned off until {@link AudioPlayer.setSettings} is called.
+   *
+   * @param baseUrl - The URL prefix for audio file paths, ending in `/`.
+   */
   constructor(private readonly baseUrl: string) {}
 
   /** Call from user gestures so browsers that block autoplay can start the context. */
@@ -38,6 +47,10 @@ export class AudioPlayer {
     else this.unlock();
   };
 
+  /**
+   * Applies new sound settings: changes volumes, and starts or stops music to match.
+   * Turning sound off stops music at once and suspends the audio context.
+   */
   setSettings(settings: AudioSettings) {
     this.settings = settings;
     if (!settings.enabled) {
@@ -53,11 +66,18 @@ export class AudioPlayer {
     void this.syncMusic();
   }
 
+  /**
+   * Sets the music track to play, cross-fading from the current one. Plays only while sound
+   * is enabled.
+   *
+   * @param track - A track id in {@link MUSIC}, or `null` for silence. Unknown ids are silent.
+   */
   setMusic(track: string | null) {
     this.wanted = track;
     void this.syncMusic();
   }
 
+  /** Plays sound effects in order, slightly staggered, if sound is enabled. */
   play(cues: Cue[]) {
     if (!this.settings.enabled || !cues.length) return;
     const ctx = this.context();
@@ -73,6 +93,7 @@ export class AudioPlayer {
     });
   }
 
+  /** Stops music, stops listening for visibility changes and closes the audio context. */
   dispose() {
     this.stopMusic(0);
     document.removeEventListener('visibilitychange', this.onVisibility);

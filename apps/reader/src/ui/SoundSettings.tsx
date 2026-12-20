@@ -1,13 +1,20 @@
 import type { AudioSettings } from '../audio/audioSettings';
 import { FooterPopover } from './FooterPopover';
 
+/**
+ * Lets the user turn music and sound effects on or off and set their volumes, in a footer
+ * popover.
+ */
 export function SoundSettings({
   settings,
   error,
   onChange,
 }: {
+  /** The current audio settings. */
   settings: AudioSettings;
+  /** An audio error to show as an alert. Nothing is shown when unset. */
   error?: string;
+  /** Called when the user changes a setting, with the complete new settings. */
   onChange: (settings: AudioSettings) => void;
 }) {
   const volume = (key: 'music' | 'effects', label: string) => (

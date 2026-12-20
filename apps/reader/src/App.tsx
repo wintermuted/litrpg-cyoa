@@ -33,6 +33,12 @@ const generalCampaigns = campaigns.filter(
   (campaign) => !campaign.adventures.some((adventure) => kidsSlugs.has(adventure.book)),
 );
 
+/**
+ * Returns the current URL hash, updating on `hashchange`.
+ *
+ * @returns The `hash`, and a `revision` that goes up on every hash change, even back to the
+ *   same hash, so pages keyed on it remount.
+ */
 function useHash() {
   // Start parameters are consumed with replaceState; revisiting the same link must still remount.
   const [route, setRoute] = useState({ hash: window.location.hash, revision: 0 });
@@ -48,6 +54,11 @@ function useHash() {
   return route;
 }
 
+/**
+ * Shows the whole reader: the top bar, the page for the current hash route (library, kids'
+ * shelf, book, campaign, battler or delve) and the footer settings. Applies the reading
+ * settings to the document and owns the shared audio player and read-aloud voice.
+ */
 export function App() {
   const [preferences, setPreferences] = useState(readReadingSettings);
   const [kidsSkill, setKidsSkill] = useState(readKidsSkillLevel);

@@ -6,9 +6,15 @@ import {
 } from '@litrpg-cyoa/engine';
 import { STOCK_CHARACTER } from './practiceBattle';
 
+/** The URL query parameter that holds a custom practice character. */
 export const PRACTICE_CHARACTER_PARAM = 'pc';
 
-// Field order and skill bits are part of the v1 URL format.
+/**
+ * The editable stats and item quantities of a practice character, with their labels and allowed
+ * ranges.
+ *
+ * Field order and skill bits are part of the v1 URL format.
+ */
 export const PRACTICE_CHARACTER_FIELDS = [
   { key: 'hp', label: 'Maximum health', min: 1, max: 100 },
   { key: 'str', label: 'Strength', min: 0, max: 20 },
@@ -18,12 +24,20 @@ export const PRACTICE_CHARACTER_FIELDS = [
   { key: 'battle-tonic', label: 'Battle tonic', min: 0, max: 10 },
 ] as const;
 
+/** One entry of {@link PRACTICE_CHARACTER_FIELDS}. */
 type Field = (typeof PRACTICE_CHARACTER_FIELDS)[number];
+/**
+ * A customized practice character for stock fights: a value for each of
+ * {@link PRACTICE_CHARACTER_FIELDS}, plus starting skills and a weapon element.
+ */
 export type PracticeCharacter = Record<Field['key'], number> & {
+  /** The ids of the {@link PRACTICE_SKILLS} the character starts with. */
   skills: string[];
+  /** The element of the character's weapon. `physical` means no special weapon. */
   element: DamageElement;
 };
 
+/** The practice character that matches {@link STOCK_CHARACTER}, with no skills. */
 export const DEFAULT_PRACTICE_CHARACTER: PracticeCharacter = {
   hp: 10,
   str: 2,
@@ -35,6 +49,10 @@ export const DEFAULT_PRACTICE_CHARACTER: PracticeCharacter = {
   element: 'physical',
 };
 
+/**
+ * The skills a practice character can start with. Their order sets their bits in the URL
+ * format, so only add new skills at the end.
+ */
 export const PRACTICE_SKILLS: NonNullable<BookDef['skills']> = [
   {
     id: 'mend',
@@ -62,10 +80,15 @@ export const PRACTICE_SKILLS: NonNullable<BookDef['skills']> = [
   },
 ];
 
+/** Rounds a value towards zero and limits it to a field's allowed range. */
 export function clampPracticeField(value: number, { min, max }: Field) {
   return Math.min(max, Math.max(min, Math.trunc(value)));
 }
 
+/**
+ * Returns the v1 URL token for a practice character: the version, each field's clamped value,
+ * the skill bit mask and the element, joined with dots.
+ */
 function pack(character: PracticeCharacter) {
   const mask = PRACTICE_SKILLS.reduce(
     (bits, { id }, index) => (character.skills.includes(id) ? bits | (1 << index) : bits),
@@ -81,13 +104,24 @@ function pack(character: PracticeCharacter) {
 
 const DEFAULT_TOKEN = pack(DEFAULT_PRACTICE_CHARACTER);
 
-/** Default characters use the original URL, with no pc parameter. */
+/**
+ * Returns the URL token for a practice character.
+ *
+ * @returns The token, or `undefined` for the default character, which uses the original URL
+ *   with no `pc` parameter.
+ */
 export function encodePracticeCharacter(character: PracticeCharacter): string | undefined {
   const token = pack(character);
   return token === DEFAULT_TOKEN ? undefined : token;
 }
 
-/** Undefined means default; null means a malformed or unsupported customization. */
+/**
+ * Reads a custom practice character from the `pc` parameter of a fight URL. Out-of-range values
+ * are clamped.
+ *
+ * @returns The character; `undefined` when there is no `pc` parameter or it describes the
+ *   default character; or `null` when it is malformed or unsupported.
+ */
 export function decodePracticeCharacter(
   params: URLSearchParams,
 ): PracticeCharacter | null | undefined {
@@ -125,6 +159,13 @@ export function decodePracticeCharacter(
 
 const PRACTICE_WEAPON = 'practice-weapon';
 
+/**
+ * Returns a book whose player is the given practice character. A weapon of the character's
+ * element is added to the inventory unless the element is `physical`; use
+ * {@link equipPracticeWeapon} to equip it.
+ *
+ * @param character - The practice character. Leave it out to get {@link STOCK_CHARACTER}.
+ */
 export function practiceCharacterBook(character?: PracticeCharacter): BookDef {
   if (!character) return STOCK_CHARACTER;
   const { hp, str, dex, potion, antidote, 'battle-tonic': tonic, skills, element } = character;
@@ -152,6 +193,7 @@ export function practiceCharacterBook(character?: PracticeCharacter): BookDef {
   };
 }
 
+/** Equips the practice character's elemental weapon, if it has one. Changes `state` in place. */
 export function equipPracticeWeapon(state: GameState) {
   if (state.inventory[PRACTICE_WEAPON] > 0) state.equipment = PRACTICE_WEAPON;
 }

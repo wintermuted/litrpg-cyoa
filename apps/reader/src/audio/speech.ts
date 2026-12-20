@@ -1,18 +1,27 @@
+/** The read-aloud state that buttons show. */
 export interface ReadAloudSnapshot {
-  /** A built-in, on-device English voice is ready. */
+  /** Whether a built-in, on-device English voice is ready. */
   available: boolean;
-  /** Owner id of the button whose text is being read, if any. */
+  /** Owner id of the button whose text is being read, or `null` when nothing is being read. */
   speaking: string | null;
 }
 
+/** The parts of a speech synthesis voice that voice selection looks at. */
 type VoiceLike = Pick<SpeechSynthesisVoice, 'lang' | 'localService' | 'default'>;
 
+/** Returns a voice's language tag in lower case with `-` separators, such as `en-us`. */
 const language = (voice: VoiceLike) => voice.lang.toLowerCase().replace('_', '-');
 
 /**
  * Picks an English voice that runs on the device. Network voices are never used, so the
  * text a child hears is not sent anywhere. Stories are written in English, so other
  * languages are skipped even when they are the browser's preference.
+ *
+ * @param voices - The voices the browser offers.
+ * @param preferred - The user's preferred language tags, in order. English ones are tried
+ *   first, then `en-US` and `en-GB`. Defaults to none.
+ * @returns The chosen voice, preferring the browser's default voice for a language, or
+ *   `undefined` if no on-device English voice exists.
  */
 export function pickVoice<Voice extends VoiceLike>(
   voices: readonly Voice[],
@@ -37,6 +46,13 @@ export class ReadAloud {
   private snapshot: ReadAloudSnapshot;
   private watching = false;
 
+  /**
+   * Creates a read-aloud controller.
+   *
+   * @param synth - The speech engine. Defaults to the browser's.
+   * @param Utterance - The utterance class. Defaults to the browser's.
+   * @param languages - The user's preferred languages. Defaults to the browser's.
+   */
   constructor(
     private readonly synth: SpeechSynthesis | undefined = globalThis.speechSynthesis,
     private readonly Utterance:
@@ -47,8 +63,15 @@ export class ReadAloud {
     this.snapshot = { available: !!this.voice(), speaking: null };
   }
 
+  /** Returns the current state, as a stable object until the state changes. */
   readonly getSnapshot = () => this.snapshot;
 
+  /**
+   * Registers a listener called whenever the state changes, for `useSyncExternalStore`.
+   * Starts watching for the browser's voice list to load.
+   *
+   * @returns A function that removes the listener.
+   */
   readonly subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     if (!this.watching && this.synth?.addEventListener) {
@@ -62,6 +85,13 @@ export class ReadAloud {
     };
   };
 
+  /**
+   * Reads text aloud, cutting off anything already being read. Does nothing when no voice is
+   * available or the text is blank.
+   *
+   * @param text - The text to read.
+   * @param owner - An id for the button that asked, reported as `speaking` until reading ends.
+   */
   speak(text: string, owner: string) {
     const voice = this.voice();
     if (!voice || !this.synth || !this.Utterance || !text.trim()) return;

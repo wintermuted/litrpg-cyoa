@@ -1,14 +1,24 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import { ReadAloudButton, isReadAloud } from './ReadAloud';
 
+/** Props for {@link CountAnswer}. */
 export interface CountAnswerProps {
+  /** The number of objects in the first group. */
   left: number;
+  /** Whether the right group is added to the left one or taken away from it. */
   operator: '+' | '-';
+  /** The number of objects added, or taken away from the left group. */
   right: number;
+  /** The plural name of the objects to count, such as `apples`. Also picks their icon. */
   objects: string;
+  /** The largest answer the number pad accepts. It also limits how many digits can be entered. */
   max: number;
-  /** The answer a character is demonstrating; locks the number pad. */
+  /**
+   * The answer a character is demonstrating; locks the number pad. The user enters their own
+   * answer when unset.
+   */
   solution?: number;
+  /** Called when the user checks their answer, with the number they entered. */
   onSubmit: (answer: number) => void;
 }
 
@@ -38,21 +48,30 @@ const ICONS: Record<string, string> = {
   stone: '🪨',
 };
 
+/**
+ * Returns the emoji for the objects in a counting problem, matched on the last word of their
+ * name in singular or plural form, or a blue circle when there is no match.
+ */
 export function objectIcon(objects: string): string {
   const word = objects.trim().toLowerCase().split(/\s+/).pop() ?? '';
   const forms = [word, word.replace(/ies$/, 'y'), word.replace(/es$/, ''), word.replace(/s$/, '')];
   return forms.map((form) => ICONS[form]).find(Boolean) ?? '🔵';
 }
 
+/** Shows a group of objects to count, with the last `removed` of them marked as taken away. */
 function ObjectGroup({
   count,
   removed = 0,
   icon,
   label,
 }: {
+  /** The number of objects in the group. */
   count: number;
+  /** The number of objects shown as taken away, from the end. Defaults to `0`. */
   removed?: number;
+  /** The emoji shown for each object. */
   icon: string;
+  /** The accessible description of the group, read instead of the emoji. */
   label: string;
 }) {
   return (
@@ -70,7 +89,10 @@ function ObjectGroup({
   );
 }
 
-/** Shows groups of objects to count and a large number pad for the answer. */
+/**
+ * Shows groups of objects to count and lets the user enter the answer on a large number pad or
+ * by typing it.
+ */
 export function CountAnswer({
   left,
   operator,

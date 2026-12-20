@@ -15,11 +15,17 @@ import {
 } from './balanceMatchups';
 import { PRACTICE_ODDS_ROUND_LIMIT } from './practiceBattle';
 
+/**
+ * Shows the estimated win rate of every practice matchup: each stock enemy at every level and
+ * each story enemy against every origin of its book. Results fill in one matchup at a time.
+ */
 export function BalanceLab({
   books,
   stockEnemies,
 }: {
+  /** The books whose enemies and origins to compare. Books with no enemies are skipped. */
   books: readonly BookDef[];
+  /** The stock bestiary, measured at every level and used to rescale stock-based story enemies. */
   stockEnemies: readonly StockEnemy[];
 }) {
   const [storyLevel, setStoryLevel] = useState<number>();
