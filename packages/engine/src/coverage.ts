@@ -17,34 +17,62 @@ import { combatSkillAvailability, learnedSkills } from './skills';
 import { combatItemUnavailableReason } from './statuses';
 import type { BookDef, CombatAction, GameState } from './types';
 
+/** Limits and starting points for {@link coverageSteps} and {@link checkCoverage}. */
 export interface CoverageOptions {
+  /**
+   * The most distinct game states to explore in total, shared equally between the starting
+   * states. Must be a positive whole number. Defaults to `4000`.
+   */
   maxStates?: number;
+  /** The most moves in one route. Must be a positive whole number. Defaults to `60`. */
   maxDepth?: number;
+  /**
+   * The unsigned 32-bit seeds to start from, each combined with every origin of the book.
+   * Must not be empty. Ignored when `starts` is given. Defaults to `[1, 42]`.
+   */
   seeds?: number[];
   /**
    * Explicit starting states (for example campaign entry states with carried-over values).
    * Replaces the default seed × origin starts; each state's run seed and origin are reported.
+   * Must not be empty when given.
    */
   starts?: GameState[];
 }
 
+/** A route of legal moves that leads to a soft lock. */
 export interface CoverageWitness {
+  /** The id of the passage where the player gets stuck. */
   passage: string;
+  /** The origin the route starts with. Left out when the book has no origins. */
   origin?: string;
+  /** The seed the route starts with. */
   seed: number;
+  /** Readable descriptions of each move from the start, in order. */
   moves: string[];
 }
 
+/** What a coverage run reached and what it didn't. */
 export interface CoverageReport {
+  /** The number of distinct game states explored. */
   explored: number;
+  /** Whether a state or depth limit stopped exploration before every route was finished. */
   limited: boolean;
+  /** The ids of passages reached, sorted. */
   reachedPassages: string[];
+  /** The passage ids of declared endings reached, sorted. */
   reachedEndings: string[];
+  /** The passage ids of declared endings never reached, in declaration order. */
   uncoveredEndings: string[];
+  /** Choices in the story that were never seen unlocked outside combat. */
   uncoveredChoices: { passage: string; text: string; target: string }[];
+  /**
+   * Routes to passages that have exits in the story map but leave the player with no move
+   * and are not declared endings, at most one for each passage and origin.
+   */
   softLocks: CoverageWitness[];
 }
 
+/** Returns a key that identifies a choice by its passage, text and target. */
 const choiceKey = (passage: string, text: string, target: string) =>
   JSON.stringify([passage, text, target]);
 
@@ -52,6 +80,12 @@ const choiceKey = (passage: string, text: string, target: string) =>
  * Bounded, deterministic playthrough sampling, not a proof of unreachability.
  * Every witness uses legal engine moves; RNG-equivalent story states share a sample.
  * Yields periodically so author interfaces can remain responsive.
+ *
+ * Each yielded value is the number of states explored so far; the generator returns the
+ * finished report.
+ *
+ * @throws `Error` if a limit is not a positive whole number, `seeds` is empty or has a value
+ *   outside the unsigned 32-bit range, or `starts` is empty.
  */
 export function* coverageSteps(
   book: BookDef,
@@ -326,6 +360,11 @@ export function* coverageSteps(
   };
 }
 
+/**
+ * Runs {@link coverageSteps} to completion without yielding and returns its report.
+ *
+ * @throws `Error` if the options are invalid, as for {@link coverageSteps}.
+ */
 export function checkCoverage(book: BookDef, options?: CoverageOptions): CoverageReport {
   const steps = coverageSteps(book, options);
   let step = steps.next();

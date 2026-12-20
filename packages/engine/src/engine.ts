@@ -58,21 +58,38 @@ import {
 const MAX_TRIGGER_DEPTH = 5;
 const LEARNING_ATTEMPT_LIMIT = 3;
 const COMPARISONS = ['<', '<=', '>', '>=', '==', '!='];
+/** The most journal entries a save keeps. Older entries are dropped first. */
 export const MAX_JOURNAL = 200;
 
 const JOURNAL_KINDS = new Set<JournalEntry['kind']>(['choice', 'check', 'combat']);
 
+/**
+ * Returns a copy of the state with a journal entry added for the current turn and passage,
+ * trimmed to the newest {@link MAX_JOURNAL} entries.
+ */
 function withJournal(state: GameState, kind: JournalEntry['kind'], text: string): GameState {
   const entry: JournalEntry = { turn: state.turn, passage: state.scene.passageId, kind, text };
   return { ...state, journal: [...(state.journal ?? []), entry].slice(-MAX_JOURNAL) };
 }
 
+/** Returns whether a value is the id of one of the book's own passages. */
 const hasPassage = (book: BookDef, id: unknown): id is string =>
   typeof id === 'string' && Object.hasOwn(book.passages, id);
 
 /**
+ * Starts a new run of a book and enters its start passage.
+ *
  * `prepare` can adjust the fresh state before the start passage runs, so carried-over
  * campaign values are visible to its text, effects and choices.
+ *
+ * @param book - The book to play.
+ * @param seed - The run's random seed, as an unsigned 32-bit integer. Defaults to a random seed.
+ * @param originId - The id of the character origin whose stats and inventory to apply. Left
+ *   out, the book's defaults are used.
+ * @param prepare - Called with the fresh state before the start passage runs. It may mutate
+ *   the state in place.
+ * @returns The state after entering the start passage.
+ * @throws `Error` if `originId` is not one of the book's origins.
  */
 export function newGame(
   book: BookDef,
@@ -112,6 +129,7 @@ export function newGame(
   return enterPassage(book, state, book.start);
 }
 
+/** Returns a stat value limited to the stat's `min` and `max`, if the book sets them. */
 function clampStat(book: BookDef, id: string, value: number): number {
   const def = book.stats.find((s) => s.id === id);
   let v = value;
@@ -120,6 +138,11 @@ function clampStat(book: BookDef, id: string, value: number): number {
   return v;
 }
 
+/**
+ * Returns the starting state of a fight, with every enemy at full health and no statuses.
+ *
+ * @throws `Error` if the lead enemy or any enemy in the group is not in the book.
+ */
 function initializeCombat(book: BookDef, definition: Combat): CombatState {
   const enemy = book.enemies.find((entry) => entry.id === definition.enemy);
   if (!enemy) throw new Error(`Unknown enemy '${definition.enemy}'`);
@@ -146,10 +169,21 @@ function initializeCombat(book: BookDef, definition: Combat): CombatState {
   };
 }
 
+/** Unequips the equipped item, in place, if the player no longer owns any. */
 function clearUnownedEquipment(state: GameState): void {
   if (state.equipment && !(state.inventory[state.equipment] > 0)) delete state.equipment;
 }
 
+/**
+ * Applies a passage effect to `ctx.state` in place.
+ *
+ * Item counts are floored and never go below zero, stats are clamped to their range, and
+ * unowned equipment is unequipped.
+ *
+ * @throws `Error` if an `npc.` target names an NPC that is not in the book.
+ * @throws `Error` if an NPC standing value is not a safe whole number.
+ * @throws `Error` if an XP award is invalid or the book has no leveling settings.
+ */
 function applyEffect(effect: Effect, book: BookDef, ctx: EvalContext & { state: GameState }): void {
   const { state } = ctx;
   switch (effect.kind) {
@@ -196,10 +230,15 @@ function applyEffect(effect: Effect, book: BookDef, ctx: EvalContext & { state: 
   }
 }
 
+/**
+ * Returns the level a total amount of XP reaches: the number of the book's level thresholds
+ * it meets, or `1` when the book has no leveling settings.
+ */
 function levelForXp(book: BookDef, xp: number): number {
   return book.leveling?.thresholds.filter((threshold) => xp >= threshold).length ?? 1;
 }
 
+/** Returns a copy of the parts of the state that conditions read, for later choice refreshes. */
 function snapshotSceneContext(state: GameState): SceneEvalContext {
   return {
     standing: { ...state.standing },
@@ -212,12 +251,37 @@ function snapshotSceneContext(state: GameState): SceneEvalContext {
   };
 }
 
+/** The context a passage body is rendered with. */
 type RenderContext = EvalContext & {
+  /** The state being rendered. Effects and gate snapshots change it in place. */
   state: GameState;
+  /**
+   * Whether refreshed gates take a new snapshot of the current state instead of using the one
+   * saved when the passage was entered. Defaults to `false`.
+   */
   resnapshotGates?: boolean;
+  /**
+   * How gates treat learning stats.
+   *
+   * - `capture`: records the effective stats in each gate's snapshot.
+   * - `validate`: evaluates gates with the captured stats and no equipment.
+   *
+   * Left out, learning stats are neither recorded nor used.
+   */
   learningGates?: 'capture' | 'validate';
 };
 
+/**
+ * Evaluates a condition on an `if` node or choice and returns whether it passes.
+ *
+ * On first render it snapshots the state under `key`. On refresh it evaluates against that
+ * snapshot, with current stats, and reuses the passage's dice so the result stays stable.
+ *
+ * @param expr - The condition.
+ * @param ctx - The render context. Its state's `sceneContexts` may be updated in place.
+ * @param key - The gate's cache key, unique within the passage.
+ * @param refresh - Whether this is a choice refresh rather than the first render.
+ */
 function evaluateGate(expr: Expr, ctx: RenderContext, key: string, refresh: boolean): boolean {
   let state = ctx.state;
   if (refresh && !ctx.resnapshotGates) {
@@ -249,6 +313,13 @@ function evaluateGate(expr: Expr, ctx: RenderContext, key: string, refresh: bool
   );
 }
 
+/**
+ * Adds XP to the state in place, raising the level and granting stat points for each level
+ * gained.
+ *
+ * @throws `Error` if the book has no leveling settings.
+ * @throws `Error` if `amount` is not a non-negative safe whole number, or the new total isn't.
+ */
 function awardXp(book: BookDef, state: GameState, amount: unknown): void {
   if (!book.leveling) throw new Error('XP awards require leveling settings');
   if (
@@ -265,7 +336,19 @@ function awardXp(book: BookDef, state: GameState, amount: unknown): void {
   state.level = level;
 }
 
-/** Allocations are one immutable move, so undo restores the entire level-up. */
+/**
+ * Spends unspent stat points on visible stats.
+ *
+ * Allocations are one immutable move, so undo restores the entire level-up.
+ *
+ * @param book - The book being played.
+ * @param state - The current state. It is not changed.
+ * @param allocations - The points to add to each stat, by stat id.
+ * @returns The new state, with refreshed choices.
+ * @throws `Error` if the book has no leveling settings, a stat is unknown or hidden, an amount
+ *   is not a non-negative safe whole number, or a stat would go above its maximum.
+ * @throws `Error` if the allocations add up to more than the unspent points.
+ */
 export function spendStatPoints(
   book: BookDef,
   state: GameState,
@@ -296,6 +379,17 @@ export function spendStatPoints(
   return next;
 }
 
+/**
+ * Equips an item, or unequips the current one, as an immutable move.
+ *
+ * @param book - The book being played.
+ * @param state - The current state. It is not changed.
+ * @param itemId - The id of an equippable item the player owns. Left out, the current item is
+ *   unequipped.
+ * @returns The new state, with refreshed choices.
+ * @throws `Error` if combat is active.
+ * @throws `Error` if the item is not equippable or the player doesn't own one.
+ */
 export function setEquipment(book: BookDef, state: GameState, itemId?: string): GameState {
   if (state.combat) throw new Error('You cannot change gear during combat');
   if (
@@ -312,7 +406,16 @@ export function setEquipment(book: BookDef, state: GameState, itemId?: string): 
   return next;
 }
 
-/** Healing outside combat is an immutable move that never consumes RNG or replays effects. */
+/**
+ * Uses one healing item outside combat.
+ *
+ * Healing outside combat is an immutable move that never consumes RNG or replays effects.
+ *
+ * @returns The new state, with health restored and choices refreshed.
+ * @throws `Error` if combat is active.
+ * @throws `Error` if the item doesn't heal or the player doesn't own one.
+ * @throws `Error` if the player's health is already at its maximum.
+ */
 export function consumeItem(book: BookDef, state: GameState, itemId: string): GameState {
   if (state.combat) throw new Error('Use items from the combat panel during a fight');
   const item = book.items.find((entry) => entry.id === itemId);
@@ -329,7 +432,23 @@ export function consumeItem(book: BookDef, state: GameState, itemId: string): Ga
   return next;
 }
 
-/** One-item trades are immutable moves and never consume RNG or replay passage effects. */
+/**
+ * Buys one item from, or sells one item to, the merchant in the current passage.
+ *
+ * One-item trades are immutable moves and never consume RNG or replay passage effects. Limited
+ * stock goes down when the player buys and up when they sell.
+ *
+ * @param book - The book being played.
+ * @param state - The current state. It is not changed.
+ * @param kind - Whether the player buys or sells.
+ * @param itemId - The item to trade. The merchant must offer it.
+ * @returns The new state, with refreshed choices.
+ * @throws `Error` if combat is active, there is no merchant here, or it doesn't offer the item.
+ * @throws `Error` if selling an item the merchant doesn't buy back.
+ * @throws `Error` if buying an item that is sold out or that the player can't afford.
+ * @throws `Error` if selling an item the player doesn't own.
+ * @throws `Error` if any count would stop being a non-negative safe whole number.
+ */
 export function trade(
   book: BookDef,
   state: GameState,
@@ -375,6 +494,15 @@ export function trade(
   return next;
 }
 
+/**
+ * Updates the current scene's choices, checks, shop, learning prompt and ending flag in place,
+ * and starts a fight if the passage now has one.
+ *
+ * @param book - The book being played.
+ * @param next - The state to update.
+ * @param resnapshotGates - Whether conditions use the current state instead of the snapshot
+ *   taken when the passage was entered. Defaults to `false`.
+ */
 function refreshChoices(book: BookDef, next: GameState, resnapshotGates = false): void {
   // Refresh requirements and conditional choices without replaying effects, combat or text dice.
   const { body } = book.passages[next.scene.passageId];
@@ -413,16 +541,35 @@ function refreshChoices(book: BookDef, next: GameState, resnapshotGates = false)
     !out.checks.length;
 }
 
+/** The values an author can overwrite while playtesting, passed to {@link editPlaytestState}. */
 export interface PlaytestEdits {
+  /** The value of every stat, by stat id. Values are clamped to each stat's range. */
   stats: Record<string, number>;
+  /** The full inventory, as item counts by item id. Replaces the current inventory. */
   inventory: Record<string, number>;
+  /** Flag values by name. They are applied over the book's default flags. */
   flags: Record<string, Value>;
+  /** The total XP. */
   xp: number;
+  /** The character level. Must match `xp` under the book's level thresholds. */
   level: number;
+  /** The unspent stat points. */
   statPoints: number;
 }
 
-/** Reversible author edits without replaying passage effects or consuming dice. */
+/**
+ * Overwrites the player's stats, inventory, flags and leveling values for playtesting.
+ *
+ * Reversible author edits without replaying passage effects or consuming dice.
+ *
+ * @returns The new state, with refreshed choices.
+ * @throws `Error` if `stats`, `inventory` or `flags` is not a plain object.
+ * @throws `Error` if a stat is missing, unknown or not a finite number.
+ * @throws `Error` if an item is unknown or its count is not a non-negative safe whole number.
+ * @throws `Error` if a flag name is invalid or reserved, or its value is not a finite number,
+ *   string or boolean.
+ * @throws `Error` if the edited state fails {@link checkSave}, with its reason as the message.
+ */
 export function editPlaytestState(
   book: BookDef,
   state: GameState,
@@ -478,24 +625,39 @@ export function editPlaytestState(
   return next;
 }
 
-/** Uses normal entry rules, including effects, fresh combat and triggers. */
+/**
+ * Moves straight to any passage, for playtesting.
+ *
+ * Uses normal entry rules, including effects, fresh combat and triggers.
+ *
+ * @throws `Error` if the passage doesn't exist.
+ */
 export function jumpToPassage(book: BookDef, state: GameState, id: string): GameState {
   return enterPassage(book, state, id);
 }
 
+/** Returns text with `&`, `<`, `>`, `"` and `'` replaced by numeric HTML character references. */
 export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
+/** What rendering a passage body collects. */
 interface RenderOut {
+  /** The id of the merchant the passage opens. Left out, there is no shop. */
   shop?: string;
+  /** The passage's learning interaction. Left out, there is none. */
   learning?: LearningInteraction;
+  /** The passage text, as Markdown. Empty on refresh, which skips text. */
   markdown: string;
+  /** The choices shown, including locked ones, in document order. */
   choices: SceneChoice[];
+  /** The checks the player can roll, in document order. */
   checks: SceneCheck[];
+  /** The fight the passage starts. Left out, there is none. */
   combat?: Combat;
 }
 
+/** Returns whether any of the nodes, including those inside `if` branches, is a learning node. */
 function hasLearning(nodes: StoryNode[]): boolean {
   return nodes.some(
     (node) =>
@@ -504,6 +666,17 @@ function hasLearning(nodes: StoryNode[]): boolean {
   );
 }
 
+/**
+ * Renders story nodes in document order into `out`, applying effects to `ctx.state` in place.
+ *
+ * @param nodes - The nodes to render.
+ * @param book - The book being played.
+ * @param ctx - The render context.
+ * @param out - Where text, choices, checks, combat, shop and learning are collected.
+ * @param refresh - Whether to only refresh gated content, skipping text, interpolations and
+ *   effects. Defaults to `false`.
+ * @param path - The key prefix for gate caches, built from node indexes. Defaults to `root`.
+ */
 function render(
   nodes: StoryNode[],
   book: BookDef,
@@ -575,6 +748,20 @@ function render(
  * Moves to a passage: applies its effects in document order, renders its text and
  * collects the available choices and checks. Global triggers (such as "hp <= 0 goes
  * to death") are evaluated afterwards.
+ *
+ * If the passage starts a fight while the player has no health left, the fight's defeat
+ * passage is entered instead.
+ *
+ * @param book - The book being played.
+ * @param prev - The current state. It is not changed.
+ * @param id - The passage to enter.
+ * @param lastRoll - The check roll that led here, shown in the new scene. Left out, the scene
+ *   shows no roll.
+ * @param depth - How many trigger or defeat redirects led here. Triggers stop at the limit.
+ *   Defaults to `0`.
+ * @returns The state after entering the passage and following any triggers.
+ * @throws `Error` if the passage doesn't exist.
+ * @throws `Error` if combat defeat passages redirect into each other too many times.
  */
 export function enterPassage(
   book: BookDef,
@@ -637,6 +824,13 @@ export function enterPassage(
   return state;
 }
 
+/**
+ * Returns the part of a learning interaction the player sees, without its solution, hints or
+ * target.
+ *
+ * @param interaction - The interaction from the book.
+ * @param attempts - The number of wrong answers given so far.
+ */
 function learningPrompt(interaction: LearningInteraction, attempts: number): SceneLearning {
   if (interaction.kind === 'spell')
     return { kind: 'spell', tiles: [...interaction.tiles], length: interaction.length, attempts };
@@ -644,6 +838,10 @@ function learningPrompt(interaction: LearningInteraction, attempts: number): Sce
   return { kind: 'math', left, operator, right, objects, max, attempts };
 }
 
+/**
+ * Returns the learning interaction the current passage shows, or `undefined` if it shows none.
+ * The state is not changed.
+ */
 function passageLearning(book: BookDef, state: GameState): LearningInteraction | undefined {
   const out: RenderOut = { markdown: '', choices: [], checks: [] };
   // Validate against the last rendered gates without replaying effects or mutating cached dice.
@@ -658,6 +856,13 @@ function passageLearning(book: BookDef, state: GameState): LearningInteraction |
   return out.learning;
 }
 
+/**
+ * Returns the current scene's learning prompt together with its full interaction from the
+ * book.
+ *
+ * @throws `Error` if no learning interaction is active, or the passage no longer shows one of
+ *   the same kind.
+ */
 export function activeLearning(book: BookDef, state: GameState) {
   const prompt = state.scene.learning;
   const interaction = prompt && passageLearning(book, state);
@@ -666,7 +871,15 @@ export function activeLearning(book: BookDef, state: GameState) {
   return { prompt, interaction };
 }
 
-/** Feedback is derived from the book at display time, not stored in saves or undo frames. */
+/**
+ * Returns the hint for the latest wrong answer, or the demonstration and solution once the
+ * attempts run out.
+ *
+ * Feedback is derived from the book at display time, not stored in saves or undo frames.
+ *
+ * @returns The feedback, or `undefined` if there is no learning prompt or no wrong answer yet.
+ * @throws `Error` if the prompt no longer matches the passage's learning interaction.
+ */
 export function getLearningFeedback(book: BookDef, state: GameState): LearningFeedback | undefined {
   if (!state.scene.learning || state.scene.learning.attempts === 0) return undefined;
   const { prompt, interaction } = activeLearning(book, state);
@@ -678,6 +891,17 @@ export function getLearningFeedback(book: BookDef, state: GameState): LearningFe
   };
 }
 
+/**
+ * Checks an answer to the current learning prompt.
+ *
+ * Text answers are trimmed and lowercased, and digit-only text counts as a number for math
+ * prompts.
+ *
+ * @returns The state after entering the interaction's target passage if the answer is right,
+ *   otherwise the state with one more attempt recorded.
+ * @throws `Error` if no learning interaction is active.
+ * @throws `Error` if the attempts have run out and the player must continue instead.
+ */
 export function submitLearningAnswer(
   book: BookDef,
   state: GameState,
@@ -699,6 +923,12 @@ export function submitLearningAnswer(
   };
 }
 
+/**
+ * Moves on to the learning interaction's target passage after its demonstration.
+ *
+ * @throws `Error` if no learning interaction is active.
+ * @throws `Error` if the attempts haven't run out yet.
+ */
 export function continueLearning(book: BookDef, state: GameState): GameState {
   const { prompt, interaction } = activeLearning(book, state);
   if (prompt.attempts !== LEARNING_ATTEMPT_LIMIT)
@@ -706,6 +936,16 @@ export function continueLearning(book: BookDef, state: GameState): GameState {
   return enterPassage(book, state, interaction.target);
 }
 
+/**
+ * Takes a choice in the current scene, records it in the journal and enters its target.
+ *
+ * @param book - The book being played.
+ * @param state - The current state. It is not changed.
+ * @param choiceId - The choice's index in the scene's choices.
+ * @throws `Error` if combat is active.
+ * @throws `Error` if there is no such choice.
+ * @throws `Error` if the choice is locked.
+ */
 export function choose(book: BookDef, state: GameState, choiceId: number): GameState {
   if (state.combat) throw new Error('Finish combat before choosing a passage');
   const choice = state.scene.choices[choiceId];
@@ -717,6 +957,18 @@ export function choose(book: BookDef, state: GameState, choiceId: number): GameS
   return enterPassage(book, withJournal(state, 'choice', choice.text), choice.target);
 }
 
+/**
+ * Rolls a check in the current scene, records the outcome in the journal and enters its
+ * success or failure passage.
+ *
+ * @param book - The book being played.
+ * @param state - The current state. It is not changed.
+ * @param checkId - The check's index in the scene's checks.
+ * @param override - Forces dice results, for testing. Left out, dice roll normally.
+ * @returns The state after entering the outcome passage, with the roll shown in its scene.
+ * @throws `Error` if combat is active.
+ * @throws `Error` if there is no such check.
+ */
 export function rollCheck(
   book: BookDef,
   state: GameState,
@@ -763,8 +1015,24 @@ const CRITICAL_PREFIX = 'critical hit, ';
 const FUMBLE_PREFIX = 'fumble, ';
 
 /**
+ * Plays one round of combat: status effects tick, the player acts, then each active enemy
+ * acts.
+ *
  * Attack rolls: a natural 20 always hits and rolls the damage dice twice (modifiers once);
  * a natural 1 always misses. Flee rolls ignore both.
+ *
+ * @param book - The book being played.
+ * @param state - The current state. It is not changed.
+ * @param action - What the player does this round.
+ * @param override - Forces dice results and status chances, for testing. Left out, dice roll
+ *   normally.
+ * @returns The state after the round. When the fight ends in victory, defeat or escape, the
+ *   matching passage has been entered and its scene carries the combat log and report.
+ * @throws `Error` if no combat is active, or the fight names an enemy that is not in the book.
+ * @throws `Error` if the action needs a target and the target is not an active enemy.
+ * @throws `Error` if the player tries to flee a fight that doesn't allow it.
+ * @throws `Error` if the combat item or skill is not available.
+ * @throws `Error` if the action kind is unknown.
  */
 export function combatAction(
   book: BookDef,
@@ -1230,10 +1498,18 @@ export function combatAction(
   return next;
 }
 
+/**
+ * The result of {@link checkSave}.
+ *
+ * - `ok: true`: `state` is the save, migrated to the current book. `warning` is set when the
+ *   book changed since the save was made.
+ * - `ok: false`: `reason` says, in words for the player, why the save can't be loaded.
+ */
 export type SaveCheck =
   | { ok: true; state: GameState; warning?: string }
   | { ok: false; reason: string };
 
+/** Returns whether a value is a list of well-formed combat events. */
 function validCombatEvents(events: unknown): events is CombatEvent[] {
   return (
     Array.isArray(events) &&
@@ -1261,6 +1537,7 @@ function validCombatEvents(events: unknown): events is CombatEvent[] {
   );
 }
 
+/** Returns whether a value is a plain object of safe whole-number standings by valid NPC id. */
 function validStanding(value: unknown): value is Record<string, number> {
   return (
     !!value &&
@@ -1276,6 +1553,10 @@ function validStanding(value: unknown): value is Record<string, number> {
   );
 }
 
+/**
+ * Returns whether a value holds well-formed cached gate dice and gate snapshots for a saved
+ * passage visit. Missing caches count as empty.
+ */
 function validSceneCaches(
   value: unknown,
 ): value is { sceneDice: GameState['sceneDice']; sceneContexts: GameState['sceneContexts'] } {
@@ -1343,7 +1624,14 @@ function validSceneCaches(
   });
 }
 
-/** Validates untrusted save data (localStorage or an imported file) against a book. */
+/**
+ * Validates untrusted save data (localStorage or an imported file) against a book.
+ *
+ * Saves made with an older version of the book are migrated where possible: removed NPCs,
+ * equipment and skills are dropped, and combat adopts the book's current targets.
+ *
+ * @returns The migrated state, or the reason the save can't be loaded.
+ */
 export function checkSave(book: BookDef, data: unknown): SaveCheck {
   const s = data as Partial<GameState> | null;
   if (!s || typeof s !== 'object' || s.format !== 1 || !s.scene || typeof s.scene !== 'object') {

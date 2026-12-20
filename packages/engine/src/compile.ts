@@ -45,21 +45,39 @@ import {
   type Value,
 } from './types';
 
+/** A Markdown passage file of a book. */
 export interface SourceFile {
+  /** The file's name, used in passage locations and error messages. */
   file: string;
+  /** The file's Markdown contents. */
   text: string;
 }
 
+/** The result of compiling a book. */
 export interface CompileOutput {
+  /** The compiled book. Left out when there are any errors. */
   book?: BookDef;
+  /** The problems that stop the book compiling, each prefixed with the book slug and location. */
   errors: string[];
+  /** The problems that don't stop the book compiling. */
   warnings: string[];
 }
 
+/** A YAML mapping, keyed by field name. */
 type Obj = Record<string, unknown>;
+/** Returns whether a value is a mapping rather than `null`, an array or a scalar. */
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** Returns whether a value is a finite number. */
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
+/**
+ * Reads an optional portrait path, reporting it if it isn't a relative image path.
+ *
+ * @param value - The raw `portrait` value.
+ * @param where - The path of the mapping the value comes from, such as `player`, for the error.
+ * @param error - Called with a message when the value is invalid.
+ * @returns The path, or `undefined` if it is left out or invalid.
+ */
 function portraitPath(
   value: unknown,
   where: string,
@@ -72,6 +90,18 @@ function portraitPath(
   return undefined;
 }
 
+/**
+ * Copies whole-number enemy fields from a mapping onto an enemy, reporting invalid ones.
+ *
+ * Fields that are left out keep the enemy's value, except `hp`, which is required and must be
+ * positive. The other fields must not be negative.
+ *
+ * @param id - The enemy's id, for error messages.
+ * @param def - The enemy's raw mapping.
+ * @param enemy - The enemy to update in place.
+ * @param keys - The fields to read.
+ * @param error - Called with a message for each invalid field.
+ */
 function readEnemyNumbers(
   id: string,
   def: Obj,
@@ -91,6 +121,17 @@ function readEnemyNumbers(
   }
 }
 
+/**
+ * Reads an enemy's name, portrait, stats, abilities, affinities and damage from a mapping.
+ *
+ * `hp` is required. Other fields that are left out keep their defaults, as do invalid ones, which
+ * are reported. `damage` may be a whole number or a dice expression such as `1d8+1`. Doesn't read
+ * `xp`, `level` or `growth`.
+ *
+ * @param id - The enemy's id. Also its name when the mapping doesn't set one.
+ * @param def - The enemy's raw mapping.
+ * @param error - Called with a message for each invalid field.
+ */
 function fixedEnemy(id: string, def: Obj, error: (message: string) => void): EnemyDef {
   const enemy: EnemyDef = {
     id,
@@ -131,6 +172,15 @@ function fixedEnemy(id: string, def: Obj, error: (message: string) => void): Ene
   return enemy;
 }
 
+/**
+ * Copies an enemy's `weak`, `resist` and `immune` element lists onto it, reporting invalid lists
+ * and elements listed under more than one of them.
+ *
+ * @param id - The enemy's id, for error messages.
+ * @param def - The enemy's raw mapping.
+ * @param enemy - The enemy to update in place.
+ * @param error - Called with a message for each invalid list.
+ */
 function readEnemyAffinities(
   id: string,
   def: Obj,
@@ -162,6 +212,17 @@ function readEnemyAffinities(
   }
 }
 
+/**
+ * Reads an enemy's list of abilities, reporting and skipping invalid ones.
+ *
+ * Each kind of ability may appear once. Invalid whole numbers are reported and replaced with
+ * their minimum.
+ *
+ * @param id - The enemy's id, for error messages.
+ * @param raw - The raw `abilities` value.
+ * @param error - Called with a message for each problem.
+ * @returns The valid abilities, in order. Empty if `raw` isn't a list.
+ */
 function readEnemyAbilities(
   id: string,
   raw: unknown,
@@ -247,12 +308,23 @@ function readEnemyAbilities(
   return abilities;
 }
 
+/** Returns whether an enemy has a valid id and a mapping, reporting it if not. */
 function validEnemyEntry(id: string, def: unknown, error: (message: string) => void): def is Obj {
   if (ID_RE.test(id) && isObj(def)) return true;
   error(`Enemy '${id}' must have a valid id and a stat mapping`);
   return false;
 }
 
+/**
+ * Reads an enemy defined in full in a book, rather than by reference to a stock enemy.
+ *
+ * Reports `level` and `growth`, which only stock enemy references support, and ability totals
+ * that are out of range.
+ *
+ * @param id - The enemy's id.
+ * @param def - The enemy's raw mapping.
+ * @param error - Called with a message for each problem.
+ */
 function inlineEnemy(id: string, def: Obj, error: (message: string) => void): EnemyDef {
   if (Object.hasOwn(def, 'level') || Object.hasOwn(def, 'growth'))
     error(`Enemy '${id}' must reference a stock enemy to set level or growth`);
@@ -266,6 +338,15 @@ function inlineEnemy(id: string, def: Obj, error: (message: string) => void): En
   return enemy;
 }
 
+/**
+ * Reads a level-1 stock enemy template, with how its stats grow per level.
+ *
+ * @param id - The template's id.
+ * @param def - The template's raw mapping.
+ * @param errors - The list to append error messages to.
+ * @returns The template, or `undefined` if it has any errors, including when scaling it to
+ *   {@link MAX_ENEMY_LEVEL} fails.
+ */
 function stockEnemy(id: string, def: Obj, errors: string[]): StockEnemy | undefined {
   const before = errors.length;
   const error = (message: string) => errors.push(message);
@@ -305,7 +386,11 @@ function stockEnemy(id: string, def: Obj, errors: string[]): StockEnemy | undefi
   }
 }
 
-/** Validates one inline story enemy or level-1 stock template with the compiler's rules. */
+/**
+ * Validates one inline story enemy with the compiler's rules.
+ *
+ * @returns The enemy when there are no errors, and the error messages.
+ */
 export function validateEnemyDefinition(
   id: string,
   def: unknown,
@@ -314,6 +399,11 @@ export function validateEnemyDefinition(
   enemy?: EnemyDef;
   errors: string[];
 };
+/**
+ * Validates one level-1 stock enemy template with the compiler's rules.
+ *
+ * @returns The template when there are no errors, and the error messages.
+ */
 export function validateEnemyDefinition(
   id: string,
   def: unknown,
@@ -344,7 +434,12 @@ export function enemyDefinitionYaml(id: string, def: Obj): string {
   return stringifyYaml({ enemies: { [id]: def } });
 }
 
-/** Compiles the shared, level-1 enemy templates without importing any story data. */
+/**
+ * Compiles the shared, level-1 enemy templates without importing any story data.
+ *
+ * @param yamlText - YAML text with an `enemies` mapping of templates by id.
+ * @returns The valid templates, and the error messages for the invalid ones or the file.
+ */
 export function compileBestiary(yamlText: string): {
   stockEnemies: StockEnemy[];
   errors: string[];
@@ -395,6 +490,7 @@ const ARITY: Record<string, [number, number]> = {
   abs: [1, 1],
 };
 
+/** Returns an 8-digit hexadecimal FNV-1a hash of a string, used as a book's version. */
 function hash(s: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
@@ -408,6 +504,12 @@ function hash(s: string): string {
  * Compiles one book (its `book.yaml` plus Markdown passage files) into a validated
  * BookDef. This is pure, with no file system access, so the reader, the build and a
  * future visual editor can all share it.
+ *
+ * @param slug - The book's folder name, used as its id and to prefix error messages.
+ * @param yamlText - The contents of `book.yaml`.
+ * @param files - The book's passage files.
+ * @param stockEnemies - The stock enemy templates that the book's enemies can reference.
+ *   Defaults to none.
  */
 export function compileBook(
   slug: string,

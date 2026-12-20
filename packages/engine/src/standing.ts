@@ -1,5 +1,11 @@
 import type { BookDef, GameState } from './types';
 
+/**
+ * Returns an NPC's current standing: the saved value if there is one, otherwise the authored
+ * starting standing, otherwise 0.
+ *
+ * @throws `Error` if the book has no NPC with the id.
+ */
 export function npcStanding(
   book: Pick<BookDef, 'npcs'>,
   state: Pick<GameState, 'standing'>,
@@ -12,7 +18,11 @@ export function npcStanding(
     : (npc.standing ?? 0);
 }
 
-/** Derive known relationships from the current save, including after undo. */
+/**
+ * Returns the NPCs the player knows, with their standing and threshold label, derived from the
+ * current save so it stays correct after undo. An NPC is known if it has an authored starting
+ * standing or a saved one. Values below every threshold get the lowest label.
+ */
 export function knownNpcs(book: BookDef, state: Pick<GameState, 'standing'>) {
   return (book.npcs ?? [])
     .filter((npc) => npc.standing !== undefined || Object.hasOwn(state.standing ?? {}, npc.id))

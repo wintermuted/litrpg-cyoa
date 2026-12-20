@@ -1,6 +1,7 @@
 import type { BookDef, StoryNode } from './types';
 import { walkNodes } from './passage';
 
+/** The outcome a map edge stands for. */
 export type MapEdgeKind =
   | 'choice'
   | 'success'
@@ -10,37 +11,60 @@ export type MapEdgeKind =
   | 'flee'
   | 'learning';
 
+/** A way to get from one passage to another. */
 export interface MapEdge {
+  /** The id of the passage the edge leaves. */
   from: string;
+  /** The id of the passage the edge leads to. */
   to: string;
+  /** The outcome the edge stands for. */
   kind: MapEdgeKind;
+  /** A short description of the move, such as the choice text. */
   label: string;
   /** Hidden or locked behind a condition, or inside an `{if}` branch. */
   conditional: boolean;
 }
 
+/** A passage on the story map. */
 export interface MapNode {
+  /** The passage id. */
   id: string;
+  /** The name of the Markdown file the passage is in. */
   file: string;
+  /** The 1-based line of the passage heading in its file. */
   line: number;
   /** Shortest number of moves from the start (trigger-only passages follow the deepest column). */
   depth: number;
+  /** Whether this is the book's first passage. */
   start: boolean;
   /** Has no choices, checks, combat, shop or learning interaction in any branch. */
   terminal: boolean;
+  /** The title of the named ending at this passage. Absent for other passages. */
   endingTitle?: string;
   /** Enemy named by the passage's combat directive, including inside an `{if}` branch. */
   enemyId?: string;
+  /** The ids of the other enemies in a group fight. Absent for a single-enemy fight. */
   enemyGroup?: string[];
   /** Global triggers can send the player here from anywhere. */
   triggerTarget: boolean;
 }
 
+/** A graph of a book's passages and the moves between them. */
 export interface StoryMap {
+  /** The passages, in breadth-first order from the start. */
   nodes: MapNode[];
+  /** The moves between passages. */
   edges: MapEdge[];
 }
 
+/**
+ * Adds an edge for each move out of a passage to `edges`.
+ *
+ * @param id - The passage id.
+ * @param nodes - The passage body, or a branch of it.
+ * @param conditional - Whether the nodes are inside an `{if}` branch.
+ * @param edges - The list to add edges to.
+ */
 function outgoing(id: string, nodes: StoryNode[], conditional: boolean, edges: MapEdge[]): void {
   for (const n of nodes) {
     switch (n.kind) {
@@ -120,7 +144,7 @@ function outgoing(id: string, nodes: StoryNode[], conditional: boolean, edges: M
   }
 }
 
-/** A read-only graph of passages and their outcomes, for author tools. */
+/** Returns a read-only graph of passages and their outcomes, for author tools. */
 export function storyMap(book: BookDef): StoryMap {
   const edges: MapEdge[] = [];
   for (const passage of Object.values(book.passages))
