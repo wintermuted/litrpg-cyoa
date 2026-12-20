@@ -1,11 +1,13 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "extends": ["./.oxlintrc.jsdoc.json"],
+  "extends": ["./.oxlintrc.jsdoc.json", "./.oxlintrc.a11y.json"],
   "plugins": ["eslint", "typescript", "react"],
   "categories": { "correctness": "error" },
   "ignorePatterns": ["**/node_modules/**", "**/dist/**", ".nx/**"],
   "rules": {
     "react/rules-of-hooks": "error",
-    "react/exhaustive-deps": "warn"
+    "react/exhaustive-deps": "warn",
+    "jsx-a11y/control-has-associated-label": ["error", { "depth": 4 }],
+    "jsx-a11y/prefer-tag-over-role": "off"
   }
 }

@@ -118,6 +118,8 @@ export function BalanceLab({
               className="balance-grid"
               role="region"
               aria-label={`${group.title} matchups`}
+              // Keyboard users focus the scrollable grid to scroll it.
+              // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
               tabIndex={0}
             >
               <table aria-label={`${group.title} matchups`}>
@@ -147,15 +149,12 @@ export function BalanceLab({
                         const result = results?.[href];
                         const flag = result && balanceFlag(result.winPercent);
                         const rounds = result?.averageRounds.toFixed(1);
-                        const summary = result
-                          ? `${result.winPercent}% wins, ${rounds} average rounds${flag ? `, ${flag}` : ''}`
-                          : 'calculating';
                         return (
                           <td key={href} data-balance={flag}>
-                            <a
-                              href={href}
-                              aria-label={`${row.name}, ${group.columns[i]}: ${summary}. Open practice fight.`}
-                            >
+                            <a href={href}>
+                              <span className="visually-hidden">
+                                {`${row.name}, ${group.columns[i]}: `}
+                              </span>
                               {result ? (
                                 <>
                                   <strong>{result.winPercent}% wins</strong>
@@ -165,6 +164,7 @@ export function BalanceLab({
                               ) : (
                                 'Calculating…'
                               )}
+                              <span className="visually-hidden">. Open practice fight.</span>
                             </a>
                           </td>
                         );

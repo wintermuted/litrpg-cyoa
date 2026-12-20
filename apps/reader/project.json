@@ -25,6 +25,11 @@
       "inputs": ["default", "^default", "books"]
     },
     "typecheck": { "command": "tsc -p apps/reader" },
-    "lint": { "command": "oxlint apps/reader" }
+    "lint": { "command": "oxlint apps/reader" },
+    "a11y": {
+      "command": "playwright test",
+      "options": { "cwd": "apps/reader" },
+      "dependsOn": ["build"]
+    }
   }
 }

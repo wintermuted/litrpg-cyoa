@@ -76,14 +76,13 @@ export function SaveMenu({ book, state, onLoad, onClose }: Props) {
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Saves"
-        onClick={(e) => e.stopPropagation()}
-      >
+    // Clicking the backdrop is a pointer shortcut; keyboard users close with Escape or Close.
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="modal" role="dialog" aria-modal="true" aria-label="Saves">
         <header>
           <h2>Saves</h2>
           <button className="ghost" onClick={onClose} aria-label="Close">

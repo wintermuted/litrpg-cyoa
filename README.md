@@ -191,10 +191,11 @@ npm run dev
 | `npm run build`                           | Type-checks and builds the static site into `dist/apps/reader/`.                    |
 | `npm run preview`                         | Serves the built reader locally.                                                    |
 | `npm run lint` / `npm run typecheck`      | Oxlint / TypeScript.                                                                |
+| `npm run test:a11y`                       | Axe checks of the built reader's screens in every theme. See Accessibility.         |
 | `npm run format` / `npm run format:check` | Apply / check Oxfmt formatting. Book sources in `books/` are excluded.              |
 
 The npm commands run Nx targets. To run one project, use `npx nx run engine:test` or `npx nx run reader:test`.
-Pushing to `main` checks formatting, runs lint, type-check, tests and the build with Nx, then deploys the reader to GitHub Pages (see `.github/workflows/deploy.yml`).
+Pushing to `main` checks formatting, runs lint, type-check, tests, the build and the accessibility checks with Nx, then deploys the reader to GitHub Pages (see `.github/workflows/deploy.yml`).
 
 The production build generates a manifest and a prompt-based Workbox service worker with
 `vite-plugin-pwa`. Relative manifest URLs and worker scope support the GitHub Pages subpath
@@ -209,6 +210,58 @@ Service workers are disabled in Vite development. To check offline behavior, bui
 use `npm run preview` on a separate port, wait for **Ready offline**, then disable the
 network and reload a book link. Use a fresh browser profile when comparing builds;
 previously registered production workers on the same origin can still control that origin.
+
+## Accessibility
+
+The reader aims for WCAG 2.2 Level AA, following the
+[wintermuted accessibility standard](https://github.com/wintermuted/corpo/blob/main/accessibility/STANDARD.md).
+Two automated checks enforce it, and CI runs both on every pull request.
+
+**Lint.** `npm run lint` runs Oxlint with the standard's jsx-a11y rules from
+`.oxlintrc.a11y.json`. That file is a copy of the one in corpo: keep it identical and put
+repo-specific options in `.oxlintrc.json`. There, `control-has-associated-label` looks four
+levels deep, so a link card named by its heading passes. The repo's `correctness` category also
+turns on jsx-a11y rules the standard leaves out. `prefer-tag-over-role` is off, because native
+replacements don't fit this UI: an emoji group with `role="img"`, `role="status"` paragraphs and
+popover dialogs. The few lines that deliberately break `no-noninteractive-element-interactions`
+or `no-noninteractive-tabindex` (keyboard shortcuts on a group of buttons, drop targets with a
+button alternative, focusable scroll areas) turn the rule off for that line and say why.
+
+**Pages.** `npm run test:a11y` builds the reader, serves the build with `vite preview` and runs
+[axe](https://github.com/dequelabs/axe-core) through Playwright in Chromium, with the WCAG 2.0,
+2.1 and 2.2 A and AA rules. Any violation fails. The reader has no accounts, so every screen is
+public; the checks cover the library, Reading and Sound settings, a book's origin picker, story
+and Saves dialog, a missing book, a campaign and its adventure, Battler and a practice fight,
+Delve and Daily Delve, the `?debug` Balance lab and enemy editor, and the credits page. Kids'
+Adventures is checked too: its shelf, a kids' book, and its spelling and counting puzzles. Each
+screen is checked in the light, dark and sepia themes, with reduced motion on. To run the checks
+locally:
+
+```
+npx playwright install chromium
+npm run test:a11y
+```
+
+Each failure lists the axe rule, its impact and the selectors of the failing elements. To add a
+screen, add it to `SCREENS` in `apps/reader/e2e/a11y.spec.ts`.
+
+**Built in.** Kids' Adventures was designed for screen readers, keyboards, reduced motion and
+contrast ([#99](https://github.com/wintermuted/litrpg-cyoa/issues/99)): its letter tiles and
+number pad have labels, live feedback and typing shortcuts, and read-aloud reads the story on
+request. The Motion reading setting follows the system's reduced-motion preference by default.
+Reduced motion turns off animations, transitions, smooth scrolling and combat effects.
+
+**Not covered.** Automated checks find only some barriers, and axe sees only the states the
+tests open. They don't check keyboard-only use, focus order, screen reader output, 200% zoom,
+320px reflow, the text size and line spacing settings, full motion, read-aloud, or other states
+such as a fight in a story, dice rolls, level-ups, fight results and puzzle feedback. There is
+no Storybook, so there are no component-level checks, and the checks run only in Chromium at a
+desktop size. Check these by hand before a public release.
+
+**Known gaps.**
+
+- The Saves dialog is marked as modal, but opening it doesn't move focus into it, Tab can leave
+  it, and closing it doesn't return focus to the Saves button.
 
 ## Layout
 
