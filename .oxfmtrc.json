@@ -10,6 +10,7 @@
     ".nx/**",
     "books/**",
     "package-lock.json",
+    "scripts/lockfile-registry.mjs",
     "tools/fixtures/**",
     "tools/jsdoc-scope-plugin.mjs",
     ".oxlintrc.a11y.json"
