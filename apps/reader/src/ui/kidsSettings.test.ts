@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import i18n from '../i18n/config';
 import {
   DEFAULT_KIDS_SKILL_LEVEL,
   KIDS_SKILL_LEVEL_KEY,
@@ -29,10 +30,9 @@ describe('kids skill level', () => {
       getItem: () => 'age-8',
       setItem,
     });
-    expect(readKidsSkillLevel()).toMatchObject({
-      skillLevel: DEFAULT_KIDS_SKILL_LEVEL,
-      error: expect.stringContaining('damaged'),
-    });
+    const damaged = readKidsSkillLevel();
+    expect(damaged.skillLevel).toBe(DEFAULT_KIDS_SKILL_LEVEL);
+    expect(i18n.t(damaged.error!)).toContain('damaged');
     expect(setItem).not.toHaveBeenCalled();
 
     vi.stubGlobal('localStorage', {
@@ -43,7 +43,7 @@ describe('kids skill level', () => {
         throw new Error('Blocked');
       },
     });
-    expect(readKidsSkillLevel().error).toContain('unavailable');
-    expect(writeKidsSkillLevel('level-2')).toContain('this visit only');
+    expect(i18n.t(readKidsSkillLevel().error!)).toContain('unavailable');
+    expect(i18n.t(writeKidsSkillLevel('level-2')!)).toContain('this visit only');
   });
 });

@@ -11,7 +11,11 @@ import type {
 /** Every damage type an attack can have. */
 export const DAMAGE_ELEMENTS = ['physical', 'fire', 'frost', 'lightning', 'poison'] as const;
 
-/** The display name of each damage type. */
+/**
+ * The English display name of each damage type.
+ *
+ * @deprecated Use the reader's translated damage type names instead.
+ */
 export const elementNames: Record<DamageElement, string> = {
   physical: 'Physical',
   fire: 'Fire',
@@ -22,13 +26,6 @@ export const elementNames: Record<DamageElement, string> = {
 
 /** The ways an enemy can react to a damage type, in the order they are checked. */
 export const ELEMENT_AFFINITIES = ['weak', 'resist', 'immune'] as const;
-
-/** The combat log phrase for a hit of each affinity. */
-export const affinityPhrases: Record<ElementAffinity, string> = {
-  weak: 'super effective',
-  resist: 'resisted',
-  immune: 'immune',
-};
 
 /** Returns whether a value is one of the damage types. */
 export function isDamageElement(value: unknown): value is DamageElement {
@@ -70,18 +67,4 @@ export function attackElement(
   if (strike?.element) return strike.element;
   const gear = state.equipment ? book.items.find((item) => item.id === state.equipment) : undefined;
   return gear?.element ?? 'physical';
-}
-
-/**
- * Returns an enemy's affinities as text, such as "Weak to Fire · Resists Frost", or an empty
- * string when it has none.
- */
-export function describeAffinities(enemy: Pick<EnemyDef, ElementAffinity>): string {
-  const label = { weak: 'Weak to', resist: 'Resists', immune: 'Immune to' } as const;
-  return ELEMENT_AFFINITIES.filter((affinity) => enemy[affinity]?.length)
-    .map(
-      (affinity) =>
-        `${label[affinity]} ${enemy[affinity]!.map((element) => elementNames[element]).join(', ')}`,
-    )
-    .join(' · ');
 }

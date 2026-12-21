@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   storyMap,
   type BookDef,
@@ -7,6 +8,7 @@ import {
   type MapEdgeKind,
 } from '@litrpg-cyoa/engine';
 import { TestFightLink } from './TestFightLink';
+import { useFormatters } from '../i18n/formatters';
 
 const NODE_W = 164;
 const NODE_H = 46;
@@ -37,6 +39,15 @@ const TONE: Record<MapEdgeKind, 'neutral' | 'good' | 'bad' | 'flee'> = {
   flee: 'flee',
 };
 
+/** The decorative symbol that marks a trigger target passage. */
+const TRIGGER_ICON = '⚡';
+
+/**
+ * The attributes that mark SVG text taken from the book as English. React's SVG types lack
+ * `translate`, so it is spread in.
+ */
+const CONTENT_TEXT = { lang: 'en', translate: 'no' };
+
 /** Returns `text` shortened to at most `length` characters, ending with an ellipsis if cut. */
 const clip = (text: string, length: number) =>
   text.length > length ? `${text.slice(0, length - 1)}…` : text;
@@ -58,6 +69,8 @@ export function StoryMap({
   /** Called when the user selects a passage, with its id. */
   onJump: (passageId: string) => void;
 }) {
+  const { t } = useTranslation();
+  const formatters = useFormatters();
   const scroller = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const layout = useMemo(() => {
@@ -146,18 +159,15 @@ export function StoryMap({
 
   return (
     <details className="playtest story-map" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>Story map</summary>
-      <p className="muted">
-        {layout.map.nodes.length} passages, read left to right from the start. Select a passage to
-        jump there with the normal playtest rules.
-      </p>
+      <summary>{t('reader.storyMap.summary')}</summary>
+      <p className="muted">{t('reader.storyMap.intro', { count: layout.map.nodes.length })}</p>
       <div className="story-map-scroll" ref={scroller}>
         <svg
           width={layout.width}
           height={layout.height}
           viewBox={`0 0 ${layout.width} ${layout.height}`}
           role="group"
-          aria-label="Passage graph"
+          aria-label={t('reader.storyMap.graph')}
         >
           <defs>
             {['neutral', 'good', 'bad', 'flee', 'active'].map((tone) => (
@@ -188,7 +198,12 @@ export function StoryMap({
                   d={edgePath(from, to)}
                   markerEnd={`url(#story-map-arrow-${tone})`}
                 >
-                  <title>{`${edge.from} → ${edge.to}\n${edge.labels.join('\n')}`}</title>
+                  <title>
+                    {[
+                      t('reader.storyMap.link', { from: edge.from, to: edge.to }),
+                      ...edge.labels,
+                    ].join('\n')}
+                  </title>
                 </path>
               );
             })}
@@ -198,15 +213,18 @@ export function StoryMap({
             const visits = state.visited[node.id] ?? 0;
             const outcomes = layout.map.edges
               .filter((edge) => edge.from === node.id)
-              .map((edge) => `${edge.label} → ${edge.to}`);
-            const details = [
-              node.start && 'start',
-              node.endingTitle && `ending: ${node.endingTitle}`,
-              !node.endingTitle && node.terminal && 'unnamed ending',
-              node.triggerTarget && 'trigger target',
-              visits ? `visited ${visits}×` : 'not visited',
-              node.id === current && 'current passage',
-            ].filter(Boolean);
+              .map((edge) => t('reader.storyMap.outcome', { label: edge.label, to: edge.to }));
+            const candidates: Array<string | false | undefined> = [
+              node.start && t('reader.storyMap.details.start'),
+              node.endingTitle && t('reader.storyMap.details.ending', { title: node.endingTitle }),
+              !node.endingTitle && node.terminal && t('reader.storyMap.details.unnamedEnding'),
+              node.triggerTarget && t('reader.storyMap.details.triggerTarget'),
+              visits
+                ? t('reader.storyMap.details.visited', { number: formatters.number(visits) })
+                : t('reader.storyMap.details.notVisited'),
+              node.id === current && t('reader.storyMap.details.current'),
+            ];
+            const details = candidates.filter((detail): detail is string => !!detail);
             const classes = [
               'node',
               node.id === current && 'current',
@@ -217,14 +235,21 @@ export function StoryMap({
               .join(' ');
             const subtitle =
               node.endingTitle ??
-              (node.start ? '▶ start' : node.terminal ? 'ending' : `${node.file}:${node.line}`);
+              (node.start
+                ? t('reader.storyMap.subtitle.start')
+                : node.terminal
+                  ? t('reader.storyMap.subtitle.ending')
+                  : `${node.file}:${node.line}`);
             return (
               <g key={node.id} transform={`translate(${point.x},${point.y})`}>
                 <g
                   className={classes}
                   role="button"
                   tabIndex={0}
-                  aria-label={`Jump to ${node.id} (${details.join(', ')})`}
+                  aria-label={t('reader.storyMap.jumpTo', {
+                    id: node.id,
+                    details: formatters.list(details, { type: 'unit', style: 'short' }),
+                  })}
                   aria-current={node.id === current ? 'location' : undefined}
                   onClick={() => onJump(node.id)}
                   onKeyDown={(event) => {
@@ -235,18 +260,33 @@ export function StoryMap({
                   }}
                 >
                   <title>
-                    {[`${node.id} (${node.file}:${node.line})`, details.join(' · '), ...outcomes]
+                    {[
+                      t('reader.storyMap.location', {
+                        id: node.id,
+                        file: node.file,
+                        line: node.line,
+                      }),
+                      details.join(' · '),
+                      ...outcomes,
+                    ]
                       .filter(Boolean)
                       .join('\n')}
                   </title>
                   <rect width={NODE_W} height={NODE_H} rx={node.terminal ? 16 : 6} />
-                  <text x={10} y={19} className="node-id">
+                  <text x={10} y={19} className="node-id" {...CONTENT_TEXT}>
                     {clip(node.id, 21)}
-                    {node.triggerTarget ? ' ⚡' : ''}
+                    {node.triggerTarget ? ` ${TRIGGER_ICON}` : ''}
                   </text>
-                  <text x={10} y={36} className="node-sub">
+                  <text
+                    x={10}
+                    y={36}
+                    className="node-sub"
+                    {...(node.endingTitle ? CONTENT_TEXT : {})}
+                  >
                     {clip(subtitle, 24)}
-                    {visits > 0 ? ` · ${visits}×` : ''}
+                    {visits > 0
+                      ? ` · ${t('reader.storyMap.visits', { number: formatters.number(visits) })}`
+                      : ''}
                   </text>
                 </g>
                 {point.enemy && (
@@ -269,23 +309,25 @@ export function StoryMap({
           })}
         </svg>
       </div>
-      <ul className="story-map-legend muted" aria-label="Legend">
+      <ul className="story-map-legend muted" aria-label={t('reader.storyMap.legend.label')}>
         <li>
-          <span className="swatch current" /> Current passage
+          <span className="swatch current" /> {t('reader.storyMap.legend.current')}
         </li>
         <li>
-          <span className="swatch visited" /> Visited this run
+          <span className="swatch visited" /> {t('reader.storyMap.legend.visited')}
         </li>
         <li>
-          <span className="line good" /> Success or victory
+          <span className="line good" /> {t('reader.storyMap.legend.success')}
         </li>
         <li>
-          <span className="line bad" /> Failure or defeat
+          <span className="line bad" /> {t('reader.storyMap.legend.failure')}
         </li>
         <li>
-          <span className="line conditional" /> Conditional (hidden, locked or in an if branch)
+          <span className="line conditional" /> {t('reader.storyMap.legend.conditional')}
         </li>
-        <li>⚡ Trigger target · rounded = ending</li>
+        <li>
+          {TRIGGER_ICON} {t('reader.storyMap.legend.trigger')}
+        </li>
       </ul>
     </details>
   );

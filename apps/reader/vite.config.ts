@@ -43,6 +43,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    setupFiles: ['./src/i18n/testSetup.ts'],
     // Playwright runs the page checks in e2e/.
     exclude: [...configDefaults.exclude, 'e2e/**'],
   },

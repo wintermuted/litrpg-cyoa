@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import books from 'virtual:books';
 import campaigns from 'virtual:campaigns';
 import stockEnemies from 'virtual:bestiary';
 import { CampaignView } from './ui/Campaign';
+import { Credits } from './ui/Credits';
 import { Library } from './ui/Library';
 import { Reader } from './ui/Reader';
 import { BattlerPage } from './ui/BattlerPage';
@@ -33,6 +35,9 @@ const generalCampaigns = campaigns.filter(
   (campaign) => !campaign.adventures.some((adventure) => kidsSlugs.has(adventure.book)),
 );
 
+/** The decorative icon before the reader's name in the top bar. */
+const BRAND_ICON = '📖';
+
 /**
  * Returns the current URL hash, updating on `hashchange`.
  *
@@ -60,6 +65,7 @@ function useHash() {
  * settings to the document and owns the shared audio player and read-aloud voice.
  */
 export function App() {
+  const { t, i18n } = useTranslation();
   const [preferences, setPreferences] = useState(readReadingSettings);
   const [kidsSkill, setKidsSkill] = useState(readKidsSkillLevel);
   const readerBooks = useMemo(
@@ -131,15 +137,14 @@ export function App() {
   const inBattler = inBattle || labRoute || editorRoute || /^#\/battler\/?(?:\?|$)/.test(hash);
   const inDailyDelve = /^#\/delve\/daily\/?(?:\?|$)/.test(hash);
   const inDelve = inDailyDelve || /^#\/delve\/?(?:\?|$)/.test(hash);
-  const inLibrary = !kidsShelf && !match && !campaignMatch && !inBattler && !inDelve;
+  const inCredits = /^#\/credits\/?(?:\?|$)/.test(hash);
+  const inLibrary = !kidsShelf && !match && !campaignMatch && !inBattler && !inDelve && !inCredits;
 
   useEffect(() => scrollContentToTop('instant'), [revision]);
 
   useEffect(() => {
     if (inLibrary || kidsShelf) {
-      document.title = kidsShelf
-        ? "Kids' Adventures · Lit RPG Adventures"
-        : 'Lit RPG Adventures | Play a branching gamebook';
+      document.title = kidsShelf ? t('app.title.kids') : t('app.title.library');
       const url = new URL(window.location.href);
       if (url.searchParams.has('seed') || url.searchParams.has('origin')) {
         url.searchParams.delete('seed');
@@ -147,32 +152,40 @@ export function App() {
         window.history.replaceState(null, '', url.href);
       }
     }
-  }, [inLibrary, kidsShelf]);
+  }, [inLibrary, kidsShelf, t, i18n.resolvedLanguage]);
+
+  const bookMissing = !!match && !book;
+  const campaignMissing = !!campaignMatch && !campaign;
+  useEffect(() => {
+    if (bookMissing) document.title = t('app.title.bookNotFound');
+    else if (campaignMissing) document.title = t('app.title.campaignNotFound');
+  }, [bookMissing, campaignMissing, t, i18n.resolvedLanguage]);
 
   const app = (
     <div className={inKids ? 'app kids-mode' : 'app'}>
       {!inBattle && (
         <header className="topbar">
           <a href="#/" className="brand">
-            <span aria-hidden="true">📖</span> Lit RPG Adventures
+            <span aria-hidden="true">{BRAND_ICON}</span> {t('app.name')}
           </a>
-          <nav className="topbar-links" aria-label="Main navigation">
+          <nav className="topbar-links" aria-label={t('app.nav.label')}>
             <a href="#/" aria-current={inLibrary ? 'page' : undefined}>
-              Library
+              {t('app.nav.library')}
             </a>
             <a href="#/kids" aria-current={inKids ? 'page' : undefined}>
-              Kids' Adventures
+              {t('app.nav.kids')}
             </a>
             {!inKids && (
               <>
                 <a href="#/battler" aria-current={inBattler ? 'page' : undefined}>
-                  Battler
+                  {t('app.nav.battler')}
                 </a>
                 <a
                   className="art-credits-link"
-                  href={`${import.meta.env.BASE_URL}art-credits.html`}
+                  href="#/credits"
+                  aria-current={inCredits ? 'page' : undefined}
                 >
-                  Credits
+                  {t('app.nav.credits')}
                 </a>
               </>
             )}
@@ -181,7 +194,9 @@ export function App() {
       )}
       <div id={CONTENT_ID} className="app-content" tabIndex={-1}>
         {!inBattle && <OfflineStatus />}
-        {editorRoute && debug ? (
+        {inCredits ? (
+          <Credits />
+        ) : editorRoute && debug ? (
           <EnemyEditor books={books} stockEnemies={stockEnemies} />
         ) : labRoute && debug ? (
           <BalanceLab books={books} stockEnemies={stockEnemies} />
@@ -215,9 +230,9 @@ export function App() {
             />
           ) : (
             <main className="empty">
-              <h1>Campaign not found</h1>
+              <h1>{t('app.notFound.campaign')}</h1>
               <p>
-                <a href="#/">Back to the library</a>
+                <a href="#/">{t('app.notFound.backToLibrary')}</a>
               </p>
             </main>
           )
@@ -235,9 +250,9 @@ export function App() {
             />
           ) : (
             <main className="empty">
-              <h1>Book not found</h1>
+              <h1>{t('app.notFound.book')}</h1>
               <p>
-                <a href="#/">Back to the library</a>
+                <a href="#/">{t('app.notFound.backToLibrary')}</a>
               </p>
             </main>
           )

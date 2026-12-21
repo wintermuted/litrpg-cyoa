@@ -2,7 +2,7 @@
 
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { compileBook } from '@litrpg-cyoa/engine';
+import { compileBook, newGame } from '@litrpg-cyoa/engine';
 import { expect, it, vi } from 'vitest';
 import { SaveMenu } from './SaveMenu';
 
@@ -28,5 +28,22 @@ it('closes on a backdrop click but not on a click inside the dialog', () => {
   } finally {
     act(() => root.unmount());
     node.remove();
+  }
+});
+
+it('shows the turn of a save whose time is missing instead of failing to open', () => {
+  localStorage.setItem('litrpg-cyoa:saves:1', JSON.stringify({ state: newGame(book, 1) }));
+  const node = document.createElement('div');
+  document.body.append(node);
+  const root = createRoot(node);
+  try {
+    act(() =>
+      root.render(<SaveMenu book={book} state={null} onLoad={() => {}} onClose={() => {}} />),
+    );
+    expect(node.querySelector('.slots li .muted')?.textContent).toBe('Turn 1');
+  } finally {
+    act(() => root.unmount());
+    node.remove();
+    localStorage.clear();
   }
 });

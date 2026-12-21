@@ -10,7 +10,7 @@ const assets = [...Object.values(MUSIC), ...Object.values(SOUND_EFFECTS)];
 
 describe('audio catalog', () => {
   it('ships exactly the catalogued files, each with a credited open license', () => {
-    const credits = fs.readFileSync(path.join(publicDir, 'art-credits.html'), 'utf8');
+    const credits = fs.readFileSync(new URL('../ui/Credits.tsx', import.meta.url), 'utf8');
     for (const asset of assets) {
       expect(fs.existsSync(path.join(publicDir, asset.file)), asset.file).toBe(true);
       expect(['CC0 1.0', 'CC BY 3.0', 'CC BY 4.0']).toContain(asset.source.license);

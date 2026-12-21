@@ -21,6 +21,11 @@ export const DEFAULT_SETTINGS: ReadingSettings = {
   motion: 'system',
 };
 
+/** The catalog key of a message about reading settings that couldn't be loaded or saved. */
+export type ReadingSettingsError =
+  | 'app.readingSettings.loadError'
+  | 'app.readingSettings.saveError';
+
 /** Returns whether a parsed value has the shape of valid {@link ReadingSettings}. */
 function isReadingSettings(value: unknown): value is ReadingSettings {
   if (!value || typeof value !== 'object') return false;
@@ -37,9 +42,13 @@ function isReadingSettings(value: unknown): value is ReadingSettings {
  * Loads the reading settings from local storage.
  *
  * @returns The saved settings, or the defaults when none are saved. When the saved value can't
- *   be read or is invalid, the defaults with an `error` message to show the reader.
+ *   be read or is invalid, the defaults with the catalog key of an `error` message to show the
+ *   reader.
  */
-export function readReadingSettings(): { settings: ReadingSettings; error?: string } {
+export function readReadingSettings(): {
+  settings: ReadingSettings;
+  error?: ReadingSettingsError;
+} {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw === null) return { settings: DEFAULT_SETTINGS };
@@ -49,7 +58,7 @@ export function readReadingSettings(): { settings: ReadingSettings; error?: stri
   } catch {
     return {
       settings: DEFAULT_SETTINGS,
-      error: 'Could not load reading settings. Using defaults; your game saves are unchanged.',
+      error: 'app.readingSettings.loadError',
     };
   }
 }
@@ -57,14 +66,15 @@ export function readReadingSettings(): { settings: ReadingSettings; error?: stri
 /**
  * Saves the reading settings to local storage.
  *
- * @returns An error message to show the reader if saving failed, otherwise `undefined`.
+ * @returns The catalog key of an error message to show the reader if saving failed, otherwise
+ *   `undefined`.
  */
-export function writeReadingSettings(settings: ReadingSettings): string | undefined {
+export function writeReadingSettings(settings: ReadingSettings): ReadingSettingsError | undefined {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
     return undefined;
   } catch {
-    return 'Could not save reading settings. Changes apply for this visit only.';
+    return 'app.readingSettings.saveError';
   }
 }
 

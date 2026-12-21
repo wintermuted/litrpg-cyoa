@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import i18n from '../i18n/config';
 import {
   AUDIO_SETTINGS_KEY,
   DEFAULT_AUDIO_SETTINGS,
@@ -27,10 +28,9 @@ describe('audio settings', () => {
     'falls back to the defaults for invalid settings (%s)',
     (raw) => {
       vi.stubGlobal('localStorage', { getItem: () => raw, setItem: vi.fn() });
-      expect(readAudioSettings()).toMatchObject({
-        settings: DEFAULT_AUDIO_SETTINGS,
-        error: expect.stringContaining('reset to the defaults'),
-      });
+      const { settings, error } = readAudioSettings();
+      expect(settings).toEqual(DEFAULT_AUDIO_SETTINGS);
+      expect(i18n.t(error!)).toContain('reset to the defaults');
     },
   );
 });

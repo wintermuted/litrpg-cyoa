@@ -7,8 +7,13 @@ import type {
   GameState,
   ItemDef,
 } from './types';
+import { engineError, type EngineMessage } from './messages';
 
-/** The display name of each combat status. */
+/**
+ * The English display name of each combat status.
+ *
+ * @deprecated Use the reader's translated status names instead.
+ */
 export const statusNames: Record<CombatStatus['kind'], string> = {
   poison: 'Poison',
   bleed: 'Bleed',
@@ -43,19 +48,22 @@ export function isCombatItem(item: ItemDef): boolean {
  * Returns why the player can't use an item in the current fight, or `undefined` if they can.
  * Availability is evaluated before the round; only a stun cure can act through stun.
  */
-export function combatItemUnavailableReason(item: ItemDef, state: GameState): string | undefined {
-  if (!state.combat || !isCombatItem(item)) return 'This is not a combat item';
-  if (!(state.inventory[item.id] > 0)) return 'None owned';
+export function combatItemUnavailableReason(
+  item: ItemDef,
+  state: GameState,
+): EngineMessage | undefined {
+  if (!state.combat || !isCombatItem(item)) return { key: 'item.notCombat' };
+  if (!(state.inventory[item.id] > 0)) return { key: 'item.noneOwned' };
   const statuses = state.combat.statuses?.player ?? [];
   if (statuses.some(({ kind }) => kind === 'stun') && !itemCuresStatus(item, 'stun'))
-    return 'Stunned: only a stun cure can be used';
+    return { key: 'item.stunned' };
   if (
     !item.heal &&
     !item.inflicts &&
     !item.buffs &&
     !statuses.some(({ kind }) => itemCuresStatus(item, kind))
   )
-    return 'No matching status to cure';
+    return { key: 'item.noStatusToCure' };
 }
 
 /** Returns whether a value is a safe integer of at least 1. */
@@ -109,16 +117,16 @@ export function validCombatStatuses(value: unknown): value is NonNullable<Combat
  * longer duration and stronger amount.
  *
  * @returns The status as now active on that side.
- * @throws `Error` if the status is malformed, or if it is a buff aimed at the enemy.
+ * @throws `EngineError` if the status is malformed, or if it is a buff aimed at the enemy.
  */
 export function applyStatus(
   combat: CombatState,
   side: CombatSide,
   status: CombatStatus,
 ): CombatStatus {
-  if (!isStatus(status)) throw new Error('Invalid combat status');
+  if (!isStatus(status)) throw engineError('errors.invalidStatus', 'Invalid combat status');
   if (side === 'enemy' && isBuffKind(status.kind))
-    throw new Error('Buffs can only target the player');
+    throw engineError('errors.buffTarget', 'Buffs can only target the player');
   const list = (combat.statuses ??= { player: [], enemy: [] })[side];
   const existing = list.find(({ kind }) => kind === status.kind);
   if (!existing) {

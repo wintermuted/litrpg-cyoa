@@ -13,17 +13,16 @@ import {
   type CampaignSave,
   type GameState,
 } from '@litrpg-cyoa/engine';
+import { Trans, useTranslation } from 'react-i18next';
 import type { AudioPlayer } from '../audio/player';
+import { useFormatters } from '../i18n/formatters';
+import { errorText } from '../i18n/engineMessages';
 import { BookCover } from './BookCover';
 import { Reader } from './Reader';
 import { deleteCampaign, readCampaign, writeCampaign } from './storage';
 
-const STATUS_LABELS = {
-  available: 'Available',
-  completed: 'Completed',
-  locked: 'Locked',
-  closed: 'Closed',
-} as const;
+/** Marks author-written text placed inside a catalog message as English book content. */
+const CONTENT = <span lang="en" translate="no" />;
 
 /**
  * Returns an adventure of a campaign and the book it plays. Either is `undefined` when it
@@ -36,12 +35,12 @@ function adventureInfo(campaign: CampaignDef, books: BookDef[], id: string) {
 }
 
 /**
- * Returns the title of the ending at a passage of a book, `The End` for an unnamed ending, or
- * `undefined` when no ending was reached.
+ * Returns the author-written title of the ending at a passage of a book, `null` for an unnamed
+ * ending, or `undefined` when no ending was reached.
  */
 function endingTitle(book: BookDef | undefined, passage: string | undefined) {
   if (!passage) return undefined;
-  return book?.endings?.find((entry) => entry.passage === passage)?.title ?? 'The End';
+  return book?.endings?.find((entry) => entry.passage === passage)?.title ?? null;
 }
 
 /**
@@ -80,6 +79,8 @@ export function CampaignHub({
   /** Called when the user confirms starting the campaign over. */
   onRestart: () => void;
 }) {
+  const { t } = useTranslation();
+  const { number, list } = useFormatters();
   const firstBook = adventureInfo(campaign, books, campaign.start[0]).book;
   const origins = campaign.origins
     .map((id) => firstBook?.origins?.find((origin) => origin.id === id))
@@ -88,9 +89,23 @@ export function CampaignHub({
     <header className="campaign-header">
       <BookCover entry={campaign} eager />
       <div>
-        <h1>{campaign.title}</h1>
-        {campaign.author && <p className="byline">by {campaign.author}</p>}
-        {campaign.description && <p>{campaign.description}</p>}
+        <h1 lang="en" translate="no">
+          {campaign.title}
+        </h1>
+        {campaign.author && (
+          <p className="byline">
+            <Trans
+              i18nKey="campaign.byline"
+              values={{ author: campaign.author }}
+              components={{ content: CONTENT }}
+            />
+          </p>
+        )}
+        {campaign.description && (
+          <p lang="en" translate="no">
+            {campaign.description}
+          </p>
+        )}
       </div>
     </header>
   );
@@ -105,35 +120,32 @@ export function CampaignHub({
       <main className="campaign empty origins">
         {header}
         {notices}
-        <p>
-          A campaign links several adventures. Your character and the choices you make carry from
-          one adventure to the next, and some adventures may close for good.
-        </p>
+        <p>{t('campaign.begin.intro')}</p>
         {origins.length > 0 ? (
           <>
-            <h2>Choose an origin</h2>
+            <h2>{t('campaign.begin.chooseOrigin')}</h2>
             <ul className="origin-options">
               {origins.map((origin) => (
                 <li key={origin.id}>
-                  <div>
+                  <div lang="en" translate="no">
                     <h3>{origin.name}</h3>
                     <p>{origin.description}</p>
                   </div>
                   <button
-                    aria-label={`Begin the campaign as ${origin.name}`}
+                    aria-label={t('campaign.begin.beginAs', { name: origin.name })}
                     onClick={() => onBegin(origin.id)}
                   >
-                    Begin
+                    {t('campaign.begin.begin')}
                   </button>
                 </li>
               ))}
             </ul>
           </>
         ) : (
-          <button onClick={() => onBegin()}>Begin the campaign</button>
+          <button onClick={() => onBegin()}>{t('campaign.begin.beginCampaign')}</button>
         )}
         <a className="button ghost" href="#/">
-          Back to the library
+          {t('campaign.backToLibrary')}
         </a>
       </main>
     );
@@ -170,32 +182,37 @@ export function CampaignHub({
       {header}
       {notices}
       {current?.book && (
-        <section className="campaign-current" aria-label="Adventure in progress">
+        <section className="campaign-current" aria-label={t('campaign.current.label')}>
           <p>
-            In progress: <strong>{current.book.title}</strong>
+            <Trans
+              i18nKey="campaign.current.inProgress"
+              values={{ title: current.book.title }}
+              components={{ strong: <strong /> }}
+            />
           </p>
           <div className="toolbar-actions">
-            <button onClick={() => onPlay(save.current!.adventure)}>Continue</button>
+            <button onClick={() => onPlay(save.current!.adventure)}>
+              {t('campaign.current.continue')}
+            </button>
             <button
               className="ghost"
               onClick={() => {
-                if (window.confirm('Abandon this adventure? Its progress will be lost.'))
-                  onAbandon();
+                if (window.confirm(t('campaign.current.abandonConfirm'))) onAbandon();
               }}
             >
-              Abandon adventure
+              {t('campaign.current.abandon')}
             </button>
           </div>
         </section>
       )}
       {finished && (
-        <section className="campaign-finished" aria-label="Campaign complete">
-          <h2>Campaign complete</h2>
-          <p>There are no more adventures to play in this campaign.</p>
+        <section className="campaign-finished" aria-label={t('campaign.finished.heading')}>
+          <h2>{t('campaign.finished.heading')}</h2>
+          <p>{t('campaign.finished.body')}</p>
         </section>
       )}
 
-      <h2>Adventures</h2>
+      <h2>{t('campaign.adventures.heading')}</h2>
       <ul className="shelf campaign-adventures">
         {campaign.adventures.map((adventure) => {
           const record = save.adventures[adventure.id];
@@ -203,25 +220,44 @@ export function CampaignHub({
           if (adventure.hidden && (status === 'locked' || status === 'closed')) return null;
           const book = books.find((entry) => entry.slug === adventure.book);
           if (!book) return null;
+          const ending = endingTitle(book, record?.ending);
+          const authored =
+            status === 'closed'
+              ? adventure.closedText
+              : status === 'locked'
+                ? adventure.lockedText
+                : status === 'available'
+                  ? book.description
+                  : undefined;
           const detail =
             status === 'completed'
-              ? `Ending: ${endingTitle(book, record?.ending)}`
+              ? ending
+                ? t('campaign.adventures.ending', { ending })
+                : t('campaign.adventures.endingUnnamed')
               : status === 'closed'
-                ? (adventure.closedText ?? 'This adventure is no longer available.')
+                ? t('campaign.adventures.closed')
                 : status === 'locked'
-                  ? (adventure.lockedText ?? 'Not available yet.')
-                  : book.description;
+                  ? t('campaign.adventures.locked')
+                  : undefined;
           return (
             <li key={adventure.id}>
               <div className={`card adventure-${status}`} data-status={status}>
                 <BookCover entry={book} locked={status === 'locked'} />
                 <div className="card-body">
-                  <h3>{book.title}</h3>
-                  <p className="status-badge">{STATUS_LABELS[status]}</p>
-                  {detail && <p>{detail}</p>}
+                  <h3 lang="en" translate="no">
+                    {book.title}
+                  </h3>
+                  <p className="status-badge">{t(`campaign.status.${status}`)}</p>
+                  {authored ? (
+                    <p lang="en" translate="no">
+                      {authored}
+                    </p>
+                  ) : (
+                    detail && <p>{detail}</p>
+                  )}
                   {status === 'available' && save.current?.adventure !== adventure.id && (
                     <button disabled={!!save.current} onClick={() => onPlay(adventure.id)}>
-                      Play
+                      {t('campaign.adventures.play')}
                     </button>
                   )}
                 </div>
@@ -231,67 +267,112 @@ export function CampaignHub({
         })}
       </ul>
 
-      <section className="campaign-character" aria-label="Your character">
-        <h2>{character.name}</h2>
-        {originName && <p className="muted">{originName}</p>}
+      <section className="campaign-character" aria-label={t('campaign.character.label')}>
+        <h2 lang="en" translate="no">
+          {character.name}
+        </h2>
+        {originName && (
+          <p className="muted" lang="en" translate="no">
+            {originName}
+          </p>
+        )}
         {stats.length > 0 && (
           <ul>
             {stats.map((stat) => (
               <li key={stat.id}>
-                {stat.name}: {stat.value}
+                <Trans
+                  i18nKey="campaign.character.stat"
+                  values={{ name: stat.name, value: number(stat.value) }}
+                  components={{ content: CONTENT }}
+                />
               </li>
             ))}
           </ul>
         )}
         <p>
-          {items.length
-            ? `Carrying: ${items.map((item) => (item.count > 1 ? `${item.name} ×${item.count}` : item.name)).join(', ')}`
-            : 'Carrying nothing between adventures.'}
+          {items.length ? (
+            <Trans
+              i18nKey="campaign.character.carrying"
+              values={{
+                items: list(
+                  items.map((item) =>
+                    item.count > 1
+                      ? t('campaign.character.item', { name: item.name, count: item.count })
+                      : item.name,
+                  ),
+                  { type: 'unit', style: 'short' },
+                ),
+              }}
+              components={{ content: CONTENT }}
+            />
+          ) : (
+            t('campaign.character.carryingNothing')
+          )}
         </p>
       </section>
 
       {consequences.length > 0 && (
-        <section className="campaign-consequences" aria-label="Consequences">
-          <h2>Consequences</h2>
+        <section className="campaign-consequences" aria-label={t('campaign.consequences.heading')}>
+          <h2>{t('campaign.consequences.heading')}</h2>
           <ul>
             {consequences.map((line, index) => (
-              <li key={index}>{line}</li>
+              <li key={index} lang="en" translate="no">
+                {line}
+              </li>
             ))}
           </ul>
         </section>
       )}
 
-      <section className="campaign-codex" aria-label="Campaign codex">
-        <h2>Campaign codex</h2>
-        {completed.length === 0 && (
-          <p>Finish an adventure to record its lore, people met, and ending here.</p>
-        )}
+      <section className="campaign-codex" aria-label={t('campaign.codex.heading')}>
+        <h2>{t('campaign.codex.heading')}</h2>
+        {completed.length === 0 && <p>{t('campaign.codex.empty')}</p>}
         {completed.map(({ id, title, ending, lore, npcs }) => (
           <div key={id}>
-            <h3>{title}</h3>
+            <h3 lang="en" translate="no">
+              {title}
+            </h3>
             {lore && lore.length > 0 && (
               <>
-                <h4>Lore</h4>
-                <ul>
+                <h4>{t('campaign.codex.lore')}</h4>
+                <ul lang="en" translate="no">
                   {lore.map((text, index) => (
                     <li key={index}>{text}</li>
                   ))}
                 </ul>
               </>
             )}
-            {npcs && npcs.length > 0 && <p>People met: {npcs.join(', ')}</p>}
-            {ending && <p>Ending: {ending}</p>}
+            {npcs && npcs.length > 0 && (
+              <p>
+                <Trans
+                  i18nKey="campaign.codex.people"
+                  values={{ names: list(npcs, { type: 'unit', style: 'short' }) }}
+                  components={{ content: CONTENT }}
+                />
+              </p>
+            )}
+            {ending && (
+              <p>
+                <Trans
+                  i18nKey="campaign.codex.ending"
+                  values={{ ending }}
+                  components={{ content: CONTENT }}
+                />
+              </p>
+            )}
+            {ending === null && <p>{t('campaign.codex.endingUnnamed')}</p>}
           </div>
         ))}
       </section>
 
       {save.checkpoints.length > 0 && (
-        <section className="campaign-story" aria-label="The story so far">
-          <h2>The story so far</h2>
+        <section className="campaign-story" aria-label={t('campaign.story.heading')}>
+          <h2>{t('campaign.story.heading')}</h2>
           <ol>
             {save.checkpoints.map((checkpoint, index) => {
               const { book } = adventureInfo(campaign, books, checkpoint.adventure);
-              const reached = save.adventures[checkpoint.adventure]?.ending;
+              const ending = endingTitle(book, save.adventures[checkpoint.adventure]?.ending);
+              const title = book?.title ?? checkpoint.adventure;
               const changes = campaignConsequences(
                 campaign,
                 save.checkpoints[index + 1]?.progress ?? save,
@@ -300,25 +381,44 @@ export function CampaignHub({
               return (
                 <li key={`${checkpoint.adventure}:${index}`}>
                   <span>
-                    {book?.title ?? checkpoint.adventure}: {endingTitle(book, reached)}
+                    {ending ? (
+                      <Trans
+                        i18nKey="campaign.story.entry"
+                        values={{ title, ending }}
+                        components={{ content: CONTENT }}
+                      />
+                    ) : (
+                      <Trans
+                        i18nKey="campaign.story.entryUnnamed"
+                        values={{ title }}
+                        components={{ content: CONTENT }}
+                      />
+                    )}
                   </span>{' '}
                   <button
                     className="ghost"
                     onClick={() => {
                       if (
                         window.confirm(
-                          `Rewind to before ${book?.title ?? 'this adventure'}? Everything after it will be lost.`,
+                          book
+                            ? t('campaign.story.rewindConfirm', { title: book.title })
+                            : t('campaign.story.rewindConfirmUnknown'),
                         )
                       )
                         onRewind(index);
                     }}
                   >
-                    Rewind to before this
+                    {t('campaign.story.rewind')}
                   </button>
                   {changes.length > 0 && (
-                    <ul className="story-consequences" aria-label="Consequences of this adventure">
+                    <ul
+                      className="story-consequences"
+                      aria-label={t('campaign.consequences.ofAdventure')}
+                    >
                       {changes.map((line, lineIndex) => (
-                        <li key={lineIndex}>{line}</li>
+                        <li key={lineIndex} lang="en" translate="no">
+                          {line}
+                        </li>
                       ))}
                     </ul>
                   )}
@@ -331,16 +431,15 @@ export function CampaignHub({
 
       <div className="toolbar-actions">
         <a className="button ghost" href="#/">
-          Back to the library
+          {t('campaign.backToLibrary')}
         </a>
         <button
           className="ghost"
           onClick={() => {
-            if (window.confirm('Start the campaign over? All campaign progress will be lost.'))
-              onRestart();
+            if (window.confirm(t('campaign.restart.confirm'))) onRestart();
           }}
         >
-          Start over
+          {t('campaign.restart.action')}
         </button>
       </div>
     </main>
@@ -372,6 +471,7 @@ export function CampaignView({
   /** Footer element that hosts the reader's run seed panel; renders inline when absent. */
   footerSlot?: HTMLElement | null;
 }) {
+  const { t } = useTranslation();
   const hubHref = `#/campaign/${campaign.slug}`;
   const [load] = useState(() => readCampaign(campaign, books));
   const [save, setSave] = useState(load.save);
@@ -379,8 +479,8 @@ export function CampaignView({
   const [history, setHistory] = useState<GameState[]>(load.undo);
 
   useEffect(() => {
-    document.title = `${campaign.title} · Lit RPG Adventures`;
-  }, [campaign.title]);
+    document.title = t('campaign.documentTitle', { title: campaign.title });
+  }, [campaign.title, t]);
 
   const persist = (next: CampaignSave | null, undo: GameState[] = []) => {
     setHistory(undo);
@@ -396,7 +496,7 @@ export function CampaignView({
       persist(fn());
       return true;
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : String(error));
+      setNotice(errorText(t, error));
       return false;
     }
   };

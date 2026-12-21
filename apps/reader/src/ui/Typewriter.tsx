@@ -36,7 +36,8 @@ export function applyReveal(runs: Run[], count: number) {
 /**
  * Shows author HTML and reveals its text character by character, keeping the markup
  * intact. Screen readers get the full passage immediately via a hidden copy. Clicking the
- * passage shows all of it at once. The reveal restarts when `html` changes.
+ * passage shows all of it at once. The reveal restarts when `html` changes. The passage is
+ * marked as English, which stories are written in, whatever language the reader shows.
  */
 export function Typewriter({
   html,
@@ -104,10 +105,17 @@ export function Typewriter({
 
   return (
     <>
-      <div className="visually-hidden" dangerouslySetInnerHTML={{ __html: html }} />
+      <div
+        className="visually-hidden"
+        lang="en"
+        translate="no"
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
       <article
         ref={ref}
         className="passage"
+        lang="en"
+        translate="no"
         aria-hidden="true"
         onClick={() => finishRef.current()}
         dangerouslySetInnerHTML={{ __html: html }}

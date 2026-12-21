@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   DAMAGE_ELEMENTS,
-  elementNames,
   ENEMY_STATS,
   enemyDefinitionYaml,
   formatEnemyDamage,
@@ -16,6 +16,8 @@ import {
   type EnemyDef,
   type StockEnemy,
 } from '@litrpg-cyoa/engine';
+import { elementName, statusName } from '../i18n/gameTerms';
+import { useFormatters } from '../i18n/formatters';
 import { BattleOdds, PracticeCharacterEditor } from './BattlerPage';
 import { editedFightHref } from './editedEnemy';
 import {
@@ -40,23 +42,7 @@ const ABILITY_KINDS = [
   'flee',
   'inflict',
 ] as const satisfies readonly EnemyAbility['kind'][];
-const STAT_LABELS = {
-  hp: 'Health (HP)',
-  attack: 'Attack',
-  defense: 'Defense',
-  damage: 'Damage',
-  fleeDc: 'Flee DC',
-};
-const ABILITY_LABELS: Record<string, string> = {
-  every: 'Every N rounds',
-  damageBonus: 'Damage bonus',
-  below: 'Below health fraction',
-  attackBonus: 'Attack bonus',
-  amount: 'Amount',
-  status: 'Status',
-  chance: 'Chance per hit',
-  rounds: 'Rounds',
-};
+const INFLICT_STATUSES = ['poison', 'bleed', 'stun', 'weakened'] as const;
 const BLANK_ENEMY: EnemyDef = {
   id: 'new_enemy',
   name: 'New enemy',
@@ -67,6 +53,10 @@ const BLANK_ENEMY: EnemyDef = {
   fleeDc: 10,
 };
 const ODDS_DELAY = 250;
+/** A field of an enemy ability that the editor shows an input for. */
+type AbilityField = {
+  [Kind in keyof typeof ABILITIES]: keyof (typeof ABILITIES)[Kind];
+}[keyof typeof ABILITIES];
 
 /**
  * Returns the editor's form state for an enemy, with every value as text.
@@ -185,57 +175,65 @@ export function EnemyEditor({
   /** The stock enemies that can be used as a starting point. */
   stockEnemies: readonly StockEnemy[];
 }) {
+  const { t } = useTranslation();
+  const { number } = useFormatters();
   const examples = useMemo<
     {
       key: string;
       label: string;
+      /** Whether the label is entirely book or bestiary content. */
+      content?: boolean;
       enemy: EnemyDef;
       stock?: StockEnemy;
       book?: BookDef;
     }[]
   >(
     () => [
-      { key: '', label: 'Blank enemy', enemy: BLANK_ENEMY },
+      { key: '', label: t('battler.editor.blankEnemy'), enemy: BLANK_ENEMY },
       ...stockEnemies.map((enemy) => ({
         key: `stock:${enemy.id}`,
-        label: `Stock · ${enemy.name}`,
+        label: t('battler.editor.stockExample', { name: enemy.name }),
         enemy,
         stock: enemy,
       })),
       ...books.flatMap((book) =>
         book.enemies.map((enemy) => ({
           key: `book:${book.slug}:${enemy.id}`,
-          label: `${book.title} · ${enemy.name}`,
+          label: t('battler.editor.bookExample', { book: book.title, name: enemy.name }),
+          content: true,
           enemy,
           book,
         })),
       ),
     ],
-    [books, stockEnemies],
+    [books, stockEnemies, t],
   );
   const players = useMemo<
     {
       label: string;
+      /** Whether the label is entirely book content. */
+      content?: boolean;
       source: BookDef;
       origin?: string;
       custom?: boolean;
     }[]
   >(
     () => [
-      { label: 'Default practice character', source: STOCK_CHARACTER },
-      { label: 'Custom practice character', source: STOCK_CHARACTER, custom: true },
+      { label: t('battler.editor.defaultCharacter'), source: STOCK_CHARACTER },
+      { label: t('battler.editor.customCharacter'), source: STOCK_CHARACTER, custom: true },
       ...books
         .filter((book) => book.stats.some(({ id }) => id === 'hp'))
         .flatMap((source) => [
-          { label: `${source.title} · Default character`, source },
+          { label: t('battler.editor.bookDefault', { book: source.title }), source },
           ...(source.origins ?? []).map((origin) => ({
-            label: `${source.title} · ${origin.name}`,
+            label: t('battler.editor.bookOrigin', { book: source.title, origin: origin.name }),
+            content: true,
             source,
             origin: origin.id,
           })),
         ]),
     ],
-    [books],
+    [books, t],
   );
   const [example, setExample] = useState('');
   const [playerIndex, setPlayerIndex] = useState(0);
@@ -270,9 +268,12 @@ export function EnemyEditor({
   }>();
 
   useEffect(() => {
-    document.title = 'Live enemy editor · Lit RPG Adventures';
     heading.current?.focus({ preventScroll: true });
   }, []);
+
+  useEffect(() => {
+    document.title = t('battler.title.editor');
+  }, [t]);
 
   useEffect(() => {
     if (!matchup) return;
@@ -306,7 +307,7 @@ export function EnemyEditor({
   }
 
   function setField(
-    key: 'id' | 'name' | 'portrait' | 'xp' | keyof typeof STAT_LABELS,
+    key: 'id' | 'name' | 'portrait' | 'xp' | (typeof ENEMY_STATS)[number],
     value: string,
   ) {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -315,12 +316,9 @@ export function EnemyEditor({
   async function copyYaml(text: string) {
     try {
       await navigator.clipboard.writeText(text);
-      setClipboardStatus({ yaml: text, message: 'YAML copied.' });
+      setClipboardStatus({ yaml: text, message: t('battler.editor.copied') });
     } catch {
-      setClipboardStatus({
-        yaml: text,
-        message: 'Could not copy YAML. Select it below to copy manually.',
-      });
+      setClipboardStatus({ yaml: text, message: t('battler.editor.copyFailed') });
     }
   }
 
@@ -328,20 +326,23 @@ export function EnemyEditor({
     <main className="battler enemy-editor">
       <header className="hero">
         <div className="toolbar-actions">
-          <a href="#/battler">Back to Battler</a>
-          <a href="#/battler/lab">Balance lab</a>
+          <a href="#/battler">{t('battler.nav.back')}</a>
+          <a href="#/battler/lab">{t('battler.nav.lab')}</a>
         </div>
         <h1 ref={heading} tabIndex={-1}>
-          Live enemy editor
+          {t('battler.editor.title')}
         </h1>
-        <p>
-          Prototype an enemy, try a practice fight, and copy the YAML into your book or bestiary.
-        </p>
+        <p>{t('battler.editor.intro')}</p>
         <label>
-          Start from (replaces the draft)
+          {t('battler.editor.startFrom')}
           <select value={example} onChange={(event) => chooseExample(event.currentTarget.value)}>
-            {examples.map(({ key, label }) => (
-              <option key={key} value={key}>
+            {examples.map(({ key, label, content }) => (
+              <option
+                key={key}
+                value={key}
+                lang={content ? 'en' : undefined}
+                translate={content ? 'no' : undefined}
+              >
                 {label}
               </option>
             ))}
@@ -349,31 +350,31 @@ export function EnemyEditor({
         </label>
       </header>
       <div className="enemy-editor-layout">
-        <section aria-label="Enemy definition">
+        <section aria-label={t('battler.editor.definition')}>
           <fieldset>
-            <legend>Enemy stats</legend>
+            <legend>{t('battler.editor.stats')}</legend>
             <div className="enemy-editor-fields">
               <label>
-                YAML format
+                {t('battler.editor.format')}
                 <select
                   value={format}
                   onChange={(event) =>
                     setFormat(event.currentTarget.value === 'stock' ? 'stock' : 'story')
                   }
                 >
-                  <option value="story">Inline story enemy (book.yaml)</option>
-                  <option value="stock">Stock template (bestiary.yaml)</option>
+                  <option value="story">{t('battler.editor.formatStory')}</option>
+                  <option value="stock">{t('battler.editor.formatStock')}</option>
                 </select>
               </label>
               <label>
-                Enemy ID
+                {t('battler.editor.id')}
                 <input
                   value={draft.id}
                   onChange={(event) => setField('id', event.currentTarget.value)}
                 />
               </label>
               <label>
-                Name
+                {t('battler.editor.name')}
                 <input
                   value={draft.name}
                   onChange={(event) => setField('name', event.currentTarget.value)}
@@ -381,7 +382,7 @@ export function EnemyEditor({
               </label>
               {ENEMY_STATS.map((key) => (
                 <label key={key}>
-                  {STAT_LABELS[key]}
+                  {t(`battler.editor.stat.${key}`)}
                   <input
                     value={draft[key]}
                     inputMode={key === 'damage' ? 'text' : 'numeric'}
@@ -389,12 +390,12 @@ export function EnemyEditor({
                     aria-describedby={key === 'damage' ? 'editor-damage-hint' : undefined}
                   />
                   {key === 'damage' && (
-                    <small id="editor-damage-hint">Flat damage or dice, e.g. 1d8+1</small>
+                    <small id="editor-damage-hint">{t('battler.editor.damageHint')}</small>
                   )}
                 </label>
               ))}
               <label>
-                Portrait path (optional)
+                {t('battler.editor.portrait')}
                 <input
                   value={draft.portrait}
                   onChange={(event) => setField('portrait', event.currentTarget.value)}
@@ -402,27 +403,27 @@ export function EnemyEditor({
               </label>
               {format === 'story' && (
                 <label>
-                  XP (optional)
+                  {t('battler.editor.xp')}
                   <input
                     inputMode="numeric"
                     value={draft.xp}
                     onChange={(event) => setField('xp', event.currentTarget.value)}
                   />
-                  <small>Requires leveling in the destination book.</small>
+                  <small>{t('battler.editor.xpHint')}</small>
                 </label>
               )}
             </div>
           </fieldset>
           {format === 'stock' && (
             <fieldset>
-              <legend>Growth per level</legend>
+              <legend>{t('battler.editor.growthTitle')}</legend>
               <div className="enemy-editor-fields">
                 {ENEMY_STATS.map((key) => (
                   <label key={key}>
-                    {STAT_LABELS[key]} growth
+                    {t('battler.editor.growth', { stat: t(`battler.editor.stat.${key}`) })}
                     <input
                       inputMode="numeric"
-                      placeholder="0"
+                      placeholder={number(0)}
                       value={draft.growth[key] ?? ''}
                       onChange={(event) => {
                         const value = event.currentTarget.value;
@@ -438,11 +439,11 @@ export function EnemyEditor({
             </fieldset>
           )}
           <fieldset>
-            <legend>Elemental affinities</legend>
+            <legend>{t('battler.editor.affinities')}</legend>
             <div className="enemy-editor-fields">
               {DAMAGE_ELEMENTS.map((element) => (
                 <label key={element}>
-                  {elementNames[element]}
+                  {elementName(t, element)}
                   <select
                     value={draft.affinities[element] ?? ''}
                     onChange={(event) => {
@@ -454,17 +455,17 @@ export function EnemyEditor({
                       }));
                     }}
                   >
-                    <option value="">Normal</option>
-                    <option value="weak">Weak</option>
-                    <option value="resist">Resistant</option>
-                    <option value="immune">Immune</option>
+                    <option value="">{t('battler.editor.affinity.normal')}</option>
+                    <option value="weak">{t('battler.editor.affinity.weak')}</option>
+                    <option value="resist">{t('battler.editor.affinity.resist')}</option>
+                    <option value="immune">{t('battler.editor.affinity.immune')}</option>
                   </select>
                 </label>
               ))}
             </div>
           </fieldset>
           <fieldset>
-            <legend>Abilities</legend>
+            <legend>{t('battler.editor.abilities')}</legend>
             {ABILITY_KINDS.map((kind) => {
               const ability = draft.abilities[kind];
               return (
@@ -484,7 +485,7 @@ export function EnemyEditor({
                         }));
                       }}
                     />{' '}
-                    {kind[0].toUpperCase() + kind.slice(1)}
+                    {t(`battler.editor.ability.${kind}`)}
                   </label>
                   {ability && (
                     <div className="enemy-editor-fields">
@@ -501,15 +502,15 @@ export function EnemyEditor({
                           }));
                         return (
                           <label key={key}>
-                            {ABILITY_LABELS[key]}
+                            {t(`battler.editor.abilityField.${key as AbilityField}`)}
                             {key === 'status' ? (
                               <select
                                 value={ability[key]}
                                 onChange={(event) => change(event.currentTarget.value)}
                               >
-                                {['poison', 'bleed', 'stun', 'weakened'].map((status) => (
+                                {INFLICT_STATUSES.map((status) => (
                                   <option key={status} value={status}>
-                                    {status}
+                                    {statusName(t, status)}
                                   </option>
                                 ))}
                               </select>
@@ -531,15 +532,20 @@ export function EnemyEditor({
           </fieldset>
         </section>
         <section aria-labelledby="editor-preview">
-          <h2 id="editor-preview">Practice preview</h2>
+          <h2 id="editor-preview">{t('battler.editor.preview')}</h2>
           <label>
-            Practice character
+            {t('battler.setup.character')}
             <select
               value={playerIndex}
               onChange={(event) => setPlayerIndex(Number(event.currentTarget.value))}
             >
-              {players.map(({ label }, index) => (
-                <option key={index} value={index}>
+              {players.map(({ label, content }, index) => (
+                <option
+                  key={index}
+                  value={index}
+                  lang={content ? 'en' : undefined}
+                  translate={content ? 'no' : undefined}
+                >
                   {label}
                 </option>
               ))}
@@ -548,14 +554,14 @@ export function EnemyEditor({
           {custom && <PracticeCharacterEditor character={custom} onChange={setCharacter} />}
           {format === 'stock' && (
             <label>
-              Preview level
+              {t('battler.editor.previewLevel')}
               <select
                 value={level}
                 onChange={(event) => setLevel(Number(event.currentTarget.value))}
               >
                 {Array.from({ length: MAX_ENEMY_LEVEL }, (_, index) => (
                   <option key={index} value={index + 1}>
-                    {index + 1}
+                    {number(index + 1)}
                   </option>
                 ))}
               </select>
@@ -564,49 +570,50 @@ export function EnemyEditor({
           <div aria-live="polite">
             {errors.length ? (
               <>
-                <p>Fix these enemy fields to preview or export:</p>
-                <ul className="notice">
+                <p>{t('battler.editor.fixErrors')}</p>
+                <ul className="notice" lang="en" translate="no">
                   {errors.map((error, index) => (
                     <li key={index}>{error}</li>
                   ))}
                 </ul>
               </>
             ) : !odds ? (
-              <p>Calculating win odds…</p>
+              <p>{t('battler.editor.calculating')}</p>
             ) : null}
           </div>
           {odds && <BattleOdds odds={odds} heading={false} />}
           {enemy && (
             <p className="muted">
-              {enemy.hp} HP · Attack {enemy.attack} · Defense {enemy.defense} · Damage{' '}
-              {formatEnemyDamage(enemy.damage)} · Flee DC {enemy.fleeDc}
+              {t('battler.editor.summary', {
+                hp: number(enemy.hp),
+                attack: number(enemy.attack),
+                defense: number(enemy.defense),
+                damage: formatEnemyDamage(enemy.damage),
+                fleeDc: number(enemy.fleeDc),
+              })}
             </p>
           )}
           <div className="toolbar-actions">
             {fight ? (
               <a className="button" href={fight}>
-                Fight it
+                {t('battler.editor.fight')}
               </a>
             ) : (
-              <button disabled>Fight it</button>
+              <button disabled>{t('battler.editor.fight')}</button>
             )}
             <button type="button" disabled={!yaml} onClick={() => yaml && void copyYaml(yaml)}>
-              Copy YAML
+              {t('battler.editor.copy')}
             </button>
           </div>
-          {enemy && !fight && (
-            <p className="notice">
-              This enemy is too large for a fight link. Shorten its ID, name or portrait path.
-            </p>
-          )}
-          <p className="muted">Edited fights do not count toward bestiary records.</p>
+          {enemy && !fight && <p className="notice">{t('battler.editor.tooLarge')}</p>}
+          <p className="muted">{t('battler.editor.noRecords')}</p>
           {clipboardStatus && clipboardStatus.yaml === yaml && (
             <p role="status">{clipboardStatus.message}</p>
           )}
           {yaml && (
             <label>
-              Enemy YAML
-              <textarea readOnly rows={10} value={yaml} />
+              {t('battler.editor.yaml')}
+              <textarea readOnly rows={10} value={yaml} lang="en" translate="no" />
             </label>
           )}
         </section>

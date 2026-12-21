@@ -6,11 +6,14 @@
     "@litrpg-cyoa/engine": "*",
     "@wintermuted/ui-theme": "^2.4.0",
     "canvas-confetti": "^1.9.4",
+    "i18next": "^27.2.12",
+    "i18next-browser-languagedetector": "^8.3.1",
     "lucide-react": "^1.88.0",
     "marked": "^14.1.4",
     "motion": "^15.0.1",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "react-i18next": "^18.0.3"
   },
   "devDependencies": {
     "@types/canvas-confetti": "^1.9.0",

@@ -67,7 +67,7 @@ describe('learning interactions', () => {
     // Undo restores an earlier serialized GameState, not the submitted input.
     const restored = checkSave(book, JSON.parse(JSON.stringify(retry)));
     expect(restored).toEqual({ ok: true, state: retry });
-    if (!restored.ok) throw new Error(restored.reason);
+    if (!restored.ok) throw new Error(restored.reason.key);
     expect(submitLearningAnswer(book, restored.state, 'cat')).toEqual(garden);
     expect(start.scene.learning?.attempts).toBe(0);
   });
@@ -94,7 +94,7 @@ describe('learning interactions', () => {
     ])
       expect(saved).not.toContain(secret);
     const restored = checkSave(book, JSON.parse(saved));
-    if (!restored.ok) throw new Error(restored.reason);
+    if (!restored.ok) throw new Error(restored.reason.key);
     expect(getLearningFeedback(book, restored.state)).toEqual({
       kind: 'reveal',
       text: 'Mina arranges the letters.',
@@ -121,7 +121,7 @@ describe('learning interactions', () => {
     expect(checkSave(book, start).ok).toBe(true);
     expect(checkSave(book, before.start)).toEqual({
       ok: false,
-      reason: 'This save has damaged or incompatible learning data.',
+      reason: { key: 'save.learning' },
     });
   });
 
@@ -133,7 +133,7 @@ describe('learning interactions', () => {
     expect(start.stats.hp).toBe(2);
     const retry = submitLearningAnswer(book, start, 'mat');
     const restored = checkSave(book, JSON.parse(JSON.stringify(retry)));
-    if (!restored.ok) throw new Error(restored.reason);
+    if (!restored.ok) throw new Error(restored.reason.key);
     expect(restored.state).toEqual(retry);
     expect(restored.state.scene.learning?.attempts).toBe(1);
     const garden = submitLearningAnswer(book, restored.state, 'cat');

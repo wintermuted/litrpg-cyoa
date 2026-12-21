@@ -30,6 +30,10 @@
       "command": "playwright test",
       "options": { "cwd": "apps/reader" },
       "dependsOn": ["build"]
+    },
+    "pseudo-locale": {
+      "command": "playwright test -c playwright.pseudo-locale.config.ts",
+      "options": { "cwd": "apps/reader" }
     }
   }
 }

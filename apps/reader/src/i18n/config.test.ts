@@ -1,0 +1,51 @@
+// @vitest-environment jsdom
+
+import { afterEach, expect, test } from 'vitest';
+import i18n, { chooseLanguage, languageStorageKey } from './config';
+import { createFormatters } from './formatters';
+
+afterEach(() => {
+  localStorage.clear();
+  window.history.replaceState(null, '', '/');
+});
+
+test("detects ?lng= first, then the saved choice, then the browser's languages", () => {
+  window.history.replaceState(null, '', '/?lng=fr');
+  localStorage.setItem(languageStorageKey, 'de');
+  const detected = i18n.services.languageDetector.detect() as string[];
+  expect(detected.slice(0, 2)).toEqual(['fr', 'de']);
+  expect(detected.slice(2)).toContain(navigator.language);
+});
+
+test('saves the language the player chooses', async () => {
+  await chooseLanguage('en');
+  expect(localStorage.getItem(languageStorageKey)).toBe('en');
+  expect(i18n.resolvedLanguage).toBe('en');
+});
+
+test("doesn't save a language it only detected", async () => {
+  window.history.replaceState(null, '', '/?lng=en-XA');
+  await i18n.changeLanguage();
+  expect(i18n.resolvedLanguage).toBe('en-XA');
+  expect(localStorage.getItem(languageStorageKey)).toBeNull();
+});
+
+test('keeps <html lang> and dir in step with the language shown', async () => {
+  await i18n.changeLanguage('en-Arab');
+  expect(document.documentElement.lang).toBe('en-Arab');
+  expect(document.documentElement.dir).toBe('rtl');
+  await i18n.changeLanguage('en-GB');
+  expect(document.documentElement.lang).toBe('en');
+  expect(document.documentElement.dir).toBe('ltr');
+});
+
+test('loads both pseudo-locales outside production builds', async () => {
+  await i18n.changeLanguage('en-XA');
+  expect(i18n.t('app.nav.library')).toMatch(/^\[Ŀīƀřȧřẏ.*\]$/);
+});
+
+test('formats with the language it is given', () => {
+  const de = createFormatters('de');
+  expect(de.number(1234.5)).toBe('1.234,5');
+  expect(createFormatters('en').list(['a', 'b', 'c'])).toBe('a, b, and c');
+});

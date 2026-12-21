@@ -6,6 +6,8 @@ import {
   type CampaignSave,
   type GameState,
 } from '@litrpg-cyoa/engine';
+import i18n from '../i18n/config';
+import { engineMessageText, errorText } from '../i18n/engineMessages';
 
 /** The save slot the reader writes after every move. */
 export const AUTOSAVE = 'auto';
@@ -81,9 +83,9 @@ export function writeAutosave(
   const undo = boundUndo(history);
   if (writeSave(slug, AUTOSAVE, state, undo)) return;
   if (writeSave(slug, AUTOSAVE, state)) {
-    return 'Your run was saved, but undo history could not be saved. Undo is available for this visit only.';
+    return i18n.t('engine.storage.undoNotSaved');
   }
-  return 'Could not autosave to browser storage. Your run and undo history are available for this visit only. Export a save before closing.';
+  return i18n.t('engine.storage.autosaveFailed');
 }
 
 /**
@@ -129,14 +131,14 @@ export function readEndings(slug: string): EndingCollection {
     if (raw === null) return { ids: [] };
     const ids: unknown = JSON.parse(raw);
     if (Array.isArray(ids) && ids.every((id) => typeof id === 'string')) return { ids };
-    return { ids: [], error: 'The saved ending collection is damaged.' };
+    return { ids: [], error: i18n.t('engine.storage.endingsDamaged') };
   } catch (error) {
     return {
       ids: [],
       error:
         error instanceof SyntaxError
-          ? 'The saved ending collection is damaged.'
-          : 'Browser storage is unavailable. Endings can only be tracked for this visit.',
+          ? i18n.t('engine.storage.endingsDamaged')
+          : i18n.t('engine.storage.endingsUnavailable'),
     };
   }
 }
@@ -158,7 +160,7 @@ export function recordEnding(slug: string, passage: string, known: string[]): En
     localStorage.setItem(key(slug, 'endings'), JSON.stringify(ids));
     return { ids };
   } catch {
-    return { ids, error: 'Could not save your ending collection to browser storage.' };
+    return { ids, error: i18n.t('engine.storage.endingsNotSaved') };
   }
 }
 
@@ -312,9 +314,9 @@ export function writeCampaign(
   const undo = save.current ? boundUndo(history) : [];
   if (writeCampaignEnvelope(slug, 'auto', { savedAt, save, undo })) return;
   if (writeCampaignEnvelope(slug, 'auto', { savedAt, save })) {
-    return 'Your campaign was saved, but undo history could not be saved. Undo is available for this visit only.';
+    return i18n.t('engine.storage.campaignUndoNotSaved');
   }
-  return 'Could not save your campaign to browser storage. Progress is available for this visit only.';
+  return i18n.t('engine.storage.campaignNotSaved');
 }
 
 /**
@@ -336,7 +338,7 @@ export function readCampaign(
     return {
       save: null,
       undo: [],
-      notice: 'Browser storage is unavailable. Campaign progress lasts for this visit only.',
+      notice: i18n.t('engine.storage.campaignStorageUnavailable'),
     };
   }
   if (!raw) return { save: null, undo: [] };
@@ -346,19 +348,21 @@ export function readCampaign(
   } catch {
     // Treated as damaged below.
   }
-  let result: ReturnType<typeof checkCampaignSave>;
+  let result: ReturnType<typeof checkCampaignSave> | undefined;
+  let reason = '';
   try {
     result = checkCampaignSave(campaign, books, envelope?.save);
+    if (!result.ok) reason = engineMessageText(i18n.t, result.reason);
   } catch (error) {
-    result = { ok: false, reason: error instanceof Error ? error.message : String(error) };
+    reason = errorText(i18n.t, error);
   }
-  if (!result.ok) {
+  if (!result?.ok) {
     if (backup) writeCampaignEnvelope(campaign.slug, 'backup', envelope ?? raw);
     return {
       save: null,
       undo: [],
       unavailable: true,
-      notice: `Your campaign couldn't be restored and was kept as a backup. ${result.reason}`,
+      notice: i18n.t('engine.notices.campaignRestoreFailed', { reason }),
     };
   }
   const current = result.save.current;
@@ -367,7 +371,11 @@ export function readCampaign(
   return {
     save: result.save,
     undo: book ? restoreUndo(book, envelope?.undo) : [],
-    ...(result.warning ? { notice: result.warning } : {}),
+    ...(result.warnings
+      ? {
+          notice: result.warnings.map((warning) => engineMessageText(i18n.t, warning)).join(' '),
+        }
+      : {}),
   };
 }
 

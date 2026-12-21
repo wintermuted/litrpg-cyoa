@@ -1,5 +1,7 @@
 import { useId, useState, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ReadAloudButton, isReadAloud } from './ReadAloud';
+import { useFormatters } from '../i18n/formatters';
 
 /** Props for {@link CountAnswer}. */
 export interface CountAnswerProps {
@@ -21,6 +23,15 @@ export interface CountAnswerProps {
   /** Called when the user checks their answer, with the number they entered. */
   onSubmit: (answer: number) => void;
 }
+
+/** The number pad's digit keys, in the order they are shown. */
+const DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
+
+/** The decorative plus sign between the groups of an addition. */
+const PLUS_SIGN = '+';
+
+/** The placeholder shown in the answer box before a number is entered. */
+const NO_ANSWER = '?';
 
 const ICONS: Record<string, string> = {
   acorn: '🌰',
@@ -91,7 +102,8 @@ function ObjectGroup({
 
 /**
  * Shows groups of objects to count and lets the user enter the answer on a large number pad or
- * by typing it.
+ * by typing it. Numbers show in the reader's language; the object names and read-aloud stay
+ * English.
  */
 export function CountAnswer({
   left,
@@ -102,6 +114,8 @@ export function CountAnswer({
   solution,
   onSubmit,
 }: CountAnswerProps) {
+  const { t } = useTranslation();
+  const formatters = useFormatters();
   const [entry, setEntry] = useState('');
   const instructions = useId();
   const shown = solution !== undefined;
@@ -135,6 +149,8 @@ export function CountAnswer({
   };
 
   const answer = shown ? String(solution) : entry;
+  const number = (value: number) => formatters.number(value, { useGrouping: false });
+  const terms = { left: number(left), right: number(right) };
   const problem =
     operator === '+'
       ? `${left} ${objects}, and ${right} more ${objects}.`
@@ -153,59 +169,71 @@ export function CountAnswer({
       <div className="count-groups">
         {operator === '+' ? (
           <>
-            <ObjectGroup count={left} icon={icon} label={`${left} ${objects}`} />
+            <ObjectGroup
+              count={left}
+              icon={icon}
+              label={t('reader.count.group', { number: terms.left, objects })}
+            />
             <span className="count-operator" aria-hidden="true">
-              +
+              {PLUS_SIGN}
             </span>
-            <ObjectGroup count={right} icon={icon} label={`${right} more ${objects}`} />
+            <ObjectGroup
+              count={right}
+              icon={icon}
+              label={t('reader.count.groupMore', { number: terms.right, objects })}
+            />
           </>
         ) : (
           <ObjectGroup
             count={left}
             removed={right}
             icon={icon}
-            label={`${left} ${objects}, with ${right} taken away`}
+            label={t('reader.count.groupTakenAway', {
+              number: terms.left,
+              objects,
+              removed: terms.right,
+            })}
           />
         )}
       </div>
       <p className="math-equation">
         <span aria-hidden="true">
-          {left} {operator === '+' ? '+' : '−'} {right} ={' '}
+          {t(operator === '+' ? 'reader.count.promptPlus' : 'reader.count.promptMinus', terms)}{' '}
         </span>
         <span className="visually-hidden">
-          {left} {word} {right} equals
+          {t(operator === '+' ? 'reader.count.spokenPlus' : 'reader.count.spokenMinus', terms)}
         </span>
         <output
           className={shown ? 'math-answer shown' : 'math-answer'}
-          aria-label={shown ? 'Answer' : 'Your answer'}
+          aria-label={shown ? t('reader.count.answer') : t('reader.count.yourAnswer')}
         >
-          {answer || '?'}
+          {answer ? number(Number(answer)) : NO_ANSWER}
         </output>
       </p>
       <div className="learning-actions">
         <ReadAloudButton text={spoken}>
-          {shown ? 'Hear the answer' : 'Hear the problem'}
+          {shown ? t('reader.count.hearAnswer') : t('reader.count.hearProblem')}
         </ReadAloudButton>
       </div>
       {!shown && (
         <>
           <p id={instructions} className="learning-instructions">
-            Count, then tap the numbers. You can also type them and press Enter.
+            {t('reader.count.instructions')}
           </p>
-          <div className="number-pad" aria-label="Number pad" role="group">
-            {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((digit) => (
+          <div className="number-pad" aria-label={t('reader.count.numberPad')} role="group">
+            {DIGITS.map((digit) => (
               <button type="button" key={digit} onClick={() => add(digit)}>
-                {digit}
+                {number(Number(digit))}
               </button>
             ))}
             <button
               type="button"
               className="ghost"
-              aria-label="Delete the last number"
+              aria-label={t('reader.count.deleteLast')}
               aria-disabled={!entry}
               onClick={backspace}
             >
-              ⌫
+              {t('reader.count.backspace')}
             </button>
             <button
               type="button"
@@ -213,7 +241,7 @@ export function CountAnswer({
               aria-disabled={!entry}
               onClick={() => setEntry('')}
             >
-              Clear
+              {t('reader.count.clear')}
             </button>
           </div>
           <div className="learning-actions">
@@ -223,7 +251,7 @@ export function CountAnswer({
               aria-disabled={!entry}
               onClick={submit}
             >
-              Check my answer
+              {t('reader.count.check')}
             </button>
           </div>
         </>

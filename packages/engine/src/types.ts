@@ -1,3 +1,5 @@
+import type { CombatLogLine, EngineMessage } from './messages';
+
 /** A value that a flag or campaign state key can hold, or that an expression can produce. */
 export type Value = number | boolean | string;
 
@@ -219,8 +221,8 @@ export interface CombatState extends Combat {
   hp: number;
   /** The number of rounds played so far, starting from 0. */
   round: number;
-  /** The combat log lines, oldest first. */
-  log: string[];
+  /** The combat log lines, oldest first. Saves from older versions hold English text lines. */
+  log: CombatLogLine[];
   /** Runtime state for enemies after `enemy`; the first enemy keeps legacy root fields. */
   additionalEnemies?: CombatEnemyState[];
   /** Whether the first enemy has retreated. */
@@ -539,8 +541,10 @@ export interface JournalEntry {
   passage: string;
   /** The kind of move. */
   kind: 'choice' | 'check' | 'combat';
-  /** A description of the move: the choice text, or a check or fight and its outcome. */
-  text: string;
+  /** The choice text, or for checks and fights in older saves, an English description. */
+  text?: string;
+  /** The check or fight and its outcome. Left out for choices and in older saves. */
+  message?: EngineMessage;
 }
 
 /** The player character's identity. */
@@ -681,8 +685,8 @@ export interface DiceRoll {
 
 /** The outcome of a check. */
 export interface RollResult {
-  /** The check's label. */
-  label: string;
+  /** The check's label. Left out when the book gives none; show "Roll" and `source` instead. */
+  label?: string;
   /** The source text of the check's expression. */
   source: string;
   /** The dice rolled for the check. */
@@ -715,8 +719,11 @@ export interface SceneChoice {
 export interface SceneCheck {
   /** The check's index in `Scene.checks`, used to roll it. */
   id: number;
-  /** The text on the check's button. */
-  label: string;
+  /**
+   * The text on the check's button. Left out when the book gives none; show "Roll" and `source`
+   * instead.
+   */
+  label?: string;
   /** The source text of the check's expression. */
   source: string;
   /** The expression to roll. */
@@ -746,7 +753,7 @@ export interface Scene {
   /** The check that led here. Absent when the player arrived another way. */
   lastRoll?: RollResult;
   /** The log of the fight that led here. Absent when the player arrived another way. */
-  combatLog?: string[];
+  combatLog?: CombatLogLine[];
   /** The summary of the fight that led here. Absent when the player arrived another way. */
   combatReport?: CombatReport;
 }

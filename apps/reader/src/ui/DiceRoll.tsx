@@ -1,11 +1,27 @@
+import { useTranslation } from 'react-i18next';
 import type { RollResult } from '@litrpg-cyoa/engine';
+import { useFormatters } from '../i18n/formatters';
+
+/** The decorative die shown before a check's label. */
+const DICE_ICON = '🎲';
 
 /** Shows a dice check: its label, each die rolled, the expression, and whether it succeeded. */
 export function DiceRoll({ roll }: { roll: RollResult }) {
+  const { t } = useTranslation();
+  const { number } = useFormatters();
   const dice = roll.rolls.flatMap((r) => r.values.map((value) => ({ value, sides: r.sides })));
   return (
     <div className={`roll ${roll.success ? 'success' : 'failure'}`} role="status">
-      <div className="roll-label">🎲 {roll.label}</div>
+      <div className="roll-label">
+        {DICE_ICON}{' '}
+        {roll.label === undefined ? (
+          t('engine.check.roll', { source: roll.source })
+        ) : (
+          <span lang="en" translate="no">
+            {roll.label}
+          </span>
+        )}
+      </div>
       {dice.length > 0 && (
         <div className="dice">
           {dice.map((d, i) => (
@@ -13,9 +29,9 @@ export function DiceRoll({ roll }: { roll: RollResult }) {
               key={i}
               className="die"
               style={{ animationDelay: `${i * 90}ms` }}
-              title={`d${d.sides}`}
+              title={t('character.dice.die', { sides: number(d.sides) })}
             >
-              {d.value}
+              {number(d.value)}
             </span>
           ))}
         </div>
@@ -25,10 +41,14 @@ export function DiceRoll({ roll }: { roll: RollResult }) {
         {roll.left !== undefined && (
           <span>
             {' '}
-            → {roll.left} {roll.op} {roll.right}
+            {t('character.dice.comparison', {
+              left: number(roll.left),
+              op: roll.op ?? '',
+              right: roll.right !== undefined ? number(roll.right) : '',
+            })}
           </span>
         )}
-        <strong>{roll.success ? 'Success' : 'Failure'}</strong>
+        <strong>{roll.success ? t('character.dice.success') : t('character.dice.failure')}</strong>
       </div>
     </div>
   );

@@ -1,4 +1,7 @@
-import { elementNames, type BookDef, type GameState, type ItemDef } from '@litrpg-cyoa/engine';
+import type { BookDef, GameState, ItemDef } from '@litrpg-cyoa/engine';
+import { useTranslation } from 'react-i18next';
+import { useFormatters } from '../i18n/formatters';
+import { elementName } from '../i18n/gameTerms';
 
 /** Props for {@link Inventory}. */
 interface Props {
@@ -22,18 +25,27 @@ interface Props {
  */
 type Kind = 'equipped' | 'gear' | 'consumable' | 'other';
 
-const GROUPS: { kind: Kind; label: string; icon: string }[] = [
-  { kind: 'equipped', label: 'Equipped', icon: '🛡️' },
-  { kind: 'gear', label: 'Gear', icon: '⚔️' },
-  { kind: 'consumable', label: 'Consumables', icon: '🧪' },
-  { kind: 'other', label: 'Items', icon: '📜' },
+/** The inventory groups in the order they are listed, with the decorative icon for each. */
+const GROUPS: { kind: Kind; icon: string }[] = [
+  { kind: 'equipped', icon: '🛡️' },
+  { kind: 'gear', icon: '⚔️' },
+  { kind: 'consumable', icon: '🧪' },
+  { kind: 'other', icon: '📜' },
 ];
+
+/** The decorative coin shown before each currency. */
+const COIN_ICON = '🪙';
+
+/** The decorative backpack shown when the player owns nothing. */
+const PACK_ICON = '🎒';
 
 /**
  * Shows the player's currencies and owned items, grouped by kind, and lets the user equip,
  * remove and use them outside combat.
  */
 export function Inventory({ book, state, onEquipmentChange, onUseItem }: Props) {
+  const { t } = useTranslation();
+  const { number, signed } = useFormatters();
   const currencyIds = new Set(book.merchants?.map((merchant) => merchant.currency));
   const currencies = book.items.filter((item) => currencyIds.has(item.id));
   const owned = book.items.filter(
@@ -57,43 +69,58 @@ export function Inventory({ book, state, onEquipmentChange, onUseItem }: Props) 
   const actionable = owned.some((item) => item.equip || item.heal);
 
   return (
-    <section className="inventory-panel" aria-label="Inventory">
-      <h3>Inventory</h3>
+    <section className="inventory-panel" aria-label={t('character.inventory.label')}>
+      <h3>{t('character.inventory.label')}</h3>
       {currencies.length > 0 && (
-        <ul className="purse" aria-label="Currency">
+        <ul className="purse" aria-label={t('character.inventory.currency')}>
           {currencies.map((item) => (
-            <li key={item.id} title={item.description}>
-              <span aria-hidden="true">🪙</span>
-              <strong>{state.inventory[item.id] ?? 0}</strong> {item.name}
+            <li key={item.id} title={item.description} lang="en" translate="no">
+              <span aria-hidden="true">{COIN_ICON}</span>
+              <strong>{number(state.inventory[item.id] ?? 0)}</strong> {item.name}
             </li>
           ))}
         </ul>
       )}
       {state.combat && actionable && (
-        <p className="inventory-note muted">
-          In combat: use healing items from the combat panel and change gear after the fight.
-        </p>
+        <p className="inventory-note muted">{t('character.inventory.inCombat')}</p>
       )}
       {owned.length === 0 ? (
         <p className="inventory-empty muted">
-          <span aria-hidden="true">🎒</span> Your pack is empty.
+          <span aria-hidden="true">{PACK_ICON}</span> {t('character.inventory.empty')}
         </p>
       ) : (
         groups.map((group) => (
           <div className="inventory-group" key={group.kind}>
-            {groups.length > 1 && <h4>{group.label}</h4>}
+            {groups.length > 1 && <h4>{t(`character.inventory.groups.${group.kind}`)}</h4>}
             <ul className="inventory">
               {group.items.map((item) => {
                 const count = state.inventory[item.id];
                 const equipped = state.equipment === item.id;
                 const effects = [
-                  ...(item.heal ? [{ text: `Heals ${item.heal}`, positive: true }] : []),
+                  ...(item.heal
+                    ? [
+                        {
+                          text: t('character.inventory.heals', { amount: number(item.heal) }),
+                          positive: true,
+                        },
+                      ]
+                    : []),
                   ...Object.entries(item.equip ?? {}).map(([id, mod]) => ({
-                    text: `${mod > 0 ? '+' : ''}${mod} ${statName(id)}`,
+                    text: t('character.inventory.statChange', {
+                      amount: signed(mod),
+                      stat: statName(id),
+                    }),
                     positive: mod > 0,
                   })),
                   ...(item.element && item.element !== 'physical'
-                    ? [{ text: `${elementNames[item.element]} attacks`, positive: true }]
+                    ? [
+                        {
+                          text: t('character.inventory.elementAttacks', {
+                            element: elementName(t, item.element),
+                          }),
+                          positive: true,
+                        },
+                      ]
                     : []),
                 ];
                 return (
@@ -103,17 +130,34 @@ export function Inventory({ book, state, onEquipmentChange, onUseItem }: Props) 
                     </span>
                     <div className="item-body">
                       <div className="item-title">
-                        <span className="item-name">{item.name}</span>
-                        {count > 1 && <span className="item-count">×{count}</span>}
+                        <span className="item-name" lang="en" translate="no">
+                          {item.name}
+                        </span>
+                        {count > 1 && (
+                          <span className="item-count">
+                            {t('character.inventory.count', { amount: number(count) })}
+                          </span>
+                        )}
                         {equipped && groups.length === 1 && (
-                          <span className="item-badge">Equipped</span>
+                          <span className="item-badge">
+                            {t('character.inventory.equippedBadge')}
+                          </span>
                         )}
                       </div>
-                      {item.description && <p className="item-description">{item.description}</p>}
+                      {item.description && (
+                        <p className="item-description" lang="en" translate="no">
+                          {item.description}
+                        </p>
+                      )}
                       {(effects.length > 0 || item.equip || item.heal) && (
                         <div className="item-footer">
                           {effects.length > 0 && (
-                            <ul className="item-effects" aria-label={`${item.name} effects`}>
+                            <ul
+                              className="item-effects"
+                              aria-label={t('character.inventory.effectsLabel', {
+                                item: item.name,
+                              })}
+                            >
                               {effects.map((effect) => (
                                 <li
                                   key={effect.text}
@@ -128,21 +172,27 @@ export function Inventory({ book, state, onEquipmentChange, onUseItem }: Props) 
                             <button
                               className="ghost item-action"
                               disabled={!!state.combat}
-                              aria-label={`${equipped ? 'Remove' : 'Equip'} ${item.name}`}
+                              aria-label={
+                                equipped
+                                  ? t('character.inventory.removeItem', { item: item.name })
+                                  : t('character.inventory.equipItem', { item: item.name })
+                              }
                               onClick={() => onEquipmentChange(equipped ? undefined : item.id)}
                             >
-                              {equipped ? 'Remove' : 'Equip'}
+                              {equipped
+                                ? t('character.inventory.remove')
+                                : t('character.inventory.equip')}
                             </button>
                           )}
                           {item.heal && (
                             <button
                               className="ghost item-action"
                               disabled={!!state.combat || fullHealth}
-                              title={fullHealth ? 'Already at full health' : undefined}
-                              aria-label={`Use ${item.name}`}
+                              title={fullHealth ? t('character.inventory.fullHealth') : undefined}
+                              aria-label={t('character.inventory.useItem', { item: item.name })}
                               onClick={() => onUseItem(item.id)}
                             >
-                              Use
+                              {t('character.inventory.use')}
                             </button>
                           )}
                         </div>

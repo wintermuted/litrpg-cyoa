@@ -5,29 +5,34 @@ import {
   attackElement,
   combatItemUnavailableReason,
   combatSkillAvailability,
-  elementNames,
   formatEnemyDamage,
   isBuffKind,
   isCombatItem,
   learnedSkills,
   skillEffects,
-  statusNames,
   type BookDef,
   type CombatAction,
   type CombatBuff,
   type CombatDebuff,
+  type CombatLogLine,
   type CombatStatus,
   type GameState,
   type ItemDef,
   type SkillDef,
 } from '@litrpg-cyoa/engine';
+import type { TFunction } from 'i18next';
+import { Trans, useTranslation } from 'react-i18next';
+import { combatLogText, engineMessageText } from '../i18n/engineMessages';
+import { useFormatters, type Formatters } from '../i18n/formatters';
+import { elementName, statusName } from '../i18n/gameTerms';
 import {
   centerOf,
   combatEvents,
-  enemyAbilityMessage,
+  combatLogTone,
   enemyElement,
   playCombatEffects,
   prefersReducedMotion,
+  sameCombatLogLine,
   type CombatEvent,
 } from './combatEffects';
 
@@ -37,75 +42,141 @@ const NO_STEPS: readonly number[] = [];
 /** How long a finished fight stays on the battlefield before the outcome appears, in ms. */
 export const FINALE_MS = 3000;
 
+/** The separator between the parts of a combat description, such as two effects. */
+const PART_SEPARATOR = ' · ';
+
+/** The list style that joins status names and strike bonuses, such as `Poison, Bleed` in English. */
+const LIST_STYLE = { type: 'unit', style: 'short' } as const satisfies Intl.ListFormatOptions;
+
 /**
  * Returns a description of a status a skill or item inflicts on an enemy, with its duration
- * and effect. Set `onHit` when the status only lands when a strike hits, to add an "On hit:"
- * prefix.
+ * and effect.
+ *
+ * @param t - The translation function.
+ * @param format - The formatters for the reader's language.
+ * @param debuff - The status, its duration and its strength.
+ * @param onHit - Whether the status only lands when a strike hits, which adds an "On hit:"
+ *   prefix. Defaults to `false`.
  */
-function describeInflict({ kind, rounds, amount }: CombatDebuff, onHit = false) {
-  const detail =
+function describeInflict(
+  t: TFunction,
+  format: Formatters,
+  { kind, rounds, amount }: CombatDebuff,
+  onHit = false,
+) {
+  const values = {
+    status: statusName(t, kind),
+    rounds: t('terms.rounds', { count: rounds }),
+    amount: format.number(amount ?? 0),
+  };
+  const effect =
     kind === 'stun'
-      ? ''
+      ? t('combat.effect.inflict', values)
       : kind === 'weakened'
-        ? `, −${amount} to attack`
-        : `, ${amount} damage/round`;
-  return `${onHit ? 'On hit: ' : ''}Inflicts ${statusNames[kind]} on enemy (${rounds} ${rounds === 1 ? 'round' : 'rounds'}${detail})`;
+        ? t('combat.effect.inflictWeakened', values)
+        : t('combat.effect.inflictDamage', values);
+  return onHit ? t('combat.effect.onHit', { effect }) : effect;
 }
 
-/** Returns a description of a buff a skill or item grants, with its duration and benefit. */
-function describeBuff({ kind, rounds, amount }: CombatBuff) {
-  const benefit =
-    kind === 'strengthened'
-      ? `+${amount} attack and damage`
-      : kind === 'fortified'
-        ? `+${amount} defense`
-        : `${amount} HP per round`;
-  return `Grants ${statusNames[kind]} (${rounds} ${rounds === 1 ? 'round' : 'rounds'}, ${benefit})`;
+/**
+ * Returns a description of a buff a skill or item grants, with its duration and benefit.
+ *
+ * @param t - The translation function.
+ * @param format - The formatters for the reader's language.
+ * @param buff - The buff, its duration and its strength.
+ */
+function describeBuff(t: TFunction, format: Formatters, { kind, rounds, amount }: CombatBuff) {
+  const values = {
+    status: statusName(t, kind),
+    rounds: t('terms.rounds', { count: rounds }),
+    amount: format.number(amount),
+  };
+  return kind === 'strengthened'
+    ? t('combat.effect.buffStrengthened', values)
+    : kind === 'fortified'
+      ? t('combat.effect.buffFortified', values)
+      : t('combat.effect.buffRegen', values);
 }
 
-/** Returns what a combat item does, such as healing, curing or inflicting, joined by ` · `. */
-function describeCombatItem({ heal, cures, inflicts, buffs }: ItemDef) {
+/**
+ * Returns what a combat item does, such as healing, curing or inflicting, joined by ` · `.
+ *
+ * @param t - The translation function.
+ * @param format - The formatters for the reader's language.
+ * @param item - The combat item.
+ */
+function describeCombatItem(
+  t: TFunction,
+  format: Formatters,
+  { heal, cures, inflicts, buffs }: ItemDef,
+) {
   const effects: string[] = [];
-  if (heal) effects.push(`Heals ${heal} HP`);
+  if (heal) effects.push(t('combat.effect.heal', { amount: format.number(heal) }));
   if (cures)
     effects.push(
       cures === 'all'
-        ? 'Cures all debuffs'
-        : `Cures ${cures.map((kind) => statusNames[kind]).join(', ')}`,
+        ? t('combat.effect.cureAll')
+        : t('combat.effect.cure', {
+            statuses: format.list(
+              cures.map((kind) => statusName(t, kind)),
+              LIST_STYLE,
+            ),
+          }),
     );
-  if (inflicts) effects.push(describeInflict(inflicts));
-  if (buffs) effects.push(describeBuff(buffs));
-  return effects.join(' · ');
+  if (inflicts) effects.push(describeInflict(t, format, inflicts));
+  if (buffs) effects.push(describeBuff(t, format, buffs));
+  return effects.join(PART_SEPARATOR);
 }
 
 /**
  * Returns what a skill does, effect by effect and joined by ` · `, including the element its
  * strike deals with the player's current gear.
+ *
+ * @param t - The translation function.
+ * @param format - The formatters for the reader's language.
+ * @param book - The book being played.
+ * @param state - The current game state, for the player's gear.
+ * @param skill - The skill to describe.
  */
-function describeSkill(book: BookDef, state: GameState, skill: SkillDef) {
+function describeSkill(
+  t: TFunction,
+  format: Formatters,
+  book: BookDef,
+  state: GameState,
+  skill: SkillDef,
+) {
   const effects = skillEffects(skill);
   const strikes = effects.some(({ kind }) => kind === 'strike');
   return effects
     .map((effect) => {
       switch (effect.kind) {
         case 'heal':
-          return `Heals ${effect.amount} HP`;
+          return t('combat.effect.heal', { amount: format.number(effect.amount) });
         case 'buff':
-          return describeBuff(effect.status);
+          return describeBuff(t, format, effect.status);
         case 'strike': {
           const element = attackElement(book, state, skill);
           const bonuses = [
-            effect.attackBonus ? `+${effect.attackBonus} attack` : '',
-            effect.damageBonus ? `+${effect.damageBonus} damage` : '',
+            effect.attackBonus
+              ? t('combat.effect.attackBonus', { amount: format.number(effect.attackBonus) })
+              : '',
+            effect.damageBonus
+              ? t('combat.effect.damageBonus', { amount: format.number(effect.damageBonus) })
+              : '',
           ].filter(Boolean);
-          const damage = `${elementNames[element]} damage`;
-          return bonuses.length ? `Strike: ${bonuses.join(', ')} (${damage})` : `Strike: ${damage}`;
+          const damage = t('combat.effect.elementDamage', { element: elementName(t, element) });
+          return bonuses.length
+            ? t('combat.effect.strikeBonus', {
+                bonuses: format.list(bonuses, LIST_STYLE),
+                damage,
+              })
+            : t('combat.effect.strike', { damage });
         }
         case 'inflict':
-          return describeInflict(effect.status, strikes);
+          return describeInflict(t, format, effect.status, strikes);
       }
     })
-    .join(' · ');
+    .join(PART_SEPARATOR);
 }
 
 /**
@@ -241,7 +312,12 @@ export function PlayerAvatar({ portrait, name }: { portrait?: string; name: stri
       height={56}
     />
   ) : (
-    <span className="portrait combat-player-portrait combat-player-initial" aria-hidden="true">
+    <span
+      className="portrait combat-player-portrait combat-player-initial"
+      aria-hidden="true"
+      lang="en"
+      translate="no"
+    >
       {name.charAt(0)}
     </span>
   );
@@ -359,6 +435,8 @@ export function CombatEncounter({
   /** Whether the fight is over and only playing out, which disables commands. Defaults to no. */
   ended?: boolean;
 }) {
+  const { t } = useTranslation();
+  const format = useFormatters();
   const [logOpen, setLogOpen] = useState(false);
   const [target, setTarget] = useState(0);
   const [track, setTrack] = useState({ before: previous ?? state, now: state });
@@ -410,10 +488,20 @@ export function CombatEncounter({
     const definition = book.enemies.find((entry) => entry.id === id);
     if (!definition) return [];
     const extra = combat.additionalEnemies?.[index - 1];
+    const numbered = enemyIds.filter((enemyId) => enemyId === id).length > 1;
     return [
       {
         definition,
         index,
+        name: numbered
+          ? t('combat.enemy.numbered', {
+              name: definition.name,
+              number: format.number(
+                enemyIds.slice(0, index + 1).filter((enemyId) => enemyId === id).length,
+              ),
+            })
+          : definition.name,
+        numbered,
         hp: index === 0 ? combat.hp : (extra?.hp ?? definition.hp),
         statuses: index === 0 ? combat.statuses?.enemy : extra?.statuses,
         abilityState: index === 0 ? combat.enemyAbilityState : extra?.abilityState,
@@ -443,81 +531,109 @@ export function CombatEncounter({
   return (
     <section
       className="combat combat-arena"
-      aria-label="Combat encounter"
+      aria-label={t('combat.encounter')}
       data-ended={ended || undefined}
     >
       <div className="combat-field">
         <CombatBackdrop />
         <div className={combatants.length > 1 ? 'combat-enemy-group' : undefined}>
-          {combatants.map(({ definition, index, hp, statuses, abilityState, retreated }) => {
-            const previousExtra = previous?.combat?.additionalEnemies?.[index - 1];
-            const previousHp =
-              index === 0 ? previous?.combat?.hp : (previousExtra?.hp ?? definition.hp);
-            return (
-              <article
-                key={`${index}:${definition.id}`}
-                className={combatants.length > 1 ? 'combat-enemy' : undefined}
-                data-combatant-index={index}
-                data-selected={selectedTarget === index || undefined}
-              >
-                <header
-                  className={
-                    definition.portrait ? 'portrait-heading combat-portrait-heading' : undefined
-                  }
+          {combatants.map(
+            ({ definition, index, name, numbered, hp, statuses, abilityState, retreated }) => {
+              const previousExtra = previous?.combat?.additionalEnemies?.[index - 1];
+              const previousHp =
+                index === 0 ? previous?.combat?.hp : (previousExtra?.hp ?? definition.hp);
+              return (
+                <article
+                  key={`${index}:${definition.id}`}
+                  className={combatants.length > 1 ? 'combat-enemy' : undefined}
+                  data-combatant-index={index}
+                  data-selected={selectedTarget === index || undefined}
                 >
-                  {definition.portrait ? (
-                    <img
-                      className="portrait"
-                      src={`${import.meta.env.BASE_URL}${definition.portrait}`}
-                      alt=""
-                      width={112}
-                      height={112}
-                    />
-                  ) : (
-                    <svg className="combat-silhouette" viewBox="0 0 96 96" aria-hidden="true">
-                      <path
-                        fill="#13242a"
-                        stroke="#90b6a4"
-                        strokeWidth="2"
-                        d="M22 39 15 13l25 15h16l25-15-7 26 7 11 3 21-16 13H28L12 71l3-21z"
+                  <header
+                    className={
+                      definition.portrait ? 'portrait-heading combat-portrait-heading' : undefined
+                    }
+                  >
+                    {definition.portrait ? (
+                      <img
+                        className="portrait"
+                        src={`${import.meta.env.BASE_URL}${definition.portrait}`}
+                        alt=""
+                        width={112}
+                        height={112}
                       />
-                      <path fill="#ffe5a1" d="m27 48 15 5-11 5zm42 0-15 5 11 5z" />
-                    </svg>
-                  )}
-                  <div>
-                    <h2>
-                      {definition.name}
-                      {enemyIds.filter((enemyId) => enemyId === definition.id).length > 1
-                        ? ` ${enemyIds.slice(0, index + 1).filter((enemyId) => enemyId === definition.id).length}`
-                        : ''}
-                    </h2>
-                    <p>
-                      {definition.level !== undefined && `Level ${definition.level} · `}
-                      Enemy health: {hp} / {definition.hp} · Round {combat.round + 1} · Damage{' '}
-                      {formatEnemyDamage(definition.damage)}
-                      {retreated && ' · Retreated'}
-                    </p>
-                    {abilityState?.windingUp && (
-                      <p>
-                        <strong>Heavy attack incoming.</strong> Defend now to raise your defense.
-                      </p>
+                    ) : (
+                      <svg className="combat-silhouette" viewBox="0 0 96 96" aria-hidden="true">
+                        <path
+                          fill="#13242a"
+                          stroke="#90b6a4"
+                          strokeWidth="2"
+                          d="M22 39 15 13l25 15h16l25-15-7 26 7 11 3 21-16 13H28L12 71l3-21z"
+                        />
+                        <path fill="#ffe5a1" d="m27 48 15 5-11 5zm42 0-15 5 11 5z" />
+                      </svg>
                     )}
-                    <StatusBadges
-                      label={`${combatants.length > 1 ? `Enemy ${index + 1}` : 'Enemy'} status effects`}
-                      statuses={statuses}
-                    />
-                  </div>
-                </header>
-                <HealthBar
-                  label={combatants.length > 1 ? `Enemy ${index + 1} health` : 'Enemy health'}
-                  value={hp}
-                  max={definition.hp}
-                  tone="enemy"
-                  from={previousHp}
-                />
-              </article>
-            );
-          })}
+                    <div>
+                      {numbered ? (
+                        <h2>{name}</h2>
+                      ) : (
+                        <h2 lang="en" translate="no">
+                          {name}
+                        </h2>
+                      )}
+                      <p>
+                        {[
+                          ...(definition.level !== undefined
+                            ? [t('combat.enemy.level', { level: format.number(definition.level) })]
+                            : []),
+                          t('combat.enemy.health', {
+                            hp: format.number(hp),
+                            max: format.number(definition.hp),
+                          }),
+                          t('combat.enemy.round', { round: format.number(combat.round + 1) }),
+                          t('combat.enemy.damage', {
+                            damage: formatEnemyDamage(definition.damage),
+                          }),
+                          ...(retreated ? [t('combat.enemy.retreated')] : []),
+                        ].join(PART_SEPARATOR)}
+                      </p>
+                      {abilityState?.windingUp && (
+                        <p>
+                          <Trans
+                            i18nKey="combat.enemy.windUp"
+                            components={{ strong: <strong /> }}
+                          />
+                        </p>
+                      )}
+                      <StatusBadges
+                        label={
+                          combatants.length > 1
+                            ? t('combat.enemy.statusLabelNumbered', {
+                                number: format.number(index + 1),
+                              })
+                            : t('combat.enemy.statusLabel')
+                        }
+                        statuses={statuses}
+                      />
+                    </div>
+                  </header>
+                  <HealthBar
+                    label={
+                      combatants.length > 1
+                        ? t('combat.enemy.healthLabelNumbered', {
+                            number: format.number(index + 1),
+                          })
+                        : t('combat.enemy.healthLabel')
+                    }
+                    value={hp}
+                    max={definition.hp}
+                    tone="enemy"
+                    from={previousHp}
+                  />
+                </article>
+              );
+            },
+          )}
         </div>
       </div>
       <div className="combat-hud">
@@ -525,27 +641,35 @@ export function CombatEncounter({
           <PlayerAvatar portrait={book.player.portrait} name={state.player.name} />
           <div className="combat-player-status">
             <div className="combat-player-health">
-              <span>{state.player.name}</span>
+              <span lang="en" translate="no">
+                {state.player.name}
+              </span>
               <span>
-                Your health: {state.stats.hp} / {maxHealth}
+                {t('combat.player.health', {
+                  hp: format.number(state.stats.hp),
+                  max: format.number(maxHealth),
+                })}
               </span>
             </div>
             <HealthBar
-              label="Your health"
+              label={t('combat.player.healthLabel')}
               value={state.stats.hp}
               max={maxHealth}
               tone="player"
               from={previous?.stats.hp}
               steps={playerSteps}
             />
-            <StatusBadges label="Your status effects" statuses={combat.statuses?.player} />
+            <StatusBadges
+              label={t('combat.player.statusLabel')}
+              statuses={combat.statuses?.player}
+            />
           </div>
         </div>
-        <div className="combat-commands" role="group" aria-label="Battle commands">
+        <div className="combat-commands" role="group" aria-label={t('combat.commands.label')}>
           {combatants.length > 1 && (
-            <fieldset className="combat-targets" aria-label="Choose an enemy target">
-              <legend>Target</legend>
-              {combatants.map(({ definition, index, hp, retreated }) => (
+            <fieldset className="combat-targets" aria-label={t('combat.commands.targets')}>
+              <legend>{t('combat.commands.target')}</legend>
+              {combatants.map(({ definition, index, name, hp, retreated }) => (
                 <label key={`${index}:${definition.id}`}>
                   <input
                     type="radio"
@@ -556,11 +680,11 @@ export function CombatEncounter({
                     onChange={() => setTarget(index)}
                   />
                   <span>
-                    {definition.name}
-                    {enemyIds.filter((enemyId) => enemyId === definition.id).length > 1
-                      ? ` ${enemyIds.slice(0, index + 1).filter((enemyId) => enemyId === definition.id).length}`
-                      : ''}{' '}
-                    — {hp} / {definition.hp} HP
+                    {t('combat.commands.targetOption', {
+                      name,
+                      hp: format.number(hp),
+                      max: format.number(definition.hp),
+                    })}
                   </span>
                 </label>
               ))}
@@ -572,21 +696,26 @@ export function CombatEncounter({
               onClick={() => sendAction({ kind: 'attack' })}
             >
               <Sword aria-hidden="true" />
-              Attack
-              {attackType !== 'physical' && <small> · {elementNames[attackType]}</small>}
+              {t('combat.commands.attack')}
+              {attackType !== 'physical' && (
+                <small>
+                  {' '}
+                  {t('combat.commands.attackElement', { element: elementName(t, attackType) })}
+                </small>
+              )}
             </button>
             <button disabled={ended} onClick={() => onAction({ kind: 'defend' })}>
               <Shield aria-hidden="true" />
-              Defend
+              {t('combat.commands.defend')}
             </button>
             <button disabled={ended || !combat.flee} onClick={() => onAction({ kind: 'flee' })}>
               <Footprints aria-hidden="true" />
-              Flee
+              {t('combat.commands.flee')}
             </button>
           </div>
           {!!skills.length && (
-            <fieldset aria-label="Skills">
-              <legend>Skills</legend>
+            <fieldset aria-label={t('combat.commands.skills')}>
+              <legend>{t('combat.commands.skills')}</legend>
               {skills.map((skill) => {
                 const { remaining, reason } = combatSkillAvailability(skill, state);
                 return (
@@ -595,13 +724,25 @@ export function CombatEncounter({
                     disabled={ended || !!reason}
                     onClick={() => sendAction({ kind: 'skill', skill: skill.id })}
                   >
-                    <span>{skill.name}</span>
-                    <small>{skill.description}</small>
+                    <span lang="en" translate="no">
+                      {skill.name}
+                    </span>
+                    <small lang="en" translate="no">
+                      {skill.description}
+                    </small>
                     <small>
-                      {describeSkill(book, state, skill)}
-                      {remaining !== undefined &&
-                        ` · ${remaining} ${remaining === 1 ? 'use' : 'uses'} left`}
-                      {reason && ` · ${reason}`}
+                      {[
+                        describeSkill(t, format, book, state, skill),
+                        ...(remaining !== undefined
+                          ? [
+                              t('combat.commands.usesLeft', {
+                                count: remaining,
+                                number: format.number(remaining),
+                              }),
+                            ]
+                          : []),
+                        ...(reason ? [engineMessageText(t, reason)] : []),
+                      ].join(PART_SEPARATOR)}
                     </small>
                   </button>
                 );
@@ -609,7 +750,7 @@ export function CombatEncounter({
             </fieldset>
           )}
           <fieldset>
-            <legend>Use item</legend>
+            <legend>{t('combat.commands.useItem')}</legend>
             {combatItems.map((item) => {
               const reason = combatItemUnavailableReason(item, state);
               return (
@@ -619,16 +760,23 @@ export function CombatEncounter({
                   onClick={() => sendAction({ kind: 'item', item: item.id })}
                 >
                   <span>
-                    {item.name} ({state.inventory[item.id] ?? 0})
+                    {t('combat.commands.itemCount', {
+                      name: item.name,
+                      quantity: format.number(state.inventory[item.id] ?? 0),
+                    })}
                   </span>
                   <small>
-                    {describeCombatItem(item)}
-                    {reason && reason !== 'None owned' && ` · ${reason}`}
+                    {[
+                      describeCombatItem(t, format, item),
+                      ...(reason && reason.key !== 'item.noneOwned'
+                        ? [engineMessageText(t, reason)]
+                        : []),
+                    ].join(PART_SEPARATOR)}
                   </small>
                 </button>
               );
             })}
-            {!combatItems.length && <p>No combat items in this book.</p>}
+            {!combatItems.length && <p>{t('combat.commands.noItems')}</p>}
           </fieldset>
         </div>
         <button
@@ -638,7 +786,7 @@ export function CombatEncounter({
           aria-controls={logOpen ? 'combat-log-panel' : undefined}
           onClick={() => setLogOpen((open) => !open)}
         >
-          Combat log ({combat.log.length})
+          {t('combat.log.toggle', { number: format.number(combat.log.length) })}
         </button>
       </div>
       {logOpen &&
@@ -651,9 +799,9 @@ export function CombatEncounter({
             aria-labelledby="combat-log-panel-title"
           >
             <header>
-              <h2 id="combat-log-panel-title">Combat log</h2>
+              <h2 id="combat-log-panel-title">{t('combat.log.title')}</h2>
               <button ref={logClose} className="ghost" onClick={closeLog}>
-                Close
+                {t('combat.log.close')}
               </button>
             </header>
             <CombatLog state={state} compact />
@@ -670,50 +818,34 @@ const MAX_TOASTS = 4;
 
 /** Returns the lines added to a combat log since `previous`; a restarted log counts as all new. */
 export function newCombatLines(
-  previous: readonly string[] | undefined,
-  next: readonly string[] | undefined,
-): string[] {
+  previous: readonly CombatLogLine[] | undefined,
+  next: readonly CombatLogLine[] | undefined,
+): CombatLogLine[] {
   if (!next?.length || next === previous) return [];
   const continues =
     previous !== undefined &&
     next.length >= previous.length &&
-    previous.every((line, index) => next[index] === line);
+    previous.every((line, index) => sameCombatLogLine(next[index], line));
   return next.slice(continues ? previous.length : 0);
 }
 
 /** Shows a combatant's active statuses with the rounds left, or nothing when there are none. */
 function StatusBadges({ label, statuses }: { label: string; statuses?: CombatStatus[] }) {
+  const { t } = useTranslation();
   if (!statuses?.length) return null;
   return (
     <ul className="combat-statuses" aria-label={label}>
       {statuses.map(({ kind, rounds }) => (
         <li key={kind}>
-          {isBuffKind(kind) && 'Buff: '}
-          {statusNames[kind]} · {rounds} {rounds === 1 ? 'round' : 'rounds'}
+          {t(isBuffKind(kind) ? 'combat.status.buffBadge' : 'combat.status.badge', {
+            status: statusName(t, kind),
+            rounds: t('terms.rounds', { count: rounds }),
+          })}
         </li>
       ))}
     </ul>
   );
 }
-
-/**
- * Returns the class, with a leading space, that colors a combat toast by what its log line
- * describes: a super effective, critical, resisted, fumbled or ability message. Returns an
- * empty string for other lines.
- */
-const toastTone = (text: string) =>
-  text.endsWith(' (super effective).')
-    ? ' combat-toast-weak'
-    : text.includes(': critical hit, ')
-      ? ' combat-toast-critical'
-      : / \((resisted|immune)\)\.$/.test(text)
-        ? ' combat-toast-resist'
-        : text.includes(': fumble, ')
-          ? ' combat-toast-fumble'
-          : /^Round \d+: (Status|Skill): /.test(text) ||
-              enemyAbilityMessage(text.replace(/^Round \d+: /, ''))
-            ? ' combat-toast-ability'
-            : '';
 
 /**
  * Shows new combat log lines as short-lived toasts at the top of the screen and plays
@@ -733,7 +865,8 @@ export function CombatFeedback({
   const nextId = useRef(0);
   const fxLayer = useRef<HTMLDivElement>(null);
   const lastEnemy = useRef<{ x: number; y: number }>();
-  const [toasts, setToasts] = useState<{ id: number; text: string; expires: number }[]>([]);
+  const { t } = useTranslation();
+  const [toasts, setToasts] = useState<{ id: number; line: CombatLogLine; expires: number }[]>([]);
   const host = typeof document === 'undefined' ? null : document.body;
 
   useEffect(() => {
@@ -744,9 +877,9 @@ export function CombatFeedback({
     lastEnemy.current = centerOf(enemyElement()) ?? lastEnemy.current;
     if (!lines.length) return;
     const now = Date.now();
-    const added = lines.map((text, index) => ({
+    const added = lines.map((line, index) => ({
       id: nextId.current++,
-      text,
+      line,
       expires: now + TOAST_MS + index * TOAST_STAGGER_MS,
     }));
     setToasts((current) => [...current, ...added].slice(-MAX_TOASTS));
@@ -765,10 +898,14 @@ export function CombatFeedback({
   return createPortal(
     <>
       <div ref={fxLayer} className="combat-fx" aria-hidden="true" />
-      <ol className="combat-toasts" aria-live="polite" aria-label="Combat messages">
+      <ol className="combat-toasts" aria-live="polite" aria-label={t('combat.log.messages')}>
         {toasts.map((toast) => (
-          <li key={toast.id} className={`combat-toast${toastTone(toast.text)}`}>
-            {toast.text}
+          <li
+            key={toast.id}
+            className={`combat-toast${combatLogTone(toast.line)}`}
+            {...(typeof toast.line === 'string' ? { lang: 'en', translate: 'no' as const } : {})}
+          >
+            {combatLogText(t, toast.line)}
           </li>
         ))}
       </ol>
@@ -783,6 +920,7 @@ export function CombatFeedback({
  * panel. Shows nothing when there is no log.
  */
 export function CombatLog({ state, compact = false }: { state: GameState; compact?: boolean }) {
+  const { t } = useTranslation();
   const listRef = useRef<HTMLOListElement>(null);
   const log = state.combat?.log ?? state.scene.combatLog;
   useEffect(() => {
@@ -791,8 +929,8 @@ export function CombatLog({ state, compact = false }: { state: GameState; compac
   }, [log]);
   if (!log) return null;
   return (
-    <section className="combat-log" aria-label={compact ? undefined : 'Combat log'}>
-      {!compact && <h3>Combat log</h3>}
+    <section className="combat-log" aria-label={compact ? undefined : t('combat.log.title')}>
+      {!compact && <h3>{t('combat.log.title')}</h3>}
       <ol
         ref={listRef}
         aria-live={compact ? undefined : 'polite'}
@@ -800,9 +938,15 @@ export function CombatLog({ state, compact = false }: { state: GameState; compac
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users focus the scrollable log to scroll it.
         tabIndex={0}
       >
-        {log.map((line, index) => (
-          <li key={index}>{line}</li>
-        ))}
+        {log.map((line, index) =>
+          typeof line === 'string' ? (
+            <li key={index} lang="en" translate="no">
+              {line}
+            </li>
+          ) : (
+            <li key={index}>{combatLogText(t, line)}</li>
+          ),
+        )}
       </ol>
     </section>
   );

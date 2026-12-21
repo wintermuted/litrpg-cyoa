@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 
 /**
@@ -8,6 +9,7 @@ import { useRegisterSW } from 'virtual:pwa-register/react';
  * there is nothing to report.
  */
 export function OfflineStatus() {
+  const { t } = useTranslation();
   const [error, setError] = useState(false);
   const registration = useRef<ServiceWorkerRegistration>();
   const reportError = useCallback((reason: unknown) => {
@@ -42,20 +44,18 @@ export function OfflineStatus() {
   if (!needRefresh && !offlineReady && !error) return null;
 
   return (
-    <aside className="offline-status" aria-label="Offline reader">
+    <aside className="offline-status" aria-label={t('library.offline.label')}>
       <p role="status">
         {needRefresh
-          ? 'Update available. Reload when you reach a stopping point; open reader tabs will reload. Your saves stay on this device.'
+          ? t('library.offline.updateAvailable')
           : error
-            ? 'Offline setup or update check failed. You can keep reading; reconnect and reload to retry.'
-            : 'Ready offline. This library, its books and portraits are saved on this device.'}
+            ? t('library.offline.failed')
+            : t('library.offline.ready')}
       </p>
-      {needRefresh && error && (
-        <p role="alert">Could not activate the update. Keep reading and reload to retry.</p>
-      )}
+      {needRefresh && error && <p role="alert">{t('library.offline.activateFailed')}</p>}
       {needRefresh && (
         <button type="button" onClick={() => updateServiceWorker(true).catch(reportError)}>
-          Reload to update
+          {t('library.offline.reload')}
         </button>
       )}
       <button
@@ -67,7 +67,7 @@ export function OfflineStatus() {
           setError(false);
         }}
       >
-        {needRefresh ? 'Later' : 'Dismiss'}
+        {needRefresh ? t('library.offline.later') : t('library.offline.dismiss')}
       </button>
     </aside>
   );

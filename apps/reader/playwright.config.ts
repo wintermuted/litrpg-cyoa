@@ -4,6 +4,8 @@ const PORT = 4173;
 
 export default defineConfig({
   testDir: './e2e',
+  // The pseudo-locale pass has its own configuration, which serves an `e2e` mode build.
+  testMatch: 'a11y.spec.ts',
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? [['list'], ['github']] : 'list',
   use: {

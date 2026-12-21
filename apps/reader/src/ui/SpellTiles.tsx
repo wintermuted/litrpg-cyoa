@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ReadAloudButton, isReadAloud, useReadAloud } from './ReadAloud';
+import { useFormatters } from '../i18n/formatters';
 
 /** Props for {@link SpellTiles}. */
 export interface SpellTilesProps {
@@ -18,9 +20,12 @@ export interface SpellTilesProps {
 
 /**
  * Lets the user build a word from letter tiles by tapping, dragging or typing. Says each letter
- * aloud as it is placed or taken back, when read-aloud is ready.
+ * aloud as it is placed or taken back, when read-aloud is ready. The letters are English, which
+ * the puzzle spells in; the labels around them follow the reader's language.
  */
 export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProps) {
+  const { t } = useTranslation();
+  const formatters = useFormatters();
   const [slots, setSlots] = useState<(number | null)[]>(() => Array(length).fill(null));
   const [dragged, setDragged] = useState<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -113,56 +118,66 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
     >
       {!shown && (
         <p id={instructions} className="learning-instructions">
-          Tap a letter to add it. Tap a letter in your word to take it back. You can also drag
-          letters, or type them and press Enter.
+          {t('reader.spell.instructions')}
         </p>
       )}
-      <ol className="spell-slots" aria-label="Your word">
-        {letters.map((letter, index) => (
-          // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Dropping is a pointer shortcut; the letter buttons place and remove letters too.
-          <li
-            key={index}
-            onDragOver={(event) => {
-              if (dragged !== null) event.preventDefault();
-            }}
-            onDrop={(event) => {
-              event.preventDefault();
-              if (dragged !== null) place(dragged, index);
-              setDragged(null);
-            }}
-          >
-            {letter && !shown ? (
-              <button
-                type="button"
-                className="spell-slot filled"
-                aria-label={`Space ${index + 1}: ${letter}. Take it back`}
-                onClick={() => remove(index)}
-              >
-                {letter}
-              </button>
-            ) : (
-              <span className={`spell-slot ${shown ? 'filled shown' : 'vacant'}`}>
-                {letter ? (
-                  <>
-                    <span aria-hidden="true">{letter}</span>
-                    <span className="visually-hidden">{`Space ${index + 1}: ${letter}`}</span>
-                  </>
-                ) : (
-                  <span className="visually-hidden">{`Space ${index + 1}: empty`}</span>
-                )}
-              </span>
-            )}
-          </li>
-        ))}
+      <ol className="spell-slots" aria-label={t('reader.spell.yourWord')}>
+        {letters.map((letter, index) => {
+          const position = formatters.number(index + 1);
+          return (
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Dropping is a pointer shortcut; the letter buttons place and remove letters too.
+            <li
+              key={index}
+              onDragOver={(event) => {
+                if (dragged !== null) event.preventDefault();
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                if (dragged !== null) place(dragged, index);
+                setDragged(null);
+              }}
+            >
+              {letter && !shown ? (
+                <button
+                  type="button"
+                  className="spell-slot filled"
+                  aria-label={t('reader.spell.takeBack', { position, letter })}
+                  onClick={() => remove(index)}
+                >
+                  <span lang="en" translate="no">
+                    {letter}
+                  </span>
+                </button>
+              ) : (
+                <span className={`spell-slot ${shown ? 'filled shown' : 'vacant'}`}>
+                  {letter ? (
+                    <>
+                      <span aria-hidden="true" lang="en" translate="no">
+                        {letter}
+                      </span>
+                      <span className="visually-hidden">
+                        {t('reader.spell.space', { position, letter })}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="visually-hidden">
+                      {t('reader.spell.spaceEmpty', { position })}
+                    </span>
+                  )}
+                </span>
+              )}
+            </li>
+          );
+        })}
       </ol>
       {shown && (
         <div className="learning-actions">
-          <ReadAloudButton text={solution}>Hear the word</ReadAloudButton>
+          <ReadAloudButton text={solution}>{t('reader.spell.hearWord')}</ReadAloudButton>
         </div>
       )}
       {!shown && (
         <>
-          <ul className="spell-bank" aria-label="Letter tiles">
+          <ul className="spell-bank" aria-label={t('reader.spell.tiles')}>
             {tiles.map((letter, index) => (
               <li key={index}>
                 <button
@@ -174,7 +189,9 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
                   disabled={used.has(index)}
                   draggable={!used.has(index)}
                   aria-label={
-                    used.has(index) ? `Letter ${letter}, in your word` : `Letter ${letter}`
+                    used.has(index)
+                      ? t('reader.spell.letterUsed', { letter })
+                      : t('reader.spell.letter', { letter })
                   }
                   onClick={() => place(index)}
                   onDragStart={(event) => {
@@ -183,7 +200,9 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
                   }}
                   onDragEnd={() => setDragged(null)}
                 >
-                  {letter}
+                  <span lang="en" translate="no">
+                    {letter}
+                  </span>
                 </button>
               </li>
             ))}
@@ -196,9 +215,11 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
               disabled={!full}
               onClick={submit}
             >
-              Check my word
+              {t('reader.spell.check')}
             </button>
-            <ReadAloudButton text={letters.join('')}>Hear my word</ReadAloudButton>
+            <ReadAloudButton text={letters.join('')}>
+              {t('reader.spell.hearMyWord')}
+            </ReadAloudButton>
             <button
               type="button"
               className="ghost"
@@ -208,7 +229,7 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
                 pendingFocus.current = () => tileButtons.current[0];
               }}
             >
-              Start over
+              {t('reader.spell.startOver')}
             </button>
           </div>
         </>

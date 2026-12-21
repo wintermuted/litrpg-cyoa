@@ -13,6 +13,7 @@ import {
   type EvalContext,
 } from './expr';
 import { journalView } from './journal';
+import { engineError, type EngineMessage } from './messages';
 import { walkNodes } from './passage';
 import { randomSeed } from './rng';
 import {
@@ -551,12 +552,13 @@ export function compileCampaign(
 /**
  * Returns a campaign adventure and the book it plays.
  *
- * @throws `Error` if the adventure or its book doesn't exist.
+ * @throws `EngineError` if the adventure or its book doesn't exist.
  */
 function adventureOf(campaign: CampaignDef, books: BookDef[], id: string) {
   const adventure = campaign.adventures.find((entry) => entry.id === id);
   const book = adventure && books.find((entry) => entry.slug === adventure.book);
-  if (!adventure || !book) throw new Error(`Unknown adventure '${id}'`);
+  if (!adventure || !book)
+    throw engineError('errors.unknownAdventure', `Unknown adventure '${id}'`, { adventure: id });
   return { adventure, book };
 }
 
@@ -716,7 +718,7 @@ function withProgress(
 /**
  * Starts a fresh campaign. The shared character starts from the first start adventure's book.
  *
- * @throws `Error` if `origin` is not one of the campaign's origins.
+ * @throws `EngineError` if `origin` is not one of the campaign's origins.
  */
 export function newCampaign(
   campaign: CampaignDef,
@@ -724,7 +726,7 @@ export function newCampaign(
   origin?: string,
 ): CampaignSave {
   if (origin !== undefined && !campaign.origins.includes(origin))
-    throw new Error(`Unknown origin '${origin}'`);
+    throw engineError('errors.unknownOrigin', `Unknown origin '${origin}'`, { origin });
   const progress = updateStatuses(campaign, {
     character: defaultCharacter(campaign, books, origin),
     state: structuredClone(campaign.state),
@@ -752,13 +754,16 @@ function clampStat(book: BookDef, id: string, value: number): number {
  * @param state - The game state to update in place.
  * @param target - The import target, such as `stat.hp`, `item.key`, `npc.mira` or a flag id.
  * @param value - The value to write.
- * @throws `Error` if an NPC standing is not a safe integer.
+ * @throws `EngineError` if an NPC standing is not a safe integer.
  */
 function applyImport(book: BookDef, state: GameState, target: string, value: Value): void {
   const [ns, key] = splitRef(target);
   if (ns === 'npc') {
     const standing = Math.trunc(toNum(value));
-    if (!Number.isSafeInteger(standing)) throw new Error(`Invalid standing for '${target}'`);
+    if (!Number.isSafeInteger(standing))
+      throw engineError('errors.invalidCampaignStanding', `Invalid standing for '${target}'`, {
+        npc: target,
+      });
     state.standing ??= {};
     state.standing[key] = standing;
   } else if (ns === 'stat' || (!ns && book.stats.some((stat) => stat.id === key)))
@@ -776,8 +781,8 @@ function applyImport(book: BookDef, state: GameState, target: string, value: Val
  * @param save - The campaign save. It is not changed.
  * @param id - The id of the adventure to start.
  * @param seed - The adventure's random seed. Defaults to a new random seed.
- * @throws `Error` if another adventure is already in progress.
- * @throws `Error` if the adventure is not available.
+ * @throws `EngineError` if another adventure is already in progress.
+ * @throws `EngineError` if the adventure is not available.
  */
 export function startAdventure(
   campaign: CampaignDef,
@@ -786,9 +791,13 @@ export function startAdventure(
   id: string,
   seed: number = randomSeed(),
 ): CampaignSave {
-  if (save.current) throw new Error('Finish or abandon the current adventure first');
+  if (save.current)
+    throw engineError(
+      'errors.adventureInProgress',
+      'Finish or abandon the current adventure first',
+    );
   if (save.adventures[id]?.status !== 'available')
-    throw new Error('That adventure is not available');
+    throw engineError('errors.adventureUnavailable', 'That adventure is not available');
   const { adventure, book } = adventureOf(campaign, books, id);
   const imports = adventure.imports.map(
     (entry) => [entry.target, evaluateCampaign(entry.expr, save)] as const,
@@ -821,10 +830,10 @@ export function startAdventure(
 /**
  * Replaces the in-progress adventure's game state (after a move, undo or load).
  *
- * @throws `Error` if no adventure is in progress.
+ * @throws `EngineError` if no adventure is in progress.
  */
 export function updateAdventure(save: CampaignSave, game: GameState): CampaignSave {
-  if (!save.current) throw new Error('No adventure is in progress');
+  if (!save.current) throw engineError('errors.noAdventure', 'No adventure is in progress');
   return { ...save, current: { ...save.current, game } };
 }
 
@@ -832,8 +841,8 @@ export function updateAdventure(save: CampaignSave, game: GameState): CampaignSa
  * Records the ending of the current adventure: evaluates exports, carries the shared
  * character back, saves a checkpoint and recomputes which adventures are available.
  *
- * @throws `Error` if no adventure is in progress.
- * @throws `Error` if the adventure hasn't reached an ending, or is still in combat.
+ * @throws `EngineError` if no adventure is in progress.
+ * @throws `EngineError` if the adventure hasn't reached an ending, or is still in combat.
  */
 export function commitAdventure(
   campaign: CampaignDef,
@@ -841,9 +850,10 @@ export function commitAdventure(
   save: CampaignSave,
 ): CampaignSave {
   const current = save.current;
-  if (!current) throw new Error('No adventure is in progress');
+  if (!current) throw engineError('errors.noAdventure', 'No adventure is in progress');
   const { game } = current;
-  if (!game.scene.ending || game.combat) throw new Error('The adventure has not ended yet');
+  if (!game.scene.ending || game.combat)
+    throw engineError('errors.adventureNotEnded', 'The adventure has not ended yet');
   const { adventure, book } = adventureOf(campaign, books, current.adventure);
   const ctx: EvalContext = { book, state: game };
   const state = { ...save.state };
@@ -912,7 +922,7 @@ export function abandonAdventure(save: CampaignSave): CampaignSave {
  * @param save - The campaign save. It is not changed.
  * @param index - The 0-based index of the checkpoint in `save.checkpoints`. That checkpoint
  *   and every later one are removed.
- * @throws `Error` if there is no checkpoint at `index`.
+ * @throws `EngineError` if there is no checkpoint at `index`.
  */
 export function rewindCampaign(
   campaign: CampaignDef,
@@ -920,7 +930,8 @@ export function rewindCampaign(
   index: number,
 ): CampaignSave {
   const checkpoint = save.checkpoints[index];
-  if (!checkpoint) throw new Error('That checkpoint is not available');
+  if (!checkpoint)
+    throw engineError('errors.checkpointUnavailable', 'That checkpoint is not available');
   return withProgress(
     campaign,
     updateStatuses(campaign, structuredClone(checkpoint.progress)),
@@ -936,12 +947,12 @@ export function campaignFinished(save: CampaignSave): boolean {
 }
 
 /**
- * The result of checking campaign save data: the restored save, with an optional `warning` to
- * show the player, or the `reason` it couldn't be restored.
+ * The result of checking campaign save data: the restored save, with any `warnings` to show the
+ * player in order, or the `reason` it couldn't be restored.
  */
 export type CampaignSaveCheck =
-  | { ok: true; save: CampaignSave; warning?: string }
-  | { ok: false; reason: string };
+  | { ok: true; save: CampaignSave; warnings?: EngineMessage[] }
+  | { ok: false; reason: EngineMessage };
 
 /**
  * Validates untrusted campaign progress and fills it in to match the current campaign.
@@ -1047,16 +1058,19 @@ export function checkCampaignSave(
   data: unknown,
 ): CampaignSaveCheck {
   if (!isObj(data) || data.format !== 1)
-    return { ok: false, reason: 'This is not a campaign save for this site.' };
+    return { ok: false, reason: { key: 'campaignSave.notASave' } };
   if (data.campaignSlug !== campaign.slug)
     return {
       ok: false,
-      reason: `This save belongs to a different campaign ('${String(data.campaignSlug)}').`,
+      reason: {
+        key: 'campaignSave.differentCampaign',
+        params: { campaign: String(data.campaignSlug) },
+      },
     };
   const progress = checkProgress(campaign, books, data);
-  if (!progress) return { ok: false, reason: 'This campaign save is damaged.' };
+  if (!progress) return { ok: false, reason: { key: 'campaignSave.damaged' } };
   if (!Array.isArray(data.checkpoints))
-    return { ok: false, reason: 'This campaign save is damaged.' };
+    return { ok: false, reason: { key: 'campaignSave.damaged' } };
   const known = new Set(campaign.adventures.map((entry) => entry.id));
   const checkpoints: CampaignCheckpoint[] = [];
   for (const entry of data.checkpoints as unknown[]) {
@@ -1064,16 +1078,13 @@ export function checkCampaignSave(
       ? checkProgress(campaign, books, entry.progress)
       : undefined;
     if (!isObj(entry) || typeof entry.adventure !== 'string' || !checkpointProgress)
-      return { ok: false, reason: 'This campaign save has a damaged checkpoint.' };
+      return { ok: false, reason: { key: 'campaignSave.damagedCheckpoint' } };
     // Checkpoints for adventures removed from an updated campaign can no longer be replayed.
     if (known.has(entry.adventure))
       checkpoints.push({ adventure: entry.adventure, progress: checkpointProgress });
   }
-  const notices: string[] = [];
-  if (data.campaignVersion !== campaign.version)
-    notices.push(
-      'This campaign was updated after this save was made. You can keep playing, but some details may differ.',
-    );
+  const notices: EngineMessage[] = [];
+  if (data.campaignVersion !== campaign.version) notices.push({ key: 'campaignSave.updated' });
   const save = withProgress(campaign, progress, checkpoints);
   if (data.current !== undefined) {
     const current = data.current;
@@ -1086,8 +1097,10 @@ export function checkCampaignSave(
       if (game.warning) notices.push(game.warning);
     } else
       notices.push(
-        `The adventure in progress couldn't be restored${game && !game.ok ? `: ${game.reason}` : '.'} Your campaign progress is unchanged.`,
+        game && !game.ok
+          ? { key: 'campaignSave.adventureNotRestoredReason', params: { reason: game.reason } }
+          : { key: 'campaignSave.adventureNotRestored' },
       );
   }
-  return { ok: true, save, ...(notices.length ? { warning: notices.join(' ') } : {}) };
+  return { ok: true, save, ...(notices.length ? { warnings: notices } : {}) };
 }

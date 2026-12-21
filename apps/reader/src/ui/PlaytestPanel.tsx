@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CoveragePanel } from './CoveragePanel';
 import { TestFightLink } from './TestFightLink';
 import {
@@ -38,6 +39,7 @@ export function PlaytestPanel({
    */
   onMove: (move: () => GameState) => void;
 }) {
+  const { t } = useTranslation();
   const [passage, setPassage] = useState(state.scene.passageId);
   const [stats, setStats] = useState(JSON.stringify(state.stats, null, 2));
   const [inventory, setInventory] = useState(JSON.stringify(state.inventory, null, 2));
@@ -56,11 +58,8 @@ export function PlaytestPanel({
   };
   return (
     <details className="playtest" open>
-      <summary>Author playtest mode</summary>
-      <p className="muted">
-        Edits and jumps can be undone for this visit; your normal autosave is untouched. Manual save
-        slots are shared with normal play.
-      </p>
+      <summary>{t('battler.playtest.title')}</summary>
+      <p className="muted">{t('battler.playtest.intro')}</p>
       {enemy && (
         <p>
           <TestFightLink
@@ -78,19 +77,21 @@ export function PlaytestPanel({
           onMove(() => jumpToPassage(book, state, passage));
         }}
       >
-        <label htmlFor="playtest-passage">Passage</label>
+        <label htmlFor="playtest-passage">{t('battler.playtest.passage')}</label>
         <select
           id="playtest-passage"
           value={passage}
           onChange={(event) => setPassage(event.target.value)}
+          lang="en"
+          translate="no"
         >
           {Object.keys(book.passages).map((id) => (
             <option key={id}>{id}</option>
           ))}
         </select>
-        <button>Jump to passage</button>
+        <button>{t('battler.playtest.jump')}</button>
       </form>
-      <label htmlFor="playtest-dice">Force every check/combat die</label>
+      <label htmlFor="playtest-dice">{t('battler.playtest.dice')}</label>
       <select
         id="playtest-dice"
         value={
@@ -109,14 +110,14 @@ export function PlaytestPanel({
           );
         }}
       >
-        <option value="normal">Normal seeded rolls</option>
-        <option value="min">Minimum (1)</option>
-        <option value="max">Maximum (die sides)</option>
-        <option value="exact">Exact value</option>
+        <option value="normal">{t('battler.playtest.diceNormal')}</option>
+        <option value="min">{t('battler.playtest.diceMin')}</option>
+        <option value="max">{t('battler.playtest.diceMax')}</option>
+        <option value="exact">{t('battler.playtest.diceExact')}</option>
       </select>
       {typeof override === 'number' && (
         <div>
-          <label htmlFor="playtest-exact">Exact die value</label>
+          <label htmlFor="playtest-exact">{t('battler.playtest.exact')}</label>
           <input
             id="playtest-exact"
             type="number"
@@ -127,10 +128,7 @@ export function PlaytestPanel({
           />
         </div>
       )}
-      <p className="muted">
-        Applies to each die, including enemy attacks, until set back to normal. Out-of-range values
-        reject the move. Not saved; passage-effect dice stay seeded.
-      </p>
+      <p className="muted">{t('battler.playtest.diceHelp')}</p>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -146,30 +144,36 @@ export function PlaytestPanel({
           );
         }}
       >
-        <label htmlFor="playtest-stats">Stats (JSON)</label>
+        <label htmlFor="playtest-stats">{t('battler.playtest.stats')}</label>
         <textarea
           id="playtest-stats"
+          lang="en"
+          translate="no"
           rows={5}
           value={stats}
           onChange={(event) => setStats(event.target.value)}
         />
-        <label htmlFor="playtest-inventory">Inventory (JSON)</label>
+        <label htmlFor="playtest-inventory">{t('battler.playtest.inventory')}</label>
         <textarea
           id="playtest-inventory"
+          lang="en"
+          translate="no"
           rows={4}
           value={inventory}
           onChange={(event) => setInventory(event.target.value)}
         />
-        <label htmlFor="playtest-flags">Flags (JSON)</label>
+        <label htmlFor="playtest-flags">{t('battler.playtest.flags')}</label>
         <textarea
           id="playtest-flags"
+          lang="en"
+          translate="no"
           rows={4}
           value={flags}
           onChange={(event) => setFlags(event.target.value)}
         />
         <div className="playtest-progression">
           <div>
-            <label htmlFor="playtest-xp">XP</label>
+            <label htmlFor="playtest-xp">{t('battler.playtest.xp')}</label>
             <input
               id="playtest-xp"
               type="number"
@@ -181,7 +185,7 @@ export function PlaytestPanel({
             />
           </div>
           <div>
-            <label htmlFor="playtest-level">Level</label>
+            <label htmlFor="playtest-level">{t('battler.playtest.level')}</label>
             <input
               id="playtest-level"
               type="number"
@@ -197,7 +201,7 @@ export function PlaytestPanel({
             />
           </div>
           <div>
-            <label htmlFor="playtest-points">Unspent points</label>
+            <label htmlFor="playtest-points">{t('battler.playtest.points')}</label>
             <input
               id="playtest-points"
               type="number"
@@ -209,11 +213,8 @@ export function PlaytestPanel({
             />
           </div>
         </div>
-        <p className="muted">
-          XP and level stay aligned. Stats are clamped; flags accept text, numbers or booleans.
-          Choices refresh without replaying text or effects.
-        </p>
-        <button>Apply state edits</button>
+        <p className="muted">{t('battler.playtest.editHelp')}</p>
+        <button>{t('battler.playtest.apply')}</button>
       </form>
     </details>
   );
