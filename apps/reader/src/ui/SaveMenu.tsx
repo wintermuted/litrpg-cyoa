@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { checkSave, type BookDef, type GameState } from '@litrpg-cyoa/engine';
+import { Trans, useTranslation } from 'react-i18next';
+import { checkSave, isEngineMessage, type BookDef, type GameState } from '@litrpg-cyoa/engine';
+import type { TFunction } from 'i18next';
+import { engineMessageText } from '../i18n/engineMessages';
+import { useFormatters } from '../i18n/formatters';
 import { SLOTS, deleteSave, readSave, writeSave } from './storage';
 
 /** Props for {@link SaveMenu}. */
@@ -19,22 +23,35 @@ interface Props {
 }
 
 /**
- * Returns the text of the last journal entry in a saved game, or `undefined` if there is none.
+ * Returns the last journal entry in a saved game as display text, with whether it is book content
+ * (choice text, or an older save's English description) rather than a message in the reader's
+ * language. Returns `undefined` if there is none.
  *
- * Slot data is unvalidated, so this only returns the text if it looks like a journal entry.
+ * Slot data is unvalidated, so this only returns the entry if it looks like a journal entry.
+ *
+ * @param state - The saved game.
+ * @param t - The translation function, for check and fight outcomes.
  */
-function lastMove(state: GameState): string | undefined {
+function lastMove(state: GameState, t: TFunction): { text: string; content: boolean } | undefined {
   const journal: unknown = state.journal;
   if (!Array.isArray(journal)) return undefined;
-  const text: unknown = journal[journal.length - 1]?.text;
-  return typeof text === 'string' ? text : undefined;
+  const entry: unknown = journal[journal.length - 1];
+  if (!entry || typeof entry !== 'object') return undefined;
+  const { text, message } = entry as { text?: unknown; message?: unknown };
+  if (isEngineMessage(message)) return { text: engineMessageText(t, message), content: false };
+  return typeof text === 'string' ? { text, content: true } : undefined;
 }
+
+/** The symbol on the button that closes the dialog. */
+const CLOSE_ICON = '✕';
 
 /**
  * Shows a dialog that lets the user save to, load from and delete the book's save slots, and
  * export or import a save as a JSON file. Saving writes to local storage.
  */
 export function SaveMenu({ book, state, onLoad, onClose }: Props) {
+  const { t } = useTranslation();
+  const formatters = useFormatters();
   const [, setRevision] = useState(0);
   const [message, setMessage] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
@@ -49,10 +66,10 @@ export function SaveMenu({ book, state, onLoad, onClose }: Props) {
   const load = (data: unknown) => {
     const result = checkSave(book, data);
     if (!result.ok) {
-      setMessage(result.reason);
+      setMessage(engineMessageText(t, result.reason));
       return;
     }
-    onLoad(result.state, result.warning);
+    onLoad(result.state, result.warning && engineMessageText(t, result.warning));
     onClose();
   };
 
@@ -71,7 +88,7 @@ export function SaveMenu({ book, state, onLoad, onClose }: Props) {
     try {
       load(JSON.parse(await file.text()));
     } catch {
-      setMessage('That file is not a valid save.');
+      setMessage(t('reader.saves.invalidFile'));
     }
   };
 
@@ -82,11 +99,11 @@ export function SaveMenu({ book, state, onLoad, onClose }: Props) {
       role="presentation"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="modal" role="dialog" aria-modal="true" aria-label="Saves">
+      <div className="modal" role="dialog" aria-modal="true" aria-label={t('reader.saves.heading')}>
         <header>
-          <h2>Saves</h2>
-          <button className="ghost" onClick={onClose} aria-label="Close">
-            ✕
+          <h2>{t('reader.saves.heading')}</h2>
+          <button className="ghost" onClick={onClose} aria-label={t('reader.saves.close')}>
+            {CLOSE_ICON}
           </button>
         </header>
         <ul className="slots">
@@ -95,14 +112,29 @@ export function SaveMenu({ book, state, onLoad, onClose }: Props) {
             return (
               <li key={slot}>
                 <div>
-                  <strong>Slot {slot}</strong>
+                  <strong>{t('reader.saves.slot', { slot })}</strong>
                   <span className="muted">
                     {save
-                      ? `Turn ${save.state.turn} · ${new Date(save.savedAt).toLocaleString()}`
-                      : 'Empty'}
+                      ? t('reader.saves.savedAt', {
+                          turn: formatters.number(save.state.turn),
+                          date: formatters.dateTime(new Date(save.savedAt)),
+                        })
+                      : t('reader.saves.empty')}
                   </span>
-                  {save && lastMove(save.state) && (
-                    <span className="muted">Last move: {lastMove(save.state)}</span>
+                  {save && lastMove(save.state, t) && (
+                    <span className="muted">
+                      <Trans
+                        i18nKey="reader.saves.lastMove"
+                        values={{ move: lastMove(save.state, t)?.text ?? '' }}
+                        components={{
+                          content: lastMove(save.state, t)?.content ? (
+                            <span lang="en" translate="no" />
+                          ) : (
+                            <span />
+                          ),
+                        }}
+                      />
+                    </span>
                   )}
                 </div>
                 <div className="toolbar-actions">
@@ -112,16 +144,16 @@ export function SaveMenu({ book, state, onLoad, onClose }: Props) {
                       if (!state) return;
                       setMessage(
                         writeSave(book.slug, slot, state)
-                          ? `Saved to slot ${slot}.`
-                          : 'Could not save: browser storage is unavailable.',
+                          ? t('reader.saves.saved', { slot })
+                          : t('reader.saves.storageUnavailable'),
                       );
                       refresh();
                     }}
                   >
-                    Save
+                    {t('reader.saves.save')}
                   </button>
                   <button disabled={!save} onClick={() => save && load(save.state)}>
-                    Load
+                    {t('reader.saves.load')}
                   </button>
                   <button
                     className="ghost"
@@ -131,7 +163,7 @@ export function SaveMenu({ book, state, onLoad, onClose }: Props) {
                       refresh();
                     }}
                   >
-                    Delete
+                    {t('reader.saves.delete')}
                   </button>
                 </div>
               </li>
@@ -140,9 +172,9 @@ export function SaveMenu({ book, state, onLoad, onClose }: Props) {
         </ul>
         <div className="toolbar-actions">
           <button disabled={!state} onClick={exportSave}>
-            Export to file
+            {t('reader.saves.exportFile')}
           </button>
-          <button onClick={() => fileRef.current?.click()}>Import from file</button>
+          <button onClick={() => fileRef.current?.click()}>{t('reader.saves.importFile')}</button>
           <input
             ref={fileRef}
             type="file"

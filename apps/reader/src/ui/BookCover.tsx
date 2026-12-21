@@ -1,5 +1,8 @@
 import type { CoverDef } from '@litrpg-cyoa/engine';
 
+/** The padlock shown on the tile of a locked entry. */
+const LOCK_ICON = '🔒';
+
 /**
  * Shows a book or campaign cover: the pulp artwork with its title and author, or a colored tile
  * with the cover emoji when there is no artwork or the entry is locked. The cover is decorative
@@ -23,14 +26,16 @@ export function BookCover({
   if (!cover.artwork || locked) {
     return (
       <div className="cover" style={{ background: cover.color }} aria-hidden="true">
-        {locked ? '🔒' : cover.emoji}
+        {locked ? LOCK_ICON : cover.emoji}
       </div>
     );
   }
 
   return (
     <div className="pulp-cover" style={{ backgroundColor: cover.color }} aria-hidden="true">
-      <div className="pulp-cover-title">{title}</div>
+      <div className="pulp-cover-title" lang="en" translate="no">
+        {title}
+      </div>
       <img
         className="pulp-cover-art"
         src={`${import.meta.env.BASE_URL}covers/${cover.artwork}.webp`}
@@ -38,7 +43,11 @@ export function BookCover({
         loading={eager ? 'eager' : 'lazy'}
         decoding="async"
       />
-      {author && <div className="pulp-cover-author">{author}</div>}
+      {author && (
+        <div className="pulp-cover-author" lang="en" translate="no">
+          {author}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,0 +1,81 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { EngineError, type CombatLogLine, type EngineMessage } from '@litrpg-cyoa/engine';
+import i18n from './config';
+import {
+  combatLogText,
+  engineMessageText,
+  errorText,
+  type CatalogHasEngineKeys,
+} from './engineMessages';
+
+const t = i18n.t;
+
+afterEach(() => vi.restoreAllMocks());
+
+it('has an English catalog entry for every engine message key', () => {
+  const keysExist: CatalogHasEngineKeys = true;
+  expect(keysExist).toBe(true);
+});
+
+it('renders combat log lines with their round and target prefixes', () => {
+  const lines: CombatLogLine[] = [
+    { key: 'log.blocks', params: { names: ['Goblin', 'Goblin'], count: 2 } },
+    { key: 'log.blocks', params: { names: ['Giant rat'], count: 1 } },
+    {
+      round: 2,
+      target: 1,
+      targetName: 'Goblin 2',
+      key: 'log.playerCriticalAffinity',
+      params: { hit: 23, defense: 2, damage: 23, element: 'fire', affinity: 'weak' },
+    },
+    {
+      round: 3,
+      key: 'log.itemBuffed',
+      params: { item: 'Battle tonic', status: 'strengthened', count: 1 },
+    },
+    { round: 3, key: 'log.regen', params: { status: 'regen', amount: 3 } },
+    { round: 4, key: 'log.itemCured', params: { item: 'Antidote', statuses: ['poison', 'bleed'] } },
+  ];
+  expect(lines.map((line) => combatLogText(t, line))).toEqual([
+    'Goblin, Goblin block your path.',
+    'Giant rat blocks your path.',
+    'Round 2: Target 2 (Goblin 2): Attack 23 vs 2: critical hit, dealt 23 fire damage (super effective).',
+    'Round 3: Status: Battle tonic granted the Strengthened buff (1 round remaining).',
+    'Round 3: Status: Regeneration restored 3 health.',
+    'Round 4: Used Antidote: cured Poison, Bleed.',
+  ]);
+});
+
+it('shows log lines from older saves as they were written', () => {
+  expect(combatLogText(t, 'Round 1: Attack 4 vs 13: missed.')).toBe(
+    'Round 1: Attack 4 vs 13: missed.',
+  );
+});
+
+it('renders plural and nested messages', () => {
+  expect(engineMessageText(t, { key: 'skill.cooldown', params: { count: 1 } })).toBe(
+    'Ready in 1 round',
+  );
+  expect(engineMessageText(t, { key: 'skill.cooldown', params: { count: 3 } })).toBe(
+    'Ready in 3 rounds',
+  );
+  const reason: EngineMessage = { key: 'save.differentBook', params: { book: 'other' } };
+  expect(
+    engineMessageText(t, { key: 'campaignSave.adventureNotRestoredReason', params: { reason } }),
+  ).toBe(
+    "The adventure in progress couldn't be restored: This save belongs to a different book ('other'). Your campaign progress is unchanged.",
+  );
+});
+
+it('shows engine errors as their message and anything else as a general message', () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const unknown = new EngineError(
+    { key: 'errors.unknownEnemy', params: { enemy: 'imp' } },
+    "Unknown enemy 'imp'",
+  );
+  expect(errorText(t, unknown)).toBe("Unknown enemy 'imp'");
+  expect(error).not.toHaveBeenCalled();
+  const bug = new TypeError('x is undefined');
+  expect(errorText(t, bug)).toBe('Something went wrong. Try again, or reload the page.');
+  expect(error).toHaveBeenCalledWith(bug);
+});

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { BookDef, EnemyDef } from '@litrpg-cyoa/engine';
 import { groupFightHref, storyFightHref } from './fightLinks';
 
@@ -17,6 +18,7 @@ export function TestFightLink({
   /** The ids of the enemies fought alongside `enemy`. Leave it out or empty for a solo fight. */
   enemyGroup?: string[];
 }) {
+  const { t } = useTranslation();
   const group = enemyGroup?.length ? [enemy.id, ...enemyGroup] : undefined;
   return (
     <a
@@ -25,11 +27,11 @@ export function TestFightLink({
       rel="noopener"
       aria-label={
         group
-          ? 'Test group fight (opens in a new tab)'
-          : `Test this fight: ${enemy.name} (opens in a new tab)`
+          ? t('battler.testFight.groupLabel')
+          : t('battler.testFight.soloLabel', { name: enemy.name })
       }
     >
-      {group ? 'Test group fight' : 'Test this fight'}
+      {group ? t('battler.testFight.group') : t('battler.testFight.solo')}
     </a>
   );
 }

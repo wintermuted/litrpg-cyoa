@@ -10,18 +10,18 @@ import { STOCK_CHARACTER } from './practiceBattle';
 export const PRACTICE_CHARACTER_PARAM = 'pc';
 
 /**
- * The editable stats and item quantities of a practice character, with their labels and allowed
- * ranges.
+ * The editable stats and item quantities of a practice character, with their allowed ranges. Each
+ * field's label is the catalog message `battler.character.fields.<key>`.
  *
  * Field order and skill bits are part of the v1 URL format.
  */
 export const PRACTICE_CHARACTER_FIELDS = [
-  { key: 'hp', label: 'Maximum health', min: 1, max: 100 },
-  { key: 'str', label: 'Strength', min: 0, max: 20 },
-  { key: 'dex', label: 'Dexterity', min: 0, max: 20 },
-  { key: 'potion', label: 'Healing potion', min: 0, max: 10 },
-  { key: 'antidote', label: 'Antidote', min: 0, max: 10 },
-  { key: 'battle-tonic', label: 'Battle tonic', min: 0, max: 10 },
+  { key: 'hp', min: 1, max: 100 },
+  { key: 'str', min: 0, max: 20 },
+  { key: 'dex', min: 0, max: 20 },
+  { key: 'potion', min: 0, max: 10 },
+  { key: 'antidote', min: 0, max: 10 },
+  { key: 'battle-tonic', min: 0, max: 10 },
 ] as const;
 
 /** One entry of {@link PRACTICE_CHARACTER_FIELDS}. */

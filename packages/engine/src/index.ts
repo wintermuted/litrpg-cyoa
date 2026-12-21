@@ -30,14 +30,29 @@ export {
   MAX_JOURNAL,
 } from './engine';
 export { journalView, type JournalView, type JournalLead } from './journal';
+export {
+  COMBAT_LOG_KEYS,
+  EngineError,
+  isCombatLogLine,
+  isEngineMessage,
+  JOURNAL_MESSAGE_KEYS,
+  type AvailabilityKey,
+  type CombatLogEntry,
+  type CombatLogKey,
+  type CombatLogLine,
+  type EngineErrorKey,
+  type EngineMessage,
+  type EngineMessageKey,
+  type EngineMessageParam,
+  type JournalMessageKey,
+  type SaveMessageKey,
+} from './messages';
 export { npcStanding, knownNpcs } from './standing';
 export { combatSkillAvailability, learnedSkills, skillEffects } from './skills';
 export {
-  affinityPhrases,
   applyAffinity,
   attackElement,
   DAMAGE_ELEMENTS,
-  describeAffinities,
   elementAffinity,
   elementNames,
   isDamageElement,

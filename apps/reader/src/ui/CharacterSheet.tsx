@@ -1,4 +1,6 @@
 import { effectiveStat, knownNpcs, type BookDef, type GameState } from '@litrpg-cyoa/engine';
+import { Trans, useTranslation } from 'react-i18next';
+import { useFormatters } from '../i18n/formatters';
 import { Inventory } from './Inventory';
 
 /** Props for {@link CharacterSheet}. */
@@ -37,8 +39,10 @@ export function CharacterSheet({
   const nextThreshold = book.leveling?.thresholds[state.level];
   const origin = book.origins?.find((entry) => entry.id === state.player.origin);
   const npcs = knownNpcs(book, state);
+  const { t } = useTranslation();
+  const { number } = useFormatters();
   return (
-    <aside className="sheet" aria-label="Character sheet">
+    <aside className="sheet" aria-label={t('character.sheet.label')}>
       <header className={book.player.portrait ? 'portrait-heading' : undefined}>
         {book.player.portrait && (
           <img
@@ -50,33 +54,45 @@ export function CharacterSheet({
           />
         )}
         <div>
-          <h2>{state.player.name}</h2>
-          {origin && <p className="origin-name muted">{origin.name}</p>}
+          <h2 lang="en" translate="no">
+            {state.player.name}
+          </h2>
+          {origin && (
+            <p className="origin-name muted" lang="en" translate="no">
+              {origin.name}
+            </p>
+          )}
         </div>
       </header>
       {book.leveling && (
-        <section aria-label="Experience">
-          <h3>Level {state.level}</h3>
+        <section aria-label={t('character.sheet.experience.label')}>
+          <h3>{t('character.sheet.experience.level', { level: number(state.level) })}</h3>
           <p>
-            {state.xp} XP
-            {nextThreshold !== undefined ? ` / ${nextThreshold} XP` : ' (maximum level)'}
+            {nextThreshold !== undefined
+              ? t('character.sheet.experience.progress', {
+                  xp: number(state.xp),
+                  next: number(nextThreshold),
+                })
+              : t('character.sheet.experience.maximum', { xp: number(state.xp) })}
           </p>
           {nextThreshold !== undefined && (
             <progress
-              aria-label="Experience to next level"
+              aria-label={t('character.sheet.experience.toNextLevel')}
               value={state.xp - threshold}
               max={nextThreshold - threshold}
             />
           )}
           {state.statPoints > 0 && (
-            <button onClick={onSpendPoints}>Spend stat points ({state.statPoints})</button>
+            <button onClick={onSpendPoints}>
+              {t('character.sheet.experience.spendPoints', { points: number(state.statPoints) })}
+            </button>
           )}
         </section>
       )}
 
       <section>
-        <h3>Stats</h3>
-        {stats.length === 0 && <p className="muted">None</p>}
+        <h3>{t('character.sheet.stats.heading')}</h3>
+        {stats.length === 0 && <p className="muted">{t('character.sheet.stats.none')}</p>}
         {stats.map((s) => {
           const value = state.stats[s.id] ?? 0;
           const effective = effectiveStat(book, state, s.id);
@@ -86,13 +102,18 @@ export function CharacterSheet({
           return (
             <div className="stat" key={s.id}>
               <div className="stat-row">
-                <span>{s.name}</span>
+                <span lang="en" translate="no">
+                  {s.name}
+                </span>
                 <span className="stat-value">
-                  {effective}
+                  {number(effective)}
                   {effective !== value ? (
-                    <span className="muted"> ({value} base)</span>
+                    <span className="muted">
+                      {' '}
+                      {t('character.sheet.stats.base', { value: number(value) })}
+                    </span>
                   ) : (
-                    ranged && <span className="muted"> / {s.max}</span>
+                    ranged && <span className="muted"> / {number(s.max!)}</span>
                   )}
                 </span>
               </div>
@@ -118,14 +139,19 @@ export function CharacterSheet({
       />
 
       {npcs.length > 0 && (
-        <section aria-label="NPC standing">
-          <h3>People</h3>
+        <section aria-label={t('character.sheet.people.label')}>
+          <h3>{t('character.sheet.people.heading')}</h3>
           <ul className="flags">
             {npcs.map((npc) => (
               <li key={npc.id}>
-                <span>{npc.name}</span>
+                <span lang="en" translate="no">
+                  {npc.name}
+                </span>
                 <span>
-                  {npc.label} ({npc.standing})
+                  {t('character.sheet.people.standing', {
+                    label: npc.label,
+                    standing: number(npc.standing),
+                  })}
                 </span>
               </li>
             ))}
@@ -139,11 +165,11 @@ export function CharacterSheet({
           checked={showFlags}
           onChange={(e) => onToggleFlags(e.target.checked)}
         />{' '}
-        Show story flags
+        {t('character.sheet.flags.toggle')}
       </label>
       {showFlags && (
         <section>
-          <h3>Flags</h3>
+          <h3>{t('character.sheet.flags.heading')}</h3>
           <ul className="flags">
             {Object.entries(state.flags).map(([k, v]) => (
               <li key={k}>
@@ -153,7 +179,11 @@ export function CharacterSheet({
             ))}
           </ul>
           <p className="muted">
-            Turn {state.turn} · passage <code>{state.scene.passageId}</code>
+            <Trans
+              i18nKey="character.sheet.flags.position"
+              values={{ turn: number(state.turn), passage: state.scene.passageId }}
+              components={{ code: <code /> }}
+            />
           </p>
         </section>
       )}

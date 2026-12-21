@@ -9,7 +9,6 @@ import {
 } from './expr';
 import { rollEnemyDamage } from './enemies';
 import {
-  affinityPhrases,
   applyAffinity,
   attackElement,
   ELEMENT_AFFINITIES,
@@ -25,9 +24,17 @@ import {
   combatItemUnavailableReason,
   itemCuresStatus,
   positiveWhole,
-  statusNames,
   validCombatStatuses,
 } from './statuses';
+import {
+  engineError,
+  isCombatLogLine,
+  isEngineMessage,
+  JOURNAL_MESSAGE_KEYS,
+  type CombatLogKey,
+  type EngineMessage,
+  type SaveMessageKey,
+} from './messages';
 import {
   ID_RE,
   type BookDef,
@@ -66,9 +73,22 @@ const JOURNAL_KINDS = new Set<JournalEntry['kind']>(['choice', 'check', 'combat'
 /**
  * Returns a copy of the state with a journal entry added for the current turn and passage,
  * trimmed to the newest {@link MAX_JOURNAL} entries.
+ *
+ * @param state - The state to add the entry to. It is not changed.
+ * @param kind - The kind of move.
+ * @param move - The choice text, or a message describing a check or fight and its outcome.
  */
-function withJournal(state: GameState, kind: JournalEntry['kind'], text: string): GameState {
-  const entry: JournalEntry = { turn: state.turn, passage: state.scene.passageId, kind, text };
+function withJournal(
+  state: GameState,
+  kind: JournalEntry['kind'],
+  move: string | EngineMessage,
+): GameState {
+  const entry: JournalEntry = {
+    turn: state.turn,
+    passage: state.scene.passageId,
+    kind,
+    ...(typeof move === 'string' ? { text: move } : { message: move }),
+  };
   return { ...state, journal: [...(state.journal ?? []), entry].slice(-MAX_JOURNAL) };
 }
 
@@ -89,7 +109,7 @@ const hasPassage = (book: BookDef, id: unknown): id is string =>
  * @param prepare - Called with the fresh state before the start passage runs. It may mutate
  *   the state in place.
  * @returns The state after entering the start passage.
- * @throws `Error` if `originId` is not one of the book's origins.
+ * @throws `EngineError` if `originId` is not one of the book's origins.
  */
 export function newGame(
   book: BookDef,
@@ -98,7 +118,8 @@ export function newGame(
   prepare?: (state: GameState) => void,
 ): GameState {
   const origin = book.origins?.find((entry) => entry.id === originId);
-  if (originId !== undefined && !origin) throw new Error(`Unknown origin '${originId}'`);
+  if (originId !== undefined && !origin)
+    throw engineError('errors.unknownOrigin', `Unknown origin '${originId}'`, { origin: originId });
   const state: GameState = {
     format: 1,
     bookSlug: book.slug,
@@ -141,14 +162,17 @@ function clampStat(book: BookDef, id: string, value: number): number {
 /**
  * Returns the starting state of a fight, with every enemy at full health and no statuses.
  *
- * @throws `Error` if the lead enemy or any enemy in the group is not in the book.
+ * @throws `EngineError` if the lead enemy or any enemy in the group is not in the book.
  */
 function initializeCombat(book: BookDef, definition: Combat): CombatState {
   const enemy = book.enemies.find((entry) => entry.id === definition.enemy);
-  if (!enemy) throw new Error(`Unknown enemy '${definition.enemy}'`);
+  if (!enemy)
+    throw engineError('errors.unknownEnemy', `Unknown enemy '${definition.enemy}'`, {
+      enemy: definition.enemy,
+    });
   const additionalEnemies = (definition.enemyGroup ?? []).map((id) => {
     const member = book.enemies.find((entry) => entry.id === id);
-    if (!member) throw new Error(`Unknown enemy '${id}'`);
+    if (!member) throw engineError('errors.unknownEnemy', `Unknown enemy '${id}'`, { enemy: id });
     return { enemy: id, hp: member.hp, statuses: [] };
   });
   const names = [
@@ -161,7 +185,7 @@ function initializeCombat(book: BookDef, definition: Combat): CombatState {
     ...definition,
     hp: enemy.hp,
     round: 0,
-    log: [`${names.join(', ')} ${names.length === 1 ? 'blocks' : 'block'} your path.`],
+    log: [{ key: 'log.blocks', params: { names, count: names.length } }],
     events: [],
     statuses: { player: [], enemy: [] },
     ...(additionalEnemies.length ? { additionalEnemies } : {}),
@@ -180,9 +204,9 @@ function clearUnownedEquipment(state: GameState): void {
  * Item counts are floored and never go below zero, stats are clamped to their range, and
  * unowned equipment is unequipped.
  *
- * @throws `Error` if an `npc.` target names an NPC that is not in the book.
- * @throws `Error` if an NPC standing value is not a safe whole number.
- * @throws `Error` if an XP award is invalid or the book has no leveling settings.
+ * @throws `EngineError` if an `npc.` target names an NPC that is not in the book.
+ * @throws `EngineError` if an NPC standing value is not a safe whole number.
+ * @throws `EngineError` if an XP award is invalid or the book has no leveling settings.
  */
 function applyEffect(effect: Effect, book: BookDef, ctx: EvalContext & { state: GameState }): void {
   const { state } = ctx;
@@ -194,9 +218,14 @@ function applyEffect(effect: Effect, book: BookDef, ctx: EvalContext & { state: 
       const value = evaluate(effect.value, ctx);
       const [ns, key] = splitRef(effect.target);
       if (ns === 'npc') {
-        if (!book.npcs?.some((npc) => npc.id === key)) throw new Error(`Unknown NPC '${key}'`);
+        if (!book.npcs?.some((npc) => npc.id === key))
+          throw engineError('errors.unknownNpc', `Unknown NPC '${key}'`, { npc: key });
         if (typeof value !== 'number' || !Number.isSafeInteger(value))
-          throw new Error(`NPC '${key}' standing must be a safe whole number`);
+          throw engineError(
+            'errors.invalidStanding',
+            `NPC '${key}' standing must be a safe whole number`,
+            { npc: key },
+          );
         state.standing ??= {};
         state.standing[key] = value;
         state.introducedNpcs ??= [];
@@ -317,18 +346,19 @@ function evaluateGate(expr: Expr, ctx: RenderContext, key: string, refresh: bool
  * Adds XP to the state in place, raising the level and granting stat points for each level
  * gained.
  *
- * @throws `Error` if the book has no leveling settings.
- * @throws `Error` if `amount` is not a non-negative safe whole number, or the new total isn't.
+ * @throws `EngineError` if the book has no leveling settings.
+ * @throws `EngineError` if `amount` is not a non-negative safe whole number, or the new total isn't.
  */
 function awardXp(book: BookDef, state: GameState, amount: unknown): void {
-  if (!book.leveling) throw new Error('XP awards require leveling settings');
+  if (!book.leveling)
+    throw engineError('errors.xpNeedsLeveling', 'XP awards require leveling settings');
   if (
     typeof amount !== 'number' ||
     !Number.isSafeInteger(amount) ||
     amount < 0 ||
     !Number.isSafeInteger(state.xp + amount)
   ) {
-    throw new Error('XP awards must be non-negative safe whole numbers');
+    throw engineError('errors.invalidXp', 'XP awards must be non-negative safe whole numbers');
   }
   state.xp += amount;
   const level = levelForXp(book, state.xp);
@@ -345,9 +375,9 @@ function awardXp(book: BookDef, state: GameState, amount: unknown): void {
  * @param state - The current state. It is not changed.
  * @param allocations - The points to add to each stat, by stat id.
  * @returns The new state, with refreshed choices.
- * @throws `Error` if the book has no leveling settings, a stat is unknown or hidden, an amount
+ * @throws `EngineError` if the book has no leveling settings, a stat is unknown or hidden, an amount
  *   is not a non-negative safe whole number, or a stat would go above its maximum.
- * @throws `Error` if the allocations add up to more than the unspent points.
+ * @throws `EngineError` if the allocations add up to more than the unspent points.
  */
 export function spendStatPoints(
   book: BookDef,
@@ -366,13 +396,15 @@ export function spendStatPoints(
       !Number.isFinite(next.stats[id] + amount) ||
       (stat.max !== undefined && next.stats[id] + amount > stat.max)
     ) {
-      throw new Error(`Invalid point allocation for '${id}'`);
+      throw engineError('errors.invalidAllocation', `Invalid point allocation for '${id}'`, {
+        stat: id,
+      });
     }
     spent += amount;
     next.stats[id] += amount;
   }
   if (!Number.isSafeInteger(spent) || spent > state.statPoints)
-    throw new Error('Not enough stat points');
+    throw engineError('errors.notEnoughPoints', 'Not enough stat points');
   next.statPoints -= spent;
   next.turn++;
   refreshChoices(book, next);
@@ -387,16 +419,17 @@ export function spendStatPoints(
  * @param itemId - The id of an equippable item the player owns. Left out, the current item is
  *   unequipped.
  * @returns The new state, with refreshed choices.
- * @throws `Error` if combat is active.
- * @throws `Error` if the item is not equippable or the player doesn't own one.
+ * @throws `EngineError` if combat is active.
+ * @throws `EngineError` if the item is not equippable or the player doesn't own one.
  */
 export function setEquipment(book: BookDef, state: GameState, itemId?: string): GameState {
-  if (state.combat) throw new Error('You cannot change gear during combat');
+  if (state.combat)
+    throw engineError('errors.gearInCombat', 'You cannot change gear during combat');
   if (
     itemId !== undefined &&
     (!book.items.some((item) => item.id === itemId && item.equip) || !(state.inventory[itemId] > 0))
   ) {
-    throw new Error('That gear is not available');
+    throw engineError('errors.gearUnavailable', 'That gear is not available');
   }
   const next = structuredClone(state);
   if (itemId === undefined) delete next.equipment;
@@ -412,17 +445,19 @@ export function setEquipment(book: BookDef, state: GameState, itemId?: string): 
  * Healing outside combat is an immutable move that never consumes RNG or replays effects.
  *
  * @returns The new state, with health restored and choices refreshed.
- * @throws `Error` if combat is active.
- * @throws `Error` if the item doesn't heal or the player doesn't own one.
- * @throws `Error` if the player's health is already at its maximum.
+ * @throws `EngineError` if combat is active.
+ * @throws `EngineError` if the item doesn't heal or the player doesn't own one.
+ * @throws `EngineError` if the player's health is already at its maximum.
  */
 export function consumeItem(book: BookDef, state: GameState, itemId: string): GameState {
-  if (state.combat) throw new Error('Use items from the combat panel during a fight');
+  if (state.combat)
+    throw engineError('errors.healInCombat', 'Use items from the combat panel during a fight');
   const item = book.items.find((entry) => entry.id === itemId);
   if (!item?.heal || !(state.inventory[itemId] > 0))
-    throw new Error('That healing item is not available');
+    throw engineError('errors.healUnavailable', 'That healing item is not available');
   const max = book.stats.find((stat) => stat.id === 'hp')?.max;
-  if (max !== undefined && state.stats.hp >= max) throw new Error('You are already at full health');
+  if (max !== undefined && state.stats.hp >= max)
+    throw engineError('errors.fullHealth', 'You are already at full health');
   const next = structuredClone(state);
   next.inventory[itemId]--;
   clearUnownedEquipment(next);
@@ -443,11 +478,11 @@ export function consumeItem(book: BookDef, state: GameState, itemId: string): Ga
  * @param kind - Whether the player buys or sells.
  * @param itemId - The item to trade. The merchant must offer it.
  * @returns The new state, with refreshed choices.
- * @throws `Error` if combat is active, there is no merchant here, or it doesn't offer the item.
- * @throws `Error` if selling an item the merchant doesn't buy back.
- * @throws `Error` if buying an item that is sold out or that the player can't afford.
- * @throws `Error` if selling an item the player doesn't own.
- * @throws `Error` if any count would stop being a non-negative safe whole number.
+ * @throws `EngineError` if combat is active, there is no merchant here, or it doesn't offer the item.
+ * @throws `EngineError` if selling an item the merchant doesn't buy back.
+ * @throws `EngineError` if buying an item that is sold out or that the player can't afford.
+ * @throws `EngineError` if selling an item the player doesn't own.
+ * @throws `EngineError` if any count would stop being a non-negative safe whole number.
  */
 export function trade(
   book: BookDef,
@@ -458,15 +493,18 @@ export function trade(
   const merchant = book.merchants?.find((entry) => entry.id === state.scene.shop);
   const offer = merchant?.inventory.find((entry) => entry.item === itemId);
   if (state.combat || !merchant || !offer || (kind !== 'buy' && kind !== 'sell'))
-    throw new Error('That trade is not available');
+    throw engineError('errors.tradeUnavailable', 'That trade is not available');
   const stock = state.shopStock?.[merchant.id]?.[itemId] ?? offer.stock;
   const owned = state.inventory[itemId] ?? 0;
   const balance = state.inventory[merchant.currency] ?? 0;
   const price = kind === 'buy' ? offer.price : offer.buyBack;
-  if (price === undefined) throw new Error('This merchant does not buy that item');
-  if (kind === 'buy' && stock === 0) throw new Error('That item is sold out');
-  if (kind === 'buy' && balance < price) throw new Error('Not enough currency');
-  if (kind === 'sell' && owned < 1) throw new Error('You do not own that item');
+  if (price === undefined)
+    throw engineError('errors.noBuyBack', 'This merchant does not buy that item');
+  if (kind === 'buy' && stock === 0) throw engineError('errors.soldOut', 'That item is sold out');
+  if (kind === 'buy' && balance < price)
+    throw engineError('errors.notEnoughCurrency', 'Not enough currency');
+  if (kind === 'sell' && owned < 1)
+    throw engineError('errors.notOwned', 'You do not own that item');
   const nextOwned = owned + (kind === 'buy' ? 1 : -1);
   const nextBalance = balance + (kind === 'buy' ? -price : price);
   const nextStock = stock === undefined ? undefined : stock + (kind === 'buy' ? -1 : 1);
@@ -479,7 +517,10 @@ export function trade(
       ...(nextStock === undefined ? [] : [nextStock]),
     ].every((n) => Number.isSafeInteger(n) && n >= 0)
   )
-    throw new Error('Trade counts must remain non-negative safe whole numbers');
+    throw engineError(
+      'errors.invalidTradeCounts',
+      'Trade counts must remain non-negative safe whole numbers',
+    );
   const next = structuredClone(state);
   next.inventory[itemId] = nextOwned;
   next.inventory[merchant.currency] = nextBalance;
@@ -563,12 +604,13 @@ export interface PlaytestEdits {
  * Reversible author edits without replaying passage effects or consuming dice.
  *
  * @returns The new state, with refreshed choices.
- * @throws `Error` if `stats`, `inventory` or `flags` is not a plain object.
- * @throws `Error` if a stat is missing, unknown or not a finite number.
- * @throws `Error` if an item is unknown or its count is not a non-negative safe whole number.
- * @throws `Error` if a flag name is invalid or reserved, or its value is not a finite number,
+ * @throws `EngineError` if `stats`, `inventory` or `flags` is not a plain object.
+ * @throws `EngineError` if a stat is missing, unknown or not a finite number.
+ * @throws `EngineError` if an item is unknown or its count is not a non-negative safe whole number.
+ * @throws `EngineError` if a flag name is invalid or reserved, or its value is not a finite number,
  *   string or boolean.
- * @throws `Error` if the edited state fails {@link checkSave}, with its reason as the message.
+ * @throws `EngineError` if the edited state fails {@link checkSave}, with its reason as the
+ *   `reason` param.
  */
 export function editPlaytestState(
   book: BookDef,
@@ -578,22 +620,28 @@ export function editPlaytestState(
   const record = (value: unknown): value is Record<string, unknown> =>
     !!value && typeof value === 'object' && !Array.isArray(value);
   if (!record(edits.stats) || !record(edits.inventory) || !record(edits.flags)) {
-    throw new Error('Stats, inventory and flags must be JSON objects');
+    throw engineError(
+      'errors.playtestNotObjects',
+      'Stats, inventory and flags must be JSON objects',
+    );
   }
   const stats = Object.fromEntries(
     book.stats.map((stat) => {
       const value = edits.stats[stat.id];
       if (typeof value !== 'number' || !Number.isFinite(value))
-        throw new Error(`Invalid stat '${stat.id}'`);
+        throw engineError('errors.invalidStat', `Invalid stat '${stat.id}'`, { stat: stat.id });
       return [stat.id, clampStat(book, stat.id, value)];
     }),
   );
   for (const id of Object.keys(edits.stats)) {
-    if (!book.stats.some((s) => s.id === id)) throw new Error(`Unknown stat '${id}'`);
+    if (!book.stats.some((s) => s.id === id))
+      throw engineError('errors.unknownStat', `Unknown stat '${id}'`, { stat: id });
   }
   for (const [id, value] of Object.entries(edits.inventory)) {
     if (!book.items.some((i) => i.id === id) || !Number.isSafeInteger(value) || value < 0) {
-      throw new Error(`Invalid inventory count for '${id}'`);
+      throw engineError('errors.invalidInventory', `Invalid inventory count for '${id}'`, {
+        item: id,
+      });
     }
   }
   for (const [id, value] of Object.entries(edits.flags)) {
@@ -605,7 +653,7 @@ export function editPlaytestState(
       !['number', 'string', 'boolean'].includes(typeof value) ||
       (typeof value === 'number' && !Number.isFinite(value))
     ) {
-      throw new Error(`Invalid flag '${id}'`);
+      throw engineError('errors.invalidFlag', `Invalid flag '${id}'`, { flag: id });
     }
   }
   const next = structuredClone(state);
@@ -619,7 +667,12 @@ export function editPlaytestState(
   });
   clearUnownedEquipment(next);
   const result = checkSave(book, next);
-  if (!result.ok) throw new Error(result.reason);
+  if (!result.ok)
+    throw engineError(
+      'errors.invalidPlaytestState',
+      `The edited state is not a valid save (${result.reason.key})`,
+      { reason: result.reason },
+    );
   next.turn++;
   refreshChoices(book, next, true);
   return next;
@@ -630,7 +683,7 @@ export function editPlaytestState(
  *
  * Uses normal entry rules, including effects, fresh combat and triggers.
  *
- * @throws `Error` if the passage doesn't exist.
+ * @throws `EngineError` if the passage doesn't exist.
  */
 export function jumpToPassage(book: BookDef, state: GameState, id: string): GameState {
   return enterPassage(book, state, id);
@@ -724,7 +777,7 @@ function render(
       case 'check':
         out.checks.push({
           id: out.checks.length,
-          label: n.check.label ?? `Roll ${n.check.source}`,
+          ...(n.check.label !== undefined ? { label: n.check.label } : {}),
           source: n.check.source,
           expr: n.check.expr,
           success: n.check.success,
@@ -760,8 +813,8 @@ function render(
  * @param depth - How many trigger or defeat redirects led here. Triggers stop at the limit.
  *   Defaults to `0`.
  * @returns The state after entering the passage and following any triggers.
- * @throws `Error` if the passage doesn't exist.
- * @throws `Error` if combat defeat passages redirect into each other too many times.
+ * @throws `EngineError` if the passage doesn't exist.
+ * @throws `EngineError` if combat defeat passages redirect into each other too many times.
  */
 export function enterPassage(
   book: BookDef,
@@ -771,7 +824,8 @@ export function enterPassage(
   depth = 0,
 ): GameState {
   const passage = hasPassage(book, id) ? book.passages[id] : undefined;
-  if (!passage) throw new Error(`Unknown passage '${id}'`);
+  if (!passage)
+    throw engineError('errors.unknownPassage', `Unknown passage '${id}'`, { passage: id });
   const state = structuredClone(prev);
   delete state.combat;
   state.sceneSeed = state.rng;
@@ -809,7 +863,8 @@ export function enterPassage(
   if (out.combat) {
     state.combat = initializeCombat(book, out.combat);
     if (state.stats.hp <= 0) {
-      if (depth >= MAX_TRIGGER_DEPTH) throw new Error('Combat defeat passages form a loop');
+      if (depth >= MAX_TRIGGER_DEPTH)
+        throw engineError('errors.defeatLoop', 'Combat defeat passages form a loop');
       return enterPassage(book, state, out.combat.defeat, lastRoll, depth + 1);
     }
   }
@@ -860,14 +915,14 @@ function passageLearning(book: BookDef, state: GameState): LearningInteraction |
  * Returns the current scene's learning prompt together with its full interaction from the
  * book.
  *
- * @throws `Error` if no learning interaction is active, or the passage no longer shows one of
+ * @throws `EngineError` if no learning interaction is active, or the passage no longer shows one of
  *   the same kind.
  */
 export function activeLearning(book: BookDef, state: GameState) {
   const prompt = state.scene.learning;
   const interaction = prompt && passageLearning(book, state);
   if (!prompt || !interaction || prompt.kind !== interaction.kind)
-    throw new Error('No learning interaction is active');
+    throw engineError('errors.noLearning', 'No learning interaction is active');
   return { prompt, interaction };
 }
 
@@ -878,7 +933,7 @@ export function activeLearning(book: BookDef, state: GameState) {
  * Feedback is derived from the book at display time, not stored in saves or undo frames.
  *
  * @returns The feedback, or `undefined` if there is no learning prompt or no wrong answer yet.
- * @throws `Error` if the prompt no longer matches the passage's learning interaction.
+ * @throws `EngineError` if the prompt no longer matches the passage's learning interaction.
  */
 export function getLearningFeedback(book: BookDef, state: GameState): LearningFeedback | undefined {
   if (!state.scene.learning || state.scene.learning.attempts === 0) return undefined;
@@ -899,8 +954,8 @@ export function getLearningFeedback(book: BookDef, state: GameState): LearningFe
  *
  * @returns The state after entering the interaction's target passage if the answer is right,
  *   otherwise the state with one more attempt recorded.
- * @throws `Error` if no learning interaction is active.
- * @throws `Error` if the attempts have run out and the player must continue instead.
+ * @throws `EngineError` if no learning interaction is active.
+ * @throws `EngineError` if the attempts have run out and the player must continue instead.
  */
 export function submitLearningAnswer(
   book: BookDef,
@@ -909,7 +964,7 @@ export function submitLearningAnswer(
 ): GameState {
   const { prompt, interaction } = activeLearning(book, state);
   if (prompt.attempts === LEARNING_ATTEMPT_LIMIT)
-    throw new Error('Continue after the learning demonstration');
+    throw engineError('errors.learningContinue', 'Continue after the learning demonstration');
   const normalized = typeof answer === 'string' ? answer.trim().toLowerCase() : answer;
   const value =
     interaction.kind === 'math' && typeof normalized === 'string' && /^\d+$/.test(normalized)
@@ -926,13 +981,16 @@ export function submitLearningAnswer(
 /**
  * Moves on to the learning interaction's target passage after its demonstration.
  *
- * @throws `Error` if no learning interaction is active.
- * @throws `Error` if the attempts haven't run out yet.
+ * @throws `EngineError` if no learning interaction is active.
+ * @throws `EngineError` if the attempts haven't run out yet.
  */
 export function continueLearning(book: BookDef, state: GameState): GameState {
   const { prompt, interaction } = activeLearning(book, state);
   if (prompt.attempts !== LEARNING_ATTEMPT_LIMIT)
-    throw new Error('The learning demonstration is not available yet');
+    throw engineError(
+      'errors.learningUnavailable',
+      'The learning demonstration is not available yet',
+    );
   return enterPassage(book, state, interaction.target);
 }
 
@@ -942,18 +1000,28 @@ export function continueLearning(book: BookDef, state: GameState): GameState {
  * @param book - The book being played.
  * @param state - The current state. It is not changed.
  * @param choiceId - The choice's index in the scene's choices.
- * @throws `Error` if combat is active.
- * @throws `Error` if there is no such choice.
- * @throws `Error` if the choice is locked.
+ * @throws `EngineError` if combat is active.
+ * @throws `EngineError` if there is no such choice.
+ * @throws `EngineError` if the choice is locked.
  */
 export function choose(book: BookDef, state: GameState, choiceId: number): GameState {
-  if (state.combat) throw new Error('Finish combat before choosing a passage');
+  if (state.combat)
+    throw engineError('errors.choiceInCombat', 'Finish combat before choosing a passage');
   const choice = state.scene.choices[choiceId];
-  if (!choice) throw new Error('That choice is not available');
+  if (!choice) throw engineError('errors.choiceUnavailable', 'That choice is not available');
   if (choice.locked)
-    throw new Error(
-      `That choice is locked (requires ${choice.requirement ?? 'something you lack'})`,
-    );
+    throw choice.requirement === undefined
+      ? engineError(
+          'errors.choiceLockedUnknown',
+          'That choice is locked (requires something you lack)',
+        )
+      : engineError(
+          'errors.choiceLocked',
+          `That choice is locked (requires ${choice.requirement})`,
+          {
+            requirement: choice.requirement,
+          },
+        );
   return enterPassage(book, withJournal(state, 'choice', choice.text), choice.target);
 }
 
@@ -966,8 +1034,8 @@ export function choose(book: BookDef, state: GameState, choiceId: number): GameS
  * @param checkId - The check's index in the scene's checks.
  * @param override - Forces dice results, for testing. Left out, dice roll normally.
  * @returns The state after entering the outcome passage, with the roll shown in its scene.
- * @throws `Error` if combat is active.
- * @throws `Error` if there is no such check.
+ * @throws `EngineError` if combat is active.
+ * @throws `EngineError` if there is no such check.
  */
 export function rollCheck(
   book: BookDef,
@@ -975,14 +1043,16 @@ export function rollCheck(
   checkId: number,
   override?: DiceOverride,
 ): GameState {
-  if (state.combat) throw new Error('Finish combat before rolling a check');
+  if (state.combat)
+    throw engineError('errors.checkInCombat', 'Finish combat before rolling a check');
   const check = state.scene.checks[checkId];
-  if (!check) throw new Error('That check is not available');
+  if (!check) throw engineError('errors.checkUnavailable', 'That check is not available');
   const next = structuredClone(state);
   const rng = createRng(next.rng, override);
   const rolls: DiceRoll[] = [];
   const ctx = { book, state: next, rng, rolls };
   const e = check.expr;
+  const label = check.label !== undefined ? { label: check.label } : {};
   let result: RollResult;
   if (e.kind === 'binary' && COMPARISONS.includes(e.op)) {
     const left = toNum(evaluate(e.left, ctx));
@@ -998,21 +1068,17 @@ export function rollCheck(
         ctx,
       ),
     );
-    result = { label: check.label, source: check.source, rolls, left, op: e.op, right, success };
+    result = { ...label, source: check.source, rolls, left, op: e.op, right, success };
   } else {
-    result = { label: check.label, source: check.source, rolls, success: truthy(evaluate(e, ctx)) };
+    result = { ...label, source: check.source, rolls, success: truthy(evaluate(e, ctx)) };
   }
   next.rng = rng.seed;
-  const logged = withJournal(
-    next,
-    'check',
-    `${check.label}: ${result.success ? 'succeeded' : 'failed'}`,
-  );
+  const logged = withJournal(next, 'check', {
+    key: result.success ? 'journal.checkSucceeded' : 'journal.checkFailed',
+    params: { label: check.label ?? { key: 'check.roll', params: { source: check.source } } },
+  });
   return enterPassage(book, logged, result.success ? check.success : check.failure, result);
 }
-
-const CRITICAL_PREFIX = 'critical hit, ';
-const FUMBLE_PREFIX = 'fumble, ';
 
 /**
  * Plays one round of combat: status effects tick, the player acts, then each active enemy
@@ -1028,11 +1094,11 @@ const FUMBLE_PREFIX = 'fumble, ';
  *   normally.
  * @returns The state after the round. When the fight ends in victory, defeat or escape, the
  *   matching passage has been entered and its scene carries the combat log and report.
- * @throws `Error` if no combat is active, or the fight names an enemy that is not in the book.
- * @throws `Error` if the action needs a target and the target is not an active enemy.
- * @throws `Error` if the player tries to flee a fight that doesn't allow it.
- * @throws `Error` if the combat item or skill is not available.
- * @throws `Error` if the action kind is unknown.
+ * @throws `EngineError` if no combat is active, or the fight names an enemy that is not in the book.
+ * @throws `EngineError` if the action needs a target and the target is not an active enemy.
+ * @throws `EngineError` if the player tries to flee a fight that doesn't allow it.
+ * @throws `EngineError` if the combat item or skill is not available.
+ * @throws `EngineError` if the action kind is unknown.
  */
 export function combatAction(
   book: BookDef,
@@ -1040,10 +1106,10 @@ export function combatAction(
   action: CombatAction,
   override?: DiceOverride,
 ): GameState {
-  if (!state.combat) throw new Error('No combat is active');
+  if (!state.combat) throw engineError('errors.noCombat', 'No combat is active');
   const enemyList = [state.combat.enemy, ...(state.combat.enemyGroup ?? [])].map((id) => {
     const enemy = book.enemies.find((entry) => entry.id === id);
-    if (!enemy) throw new Error(`Unknown enemy '${id}'`);
+    if (!enemy) throw engineError('errors.unknownEnemy', `Unknown enemy '${id}'`, { enemy: id });
     return enemy;
   });
   const item = action.kind === 'item' ? book.items.find((i) => i.id === action.item) : undefined;
@@ -1069,29 +1135,49 @@ export function combatAction(
       targetIndex >= enemyList.length ||
       !isLiving(targetIndex))
   )
-    throw new Error('That enemy is not a valid target');
+    throw engineError('errors.invalidTarget', 'That enemy is not a valid target');
   let enemy = enemyList[targetIndex];
-  if (action.kind === 'flee' && !state.combat.flee) throw new Error('You cannot flee this fight');
+  if (action.kind === 'flee' && !state.combat.flee)
+    throw engineError('errors.cannotFlee', 'You cannot flee this fight');
   if (action.kind === 'item') {
-    const reason = item ? combatItemUnavailableReason(item, state) : 'Unknown item';
-    if (reason) throw new Error(`That combat item is not available: ${reason}`);
+    const reason = item
+      ? combatItemUnavailableReason(item, state)
+      : ({ key: 'item.unknown' } as const);
+    if (reason)
+      throw engineError(
+        'errors.itemUnavailable',
+        `That combat item is not available (${reason.key})`,
+        { reason },
+      );
   }
   const skill =
     action.kind === 'skill'
       ? learnedSkills(book, state).find(({ id }) => id === action.skill)
       : undefined;
   if (action.kind === 'skill') {
-    const reason = skill ? combatSkillAvailability(skill, state).reason : 'Skill not learned';
-    if (reason) throw new Error(`That combat skill is not available: ${reason}`);
+    const reason = skill
+      ? combatSkillAvailability(skill, state).reason
+      : ({ key: 'skill.notLearned' } as const);
+    if (reason)
+      throw engineError(
+        'errors.skillUnavailable',
+        `That combat skill is not available (${reason.key})`,
+        { reason },
+      );
   }
-  const next = structuredClone(state);
+  // Log entries are never changed once written, so they are shared rather than cloned each round.
+  const previousLog = state.combat!.log;
+  const next = structuredClone({
+    ...state,
+    combat: { ...state.combat!, log: [] as CombatState['log'] },
+  });
   const combat = next.combat!;
+  combat.log = [...previousLog];
   const rng = createRng(next.rng, override);
   const roll = (sides: number) => rng.int(1, sides);
   combat.round++;
   next.turn++;
   delete next.scene.lastRoll;
-  const log = (text: string) => combat.log.push(`Round ${combat.round}: ${text}`);
   const extraAt = (index: number) => combat.additionalEnemies?.[index - 1];
   const hpAt = (index: number) => (index === 0 ? combat.hp : extraAt(index)!.hp);
   const setHp = (index: number, hp: number) => {
@@ -1115,21 +1201,31 @@ export function combatAction(
     const ordinal = enemyList.slice(0, index + 1).filter(({ id }) => id === member.id).length;
     return repeated ? `${member.name} ${ordinal}` : member.name;
   };
+  const log = (key: CombatLogKey, params?: EngineMessage['params'], target?: number) =>
+    combat.log.push({
+      round: combat.round,
+      ...(target !== undefined && enemyList.length > 1
+        ? { target, targetName: labelAt(target) }
+        : {}),
+      key,
+      ...(params ? { params } : {}),
+    });
   const grantXp = (index: number) => {
     const xp = enemyList[index].xp;
     if (xp) {
       awardXp(book, next, xp);
-      log(`Gained ${xp} XP.`);
+      log('log.gainedXp', { xp });
     }
   };
   const attackRoll = (
     attacker: CombatSide,
     roll: number,
-    text: string,
+    key: CombatLogKey,
+    params: EngineMessage['params'],
     damage?: number,
     target?: number,
   ) => {
-    log(text);
+    log(key, params, target);
     combat.events?.push({
       kind: 'attack',
       attacker,
@@ -1138,7 +1234,7 @@ export function combatAction(
       ...(target !== undefined && enemyList.length > 1 ? { target } : {}),
     });
   };
-  const finish = (target: string, outcome: string) => {
+  const finish = (target: string, outcome: EngineMessage) => {
     next.rng = rng.seed;
     const result = enterPassage(book, withJournal(next, 'combat', outcome), target);
     result.scene.combatLog = [...combat.log];
@@ -1147,35 +1243,31 @@ export function combatAction(
     }
     return result;
   };
-  const victory = (outcome: string, label = '') => {
-    log(`${label}${outcome}.`);
-    return finish(combat.victory, outcome);
+  const completeVictory = () => {
+    if (enemyList.length === 1) {
+      const params = { name: enemyList[0].name };
+      return finish(
+        combat.victory,
+        combat.enemyRetreated
+          ? { key: 'journal.enemyFled', params }
+          : { key: 'journal.defeatedEnemy', params },
+      );
+    }
+    const retreated =
+      combat.enemyRetreated || combat.additionalEnemies?.some(({ retreated }) => retreated);
+    log(retreated ? 'log.allDefeatedOrRetreated' : 'log.allDefeated');
+    return finish(combat.victory, {
+      key: retreated ? 'journal.allDefeatedOrRetreated' : 'journal.allDefeated',
+    });
   };
-  const completeVictory = () =>
-    enemyList.length === 1
-      ? finish(
-          combat.victory,
-          combat.enemyRetreated ? `${enemyList[0].name} fled` : `Defeated ${enemyList[0].name}`,
-        )
-      : victory(
-          combat.enemyRetreated || combat.additionalEnemies?.some(({ retreated }) => retreated)
-            ? 'All enemies defeated or retreated'
-            : 'All enemies defeated',
-        );
   const defeatedEnemy = (index: number) => {
-    const label = labelAt(index);
-    log(`${enemyList.length > 1 ? `Target ${index + 1} (${label}): ` : ''}Defeated ${label}.`);
+    log('log.enemyDefeated', { name: labelAt(index) }, index);
     grantXp(index);
   };
+  const activeNames = () => enemyList.filter((_, index) => isActive(index)).map(({ name }) => name);
   const defeat = () => {
-    log('You were defeated.');
-    return finish(
-      combat.defeat,
-      `Defeated by ${enemyList
-        .filter((_, index) => isActive(index))
-        .map(({ name }) => name)
-        .join(', ')}`,
-    );
+    log('log.playerDefeated');
+    return finish(combat.defeat, { key: 'journal.defeatedBy', params: { names: activeNames() } });
   };
   const tick = (side: CombatSide, index = 0) => {
     const statuses = side === 'player' ? (combat.statuses?.player ?? []) : statusesAt(index);
@@ -1186,9 +1278,14 @@ export function combatAction(
       const damage = Math.min(hp, status.amount);
       if (player) next.stats.hp = clampStat(book, 'hp', hp - damage);
       else setHp(index, hp - damage);
-      log(
-        `${!player && enemyList.length > 1 ? `Target ${index + 1} (${labelAt(index)}): ` : ''}Status: ${player ? 'You take' : `${labelAt(index)} takes`} ${damage} ${status.kind} damage.`,
-      );
+      const poison = status.kind === 'poison';
+      if (player) log(poison ? 'log.playerPoisonDamage' : 'log.playerBleedDamage', { damage });
+      else
+        log(
+          poison ? 'log.enemyPoisonDamage' : 'log.enemyBleedDamage',
+          { name: labelAt(index), damage },
+          index,
+        );
       combat.events?.push({
         kind: 'status-damage',
         side,
@@ -1202,7 +1299,7 @@ export function combatAction(
       const before = next.stats.hp;
       next.stats.hp = clampStat(book, 'hp', before + regen);
       if (next.stats.hp > before)
-        log(`Status: ${statusNames.regen} restored ${next.stats.hp - before} health.`);
+        log('log.regen', { status: 'regen', amount: next.stats.hp - before });
     }
     const remaining = statuses
       .filter(({ rounds }) => rounds > 1)
@@ -1229,7 +1326,7 @@ export function combatAction(
       spendItem(item.id);
       spentItem = true;
       for (const { kind } of cured) clearStatus(combat, 'player', kind);
-      log(`Used ${item.name}: cured ${cured.map(({ kind }) => statusNames[kind]).join(', ')}.`);
+      log('log.itemCured', { item: item.name, statuses: cured.map(({ kind }) => kind) });
     }
   }
   const playerStatus = tick('player');
@@ -1257,9 +1354,24 @@ export function combatAction(
         affinity,
       );
       setHp(targetIndex, Math.max(0, hpAt(targetIndex) - damage));
-      const typed = element !== 'physical' || affinity ? ` ${element}` : '';
+      const typed = element !== 'physical' || !!affinity;
+      const keys = critical
+        ? ([
+            'log.playerCritical',
+            'log.playerCriticalElement',
+            'log.playerCriticalAffinity',
+          ] as const)
+        : (['log.playerHit', 'log.playerHitElement', 'log.playerHitAffinity'] as const);
       log(
-        `${enemyList.length > 1 ? `Target ${targetIndex + 1} (${labelAt(targetIndex)}): ` : ''}Attack ${hit} vs ${enemy.defense}: ${critical ? CRITICAL_PREFIX : ''}dealt ${damage}${typed} damage${affinity ? ` (${affinityPhrases[affinity]})` : ''}.`,
+        keys[affinity ? 2 : typed ? 1 : 0],
+        {
+          hit,
+          defense: enemy.defense,
+          damage,
+          ...(typed ? { element } : {}),
+          ...(affinity ? { affinity } : {}),
+        },
+        targetIndex,
       );
       combat.events?.push({
         kind: 'attack',
@@ -1276,7 +1388,8 @@ export function combatAction(
     attackRoll(
       'player',
       natural,
-      `${enemyList.length > 1 ? `Target ${targetIndex + 1} (${labelAt(targetIndex)}): ` : ''}Attack ${hit} vs ${enemy.defense}: ${natural === 1 ? FUMBLE_PREFIX : ''}missed.`,
+      natural === 1 ? 'log.playerFumble' : 'log.playerMiss',
+      { hit, defense: enemy.defense },
       undefined,
       targetIndex,
     );
@@ -1284,14 +1397,14 @@ export function combatAction(
   };
   const playerAction = playerStatus.stunned ? undefined : action;
   const allDefeated = () => activeIndices().length === 0;
-  if (!playerAction) log('Status: You are stunned and skip your action.');
+  if (!playerAction) log('log.playerStunned');
   switch (playerAction?.kind) {
     case 'attack':
       playerAttack(0, 0, attackElement(book, next));
       if (allDefeated()) return completeVictory();
       break;
     case 'skill': {
-      if (!skill) throw new Error('Unknown combat skill');
+      if (!skill) throw engineError('errors.unknownSkill', 'Unknown combat skill');
       const usage = (combat.skillUses ??= {});
       const priorUses = Object.hasOwn(usage, skill.id) ? usage[skill.id].uses : 0;
       usage[skill.id] = { uses: priorUses + 1, lastRound: combat.round };
@@ -1300,9 +1413,9 @@ export function combatAction(
         if (effect.kind === 'heal') {
           const before = next.stats.hp;
           next.stats.hp = clampStat(book, 'hp', before + effect.amount);
-          log(`Skill: ${skill.name} restored ${next.stats.hp - before} health.`);
+          log('log.skillHealed', { skill: skill.name, amount: next.stats.hp - before });
         } else if (effect.kind === 'strike') {
-          log(`Skill: Used ${skill.name}.`);
+          log('log.skillUsed', { skill: skill.name });
           landed = playerAttack(
             effect.attackBonus,
             effect.damageBonus,
@@ -1326,24 +1439,23 @@ export function combatAction(
             }
           }
           if (!active) continue;
-          const target = effect.kind === 'buff' ? 'you' : labelAt(targetIndex);
-          log(
-            `Skill: ${skill.name} applied ${statusNames[active.kind]} to ${target} (${active.rounds} ${active.rounds === 1 ? 'round' : 'rounds'} remaining).`,
-          );
+          const applied = { skill: skill.name, status: active.kind, count: active.rounds };
+          if (effect.kind === 'buff') log('log.skillBuffed', applied);
+          else log('log.skillInflicted', { ...applied, name: labelAt(targetIndex) });
         }
       }
       break;
     }
     case 'defend':
-      log('Defended: +5 defense this round.');
+      log('log.defended');
       break;
     case 'item': {
-      if (!item) throw new Error('Unknown combat item');
+      if (!item) throw engineError('errors.unknownItem', 'Unknown combat item');
       if (!spentItem) spendItem(item.id);
       if (item.heal) {
         const before = next.stats.hp;
         next.stats.hp = clampStat(book, 'hp', before + item.heal);
-        log(`Used ${item.name}: restored ${next.stats.hp - before} health.`);
+        log('log.itemHealed', { item: item.name, amount: next.stats.hp - before });
         combat.events?.push({ kind: 'healing-item' });
       }
       if (item.inflicts) {
@@ -1358,43 +1470,41 @@ export function combatAction(
             if (existing.kind !== 'stun' && item.inflicts.kind !== 'stun')
               existing.amount = Math.max(existing.amount, item.inflicts.amount);
           }
-          log(
-            `Status: ${item.name} inflicted ${statusNames[active.kind]} on ${labelAt(targetIndex)} (${active.rounds} ${active.rounds === 1 ? 'round' : 'rounds'} remaining).`,
-          );
+          log('log.itemInflicted', {
+            item: item.name,
+            status: active.kind,
+            name: labelAt(targetIndex),
+            count: active.rounds,
+          });
         }
       }
       if (item.buffs) {
         const active = applyStatus(combat, 'player', item.buffs);
-        log(
-          `Status: ${item.name} granted the ${statusNames[active.kind]} buff (${active.rounds} ${active.rounds === 1 ? 'round' : 'rounds'} remaining).`,
-        );
+        log('log.itemBuffed', { item: item.name, status: active.kind, count: active.rounds });
       }
       break;
     }
     case 'flee': {
       const escape = roll(20) + effectiveStat(book, next, 'dex');
       const fleeDc = Math.max(...activeIndices().map((index) => enemyList[index].fleeDc));
-      log(`Flee ${escape} vs ${fleeDc}: ${escape >= fleeDc ? 'escaped' : 'failed'}.`);
+      log(escape >= fleeDc ? 'log.fleeEscaped' : 'log.fleeFailed', { roll: escape, dc: fleeDc });
       if (escape >= fleeDc)
-        return finish(
-          combat.flee!,
-          `Fled from ${enemyList
-            .filter((_, index) => isActive(index))
-            .map(({ name }) => name)
-            .join(', ')}`,
-        );
+        return finish(combat.flee!, {
+          key: 'journal.fledFrom',
+          params: { names: activeNames() },
+        });
       break;
     }
     case undefined:
       break;
     default:
-      throw new Error('Unknown combat action');
+      throw engineError('errors.unknownAction', 'Unknown combat action');
   }
   for (const index of activeIndices()) {
     const actingEnemy = enemyList[index];
     const enemyStatus = enemyStatuses[index];
     if (enemyStatus.stunned) {
-      log(`Status: ${labelAt(index)} is stunned and skips its action.`);
+      log('log.enemyStunned', { name: labelAt(index) });
       continue;
     }
     const abilities = actingEnemy.abilities ?? [];
@@ -1409,20 +1519,24 @@ export function combatAction(
         ? (combat.enemyAbilityState ??= {})
         : (extraAt(index)!.abilityState ??= {})
       ).enraged = true;
-      log(`Enrage: ${labelAt(index)} becomes enraged.`);
+      log('log.enemyEnraged', { name: labelAt(index) });
     }
     const enraged = abilityState.enraged ? enrage : undefined;
     let damageBonus = enraged?.damageBonus ?? 0;
     if (heavy && abilityState.windingUp) {
       delete abilityState.windingUp;
       damageBonus += heavy.damageBonus;
-      log(`Heavy attack: ${labelAt(index)} unleashes a heavy attack.`);
+      log('log.enemyHeavyAttack', { name: labelAt(index) });
     } else {
       if (flee && below(flee.below)) {
         if (index === 0) combat.enemyRetreated = true;
         else extraAt(index)!.retreated = true;
         log(
-          `${enemyList.length > 1 ? `Target ${index + 1} (${labelAt(index)}): ` : ''}Enemy retreat: ${labelAt(index)} fled${enemyList.length > 1 && activeIndices().length ? ' (other enemies remain)' : ''}.`,
+          enemyList.length > 1 && activeIndices().length
+            ? 'log.enemyRetreatedOthersRemain'
+            : 'log.enemyRetreated',
+          { name: labelAt(index) },
+          index,
         );
         grantXp(index);
         continue;
@@ -1434,7 +1548,7 @@ export function combatAction(
         ).healed = true;
         const restored = Math.min(heal.amount, actingEnemy.hp - hpAt(index));
         setHp(index, hpAt(index) + restored);
-        log(`Self-heal: ${labelAt(index)} regained ${restored} health.`);
+        log('log.enemyHealed', { name: labelAt(index), amount: restored });
         continue;
       }
       if (heavy && combat.round % heavy.every === 0) {
@@ -1442,7 +1556,7 @@ export function combatAction(
           ? (combat.enemyAbilityState ??= {})
           : (extraAt(index)!.abilityState ??= {})
         ).windingUp = true;
-        log(`Heavy attack: ${labelAt(index)} winds up. Defend next round to raise your defense.`);
+        log('log.enemyWindsUp', { name: labelAt(index) });
         continue;
       }
     }
@@ -1463,7 +1577,8 @@ export function combatAction(
       attackRoll(
         'enemy',
         natural,
-        `${labelAt(index)} attack ${hit} vs ${defense}: ${critical ? CRITICAL_PREFIX : ''}dealt ${damage} damage.`,
+        critical ? 'log.enemyCritical' : 'log.enemyHit',
+        { name: labelAt(index), hit, defense, damage },
         damage,
       );
       if (next.stats.hp <= 0) return defeat();
@@ -1481,17 +1596,15 @@ export function combatAction(
             'player',
             kind === 'stun' ? { kind, rounds } : { kind, rounds, amount },
           );
-          log(
-            `Status: ${labelAt(index)} inflicted ${statusNames[kind]} on you (${active.rounds} ${active.rounds === 1 ? 'round' : 'rounds'} remaining).`,
-          );
+          log('log.enemyInflicted', { name: labelAt(index), status: kind, count: active.rounds });
         }
       }
     } else
-      attackRoll(
-        'enemy',
-        natural,
-        `${labelAt(index)} attack ${hit} vs ${defense}: ${natural === 1 ? FUMBLE_PREFIX : ''}missed.`,
-      );
+      attackRoll('enemy', natural, natural === 1 ? 'log.enemyFumble' : 'log.enemyMiss', {
+        name: labelAt(index),
+        hit,
+        defense,
+      });
   }
   if (!activeIndices().length) return completeVictory();
   next.rng = rng.seed;
@@ -1503,11 +1616,16 @@ export function combatAction(
  *
  * - `ok: true`: `state` is the save, migrated to the current book. `warning` is set when the
  *   book changed since the save was made.
- * - `ok: false`: `reason` says, in words for the player, why the save can't be loaded.
+ * - `ok: false`: `reason` is a message for the player saying why the save can't be loaded.
  */
 export type SaveCheck =
-  | { ok: true; state: GameState; warning?: string }
-  | { ok: false; reason: string };
+  | { ok: true; state: GameState; warning?: EngineMessage }
+  | { ok: false; reason: EngineMessage };
+
+/** Returns a failed {@link SaveCheck} with the given reason. */
+function invalidSave(key: SaveMessageKey, params?: EngineMessage['params']): SaveCheck {
+  return { ok: false, reason: params ? { key, params } : { key } };
+}
 
 /** Returns whether a value is a list of well-formed combat events. */
 function validCombatEvents(events: unknown): events is CombatEvent[] {
@@ -1635,20 +1753,17 @@ function validSceneCaches(
 export function checkSave(book: BookDef, data: unknown): SaveCheck {
   const s = data as Partial<GameState> | null;
   if (!s || typeof s !== 'object' || s.format !== 1 || !s.scene || typeof s.scene !== 'object') {
-    return { ok: false, reason: 'This is not a save file for this site.' };
+    return invalidSave('save.notASave');
   }
   if (s.bookSlug !== book.slug)
-    return {
-      ok: false,
-      reason: `This save belongs to a different book ('${String(s.bookSlug)}').`,
-    };
+    return invalidSave('save.differentBook', { book: String(s.bookSlug) });
   const scene = s.scene as Scene;
   if (
     !Array.isArray(scene.choices) ||
     !Array.isArray(scene.checks) ||
     typeof scene.markdown !== 'string'
   ) {
-    return { ok: false, reason: 'This save file is damaged.' };
+    return invalidSave('save.damaged');
   }
   const targets = [
     scene.passageId,
@@ -1657,10 +1772,7 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
   ];
   const missing = targets.findIndex((t) => !hasPassage(book, t));
   if (missing !== -1) {
-    return {
-      ok: false,
-      reason: `The book has changed and passage '${String(targets[missing])}' no longer exists.`,
-    };
+    return invalidSave('save.missingPassage', { passage: String(targets[missing]) });
   }
   const updated = s.bookVersion !== book.version;
   if (
@@ -1670,20 +1782,20 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
       s.runSeed < 0 ||
       s.runSeed > 0xffffffff)
   )
-    return { ok: false, reason: 'This save has an invalid run seed.' };
+    return invalidSave('save.invalidSeed');
   const npcIds = new Set(book.npcs?.map((npc) => npc.id));
   if (
     s.standing !== undefined &&
     (!validStanding(s.standing) ||
       (!updated && Object.keys(s.standing).some((id) => !npcIds.has(id))))
   )
-    return { ok: false, reason: 'This save has damaged or incompatible NPC standing.' };
+    return invalidSave('save.npcStanding');
   if (
     s.introducedNpcs !== undefined &&
     (!Array.isArray(s.introducedNpcs) ||
       !s.introducedNpcs.every((id) => typeof id === 'string' && (updated || npcIds.has(id))))
   )
-    return { ok: false, reason: 'This save has damaged or incompatible NPC introductions.' };
+    return invalidSave('save.npcIntroductions');
   const migrateStanding = (saved: Record<string, number> = {}) => ({
     ...Object.fromEntries(
       (book.npcs ?? [])
@@ -1714,7 +1826,7 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
         );
       })
     )
-      return { ok: false, reason: 'This save has damaged or incompatible shop stock.' };
+      return invalidSave('save.shopStock');
   }
   if (scene.shop !== undefined) {
     let declared = false;
@@ -1727,20 +1839,20 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
       s.combat ||
       !book.merchants?.some((merchant) => merchant.id === scene.shop)
     )
-      return { ok: false, reason: 'This save has damaged or incompatible shop data.' };
+      return invalidSave('save.shopData');
   }
   const origin = book.origins?.find((entry) => entry.id === s.player?.origin);
   if (
     s.player?.origin !== undefined &&
     (typeof s.player.origin !== 'string' || (!origin && !updated))
   ) {
-    return { ok: false, reason: 'This save has an invalid character origin.' };
+    return invalidSave('save.origin');
   }
   const gear = book.items.find((item) => item.id === s.equipment && item.equip);
   const gearCount = gear ? (s.inventory?.[gear.id] ?? 0) : 0;
   const equipment = gear && Number.isSafeInteger(gearCount) && gearCount > 0 ? gear.id : undefined;
   if (s.equipment !== undefined && (typeof s.equipment !== 'string' || (!equipment && !updated))) {
-    return { ok: false, reason: 'This save has invalid equipment.' };
+    return invalidSave('save.equipment');
   }
   let combat: CombatState | undefined;
   if (s.combat !== undefined) {
@@ -1821,7 +1933,7 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
       !Number.isSafeInteger(c.round) ||
       c.round < 0 ||
       !Array.isArray(c.log) ||
-      !c.log.every((line) => typeof line === 'string') ||
+      !c.log.every(isCombatLogLine) ||
       (c.events !== undefined && !validCombatEvents(c.events)) ||
       (c.events !== undefined &&
         c.events.some(
@@ -1834,7 +1946,7 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
       !Number.isFinite(s.stats.hp) ||
       s.stats.hp <= 0
     ) {
-      return { ok: false, reason: 'This save has damaged or incompatible combat data.' };
+      return invalidSave('save.combat');
     }
     const { victory, defeat, flee } = declared as Combat;
     combat = {
@@ -1862,7 +1974,7 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
       );
     }
     if (c.statuses !== undefined && !validCombatStatuses(c.statuses))
-      return { ok: false, reason: 'This save has damaged or incompatible combat status data.' };
+      return invalidSave('save.combatStatus');
     combat.statuses ??= { player: [], enemy: [] };
     const abilityState = c.enemyAbilityState;
     if (abilityState !== undefined) {
@@ -1884,7 +1996,7 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
             (abilityState.healed && !supported.healed) ||
             (c.round === 0 && Object.keys(abilityState).length > 0)))
       ) {
-        return { ok: false, reason: 'This save has damaged or incompatible enemy ability data.' };
+        return invalidSave('save.enemyAbility');
       }
       if (updated) {
         if (!supported.windingUp) delete combat.enemyAbilityState?.windingUp;
@@ -1897,9 +2009,9 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
   }
   if (
     scene.combatLog !== undefined &&
-    (!Array.isArray(scene.combatLog) || !scene.combatLog.every((line) => typeof line === 'string'))
+    (!Array.isArray(scene.combatLog) || !scene.combatLog.every(isCombatLogLine))
   ) {
-    return { ok: false, reason: 'This save has a damaged combat log.' };
+    return invalidSave('save.combatLog');
   }
   const report = scene.combatReport;
   if (
@@ -1909,7 +2021,7 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
       report.rounds < 1 ||
       !validCombatEvents(report.events))
   ) {
-    return { ok: false, reason: 'This save has a damaged combat report.' };
+    return invalidSave('save.combatReport');
   }
   const legacy = s.xp === undefined && s.level === undefined && s.statPoints === undefined;
   const journal = s.journal ?? [];
@@ -1924,16 +2036,18 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
         Number.isSafeInteger(entry.turn) &&
         entry.turn >= 0 &&
         typeof entry.passage === 'string' &&
-        typeof entry.text === 'string' &&
+        (entry.message === undefined
+          ? typeof entry.text === 'string'
+          : entry.text === undefined && isEngineMessage(entry.message, JOURNAL_MESSAGE_KEYS)) &&
         JOURNAL_KINDS.has(entry.kind!),
     )
   ) {
-    return { ok: false, reason: 'This save has a damaged journal.' };
+    return invalidSave('save.journal');
   }
   const xp = legacy ? 0 : s.xp;
   const changedBook = s.bookVersion !== book.version;
   if (typeof xp !== 'number' || !Number.isSafeInteger(xp) || xp < 0) {
-    return { ok: false, reason: 'This save has damaged or incompatible leveling data.' };
+    return invalidSave('save.leveling');
   }
   const level = legacy ? 1 : changedBook ? levelForXp(book, xp) : s.level;
   const statPoints = legacy ? 0 : s.statPoints;
@@ -1950,7 +2064,7 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     sceneSeed < 0 ||
     sceneSeed > 0xffffffff
   ) {
-    return { ok: false, reason: 'This save has damaged passage evaluation data.' };
+    return invalidSave('save.passageEval');
   }
   if (
     !updated &&
@@ -1958,7 +2072,7 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
       Object.keys(context.standing ?? {}).some((id) => !npcIds.has(id)),
     )
   )
-    return { ok: false, reason: 'This save has incompatible NPC passage evaluation data.' };
+    return invalidSave('save.npcPassageEval');
   if (
     typeof level !== 'number' ||
     !Number.isSafeInteger(level) ||
@@ -1970,14 +2084,11 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     (!changedBook && statPoints > (level - 1) * (book.leveling?.pointsPerLevel ?? 0)) ||
     (!changedBook && !book.leveling && xp !== 0)
   ) {
-    return { ok: false, reason: 'This save has damaged or incompatible leveling data.' };
+    return invalidSave('save.leveling');
   }
   if (combat) {
     const usage = combat.skillUses;
-    const invalid = {
-      ok: false,
-      reason: 'This save has damaged or incompatible combat skill data.',
-    } as const;
+    const invalid = invalidSave('save.combatSkills');
     if (usage !== undefined) {
       if (!usage || typeof usage !== 'object' || Array.isArray(usage)) return invalid;
       const learned = learnedSkills(book, {
@@ -2047,7 +2158,12 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     xp,
     level,
     statPoints,
-    journal: journal.map(({ turn, passage, kind, text }) => ({ turn, passage, kind, text })),
+    journal: journal.map(({ turn, passage, kind, text, message }) => ({
+      turn,
+      passage,
+      kind,
+      ...(message ? { message: structuredClone(message) } : { text }),
+    })),
     ...(combat ? { combat } : {}),
   };
   if (scene.learning !== undefined) {
@@ -2066,7 +2182,7 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
       scene.choices.length ||
       scene.ending !== false
     )
-      return { ok: false, reason: 'This save has damaged or incompatible learning data.' };
+      return invalidSave('save.learning');
     state.scene.learning = learningPrompt(interaction, saved.attempts);
   } else if (book.audience === 'kids' && !state.combat && state.scene.choices.length) {
     let hasLevelChoice = false;
@@ -2078,8 +2194,5 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     });
     if (hasLevelChoice) refreshChoices(book, state);
   }
-  const warning = updated
-    ? 'This book was updated after this save was made. You can keep playing, but some text may differ.'
-    : undefined;
-  return warning ? { ok: true, state, warning } : { ok: true, state };
+  return updated ? { ok: true, state, warning: { key: 'save.bookUpdated' } } : { ok: true, state };
 }

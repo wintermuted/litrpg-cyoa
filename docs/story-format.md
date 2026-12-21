@@ -676,7 +676,7 @@ Audio settings are presentation only: changing them does not change the book ver
 existing saves keep loading without the "book was updated" notice.
 
 To add a track, put an MP3 under `apps/reader/public/audio/music/`, catalogue it with its
-source, author and license (CC0 or CC BY only), and credit it in `apps/reader/public/art-credits.html`.
+source, author and license (CC0 or CC BY only), and credit it in `apps/reader/src/ui/Credits.tsx`.
 
 ## Conditional text
 

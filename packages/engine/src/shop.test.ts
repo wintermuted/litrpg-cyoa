@@ -130,7 +130,7 @@ describe('merchant trades', () => {
     expect(checkSave(book, legacy).ok).toBe(true);
     expect(checkSave(book, { ...legacy, bookVersion: 'before-shops' })).toMatchObject({
       ok: true,
-      warning: expect.stringContaining('book was updated'),
+      warning: { key: 'save.bookUpdated' },
     });
     for (const shopStock of [
       null,

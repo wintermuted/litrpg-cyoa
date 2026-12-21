@@ -1,4 +1,5 @@
 import type { BookDef, GameState } from '@litrpg-cyoa/engine';
+import i18n from '../i18n/config';
 
 /** A run started from a fixed seed, as shared in a run link. */
 export interface SeededRun {
@@ -12,7 +13,8 @@ export interface SeededRun {
  * The result of reading a seeded run from user input or a link.
  *
  * - `none`: no seed or origin was given.
- * - `invalid`: the input can't start a run; `error` is a message to show the user.
+ * - `invalid`: the input can't start a run; `error` is a message to show the user, in the
+ *   language that was active when the input was checked.
  * - `valid`: the input describes `run`.
  */
 export type SeededRunInput =
@@ -26,13 +28,14 @@ export type SeededRunInput =
  * @param book - The book the run is for.
  * @param seed - The seed as text. Must be a whole number from `0` to `4294967295`.
  * @param origin - The id of one of the book's origins, or an empty string for none.
- * @returns The run, or `invalid` with a message for the user. Never `none`.
+ * @returns The run, or `invalid` with a message for the user in the current language. Never
+ * `none`.
  */
 export function validateSeededRun(book: BookDef, seed: string, origin: string): SeededRunInput {
   if (!/^\d{1,10}$/.test(seed) || Number(seed) > 0xffffffff)
-    return { kind: 'invalid', error: 'Enter a whole-number seed from 0 to 4294967295.' };
+    return { kind: 'invalid', error: i18n.t('battler.seededRun.errors.seed') };
   if (origin && !book.origins?.some((entry) => entry.id === origin))
-    return { kind: 'invalid', error: 'That origin is not available in this book.' };
+    return { kind: 'invalid', error: i18n.t('battler.seededRun.errors.origin') };
   return { kind: 'valid', run: { seed: Number(seed), ...(origin ? { origin } : {}) } };
 }
 
@@ -49,7 +52,7 @@ export function readSeededRun(book: BookDef, url: URL): SeededRunInput {
   for (const [key, value] of hashParams) params.append(key, value);
   if (!params.has('seed') && !params.has('origin')) return { kind: 'none' };
   if (params.getAll('seed').length !== 1 || params.getAll('origin').length > 1)
-    return { kind: 'invalid', error: 'A run link needs one seed and at most one origin.' };
+    return { kind: 'invalid', error: i18n.t('battler.seededRun.errors.link') };
   return validateSeededRun(book, params.get('seed')!, params.get('origin') ?? '');
 }
 

@@ -11,6 +11,8 @@ import {
   compileBook,
   newGame,
   scaleEnemy,
+  type CombatLogEntry,
+  type CombatLogLine,
   type GameState,
 } from '@litrpg-cyoa/engine';
 import { BattlerPage, BattleSetup } from './BattlerPage';
@@ -32,6 +34,8 @@ import {
   useCombatFinale,
 } from './Combat';
 import { combatEvents } from './combatEffects';
+import i18n from '../i18n/config';
+import { combatLogText } from '../i18n/engineMessages';
 import {
   applyGauntletReward,
   gauntletBook,
@@ -41,6 +45,11 @@ import {
 } from './gauntlet';
 import { estimatePracticeOdds, practiceBook, STOCK_CHARACTER } from './practiceBattle';
 import { StoryMap } from './StoryMap';
+
+const logText = (lines: readonly CombatLogLine[] = []) =>
+  lines.map((line) => combatLogText(i18n.t, line));
+const rat = 'Giant rat';
+const escaped: CombatLogEntry = { round: 1, key: 'log.fleeEscaped', params: { roll: 19, dc: 12 } };
 
 const compiled = compileBook(
   'practice',
@@ -177,6 +186,11 @@ function renderBattleMarkup(element: ReactElement) {
   } finally {
     vi.unstubAllGlobals();
   }
+}
+
+/** Returns static markup without its tags, so text split across content spans can be matched. */
+function plainText(html: string) {
+  return html.replace(/<[^>]*>/g, '');
 }
 
 function combatItemButton(html: string, label: string) {
@@ -382,12 +396,24 @@ describe('battler and shared combat controls', () => {
     expect(html).toContain('Enemy 2 health');
     expect(
       combatEvents([
-        'Round 1: Target 2 (Giant rat 2): Attack 20 vs 1: dealt 3 damage.',
-        'Round 1: Target 2 (Giant rat 2): Status: Giant rat 2 takes 1 poison damage.',
+        {
+          round: 1,
+          target: 1,
+          targetName: 'Giant rat 2',
+          key: 'log.playerHit',
+          params: { hit: 20, defense: 1, damage: 3 },
+        },
+        {
+          round: 1,
+          target: 1,
+          targetName: 'Giant rat 2',
+          key: 'log.enemyPoisonDamage',
+          params: { name: 'Giant rat 2', damage: 1 },
+        },
       ]),
     ).toEqual([
       { kind: 'enemy-hit', amount: 3, target: 1 },
-      { kind: 'status-damage', side: 'enemy', amount: 1, label: 'Poison', target: 1 },
+      { kind: 'status-damage', side: 'enemy', amount: 1, status: 'poison', target: 1 },
     ]);
 
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -419,7 +445,7 @@ describe('battler and shared combat controls', () => {
     expect(html).toContain('Heavy attack incoming.');
     expect(combatEvents(newCombatLines(first.combat?.log, pending.combat?.log))).toEqual([
       { kind: 'defend' },
-      { kind: 'enemy-ability', label: 'Heavy attack' },
+      { kind: 'enemy-ability', ability: 'heavy' },
     ]);
   });
 
@@ -449,12 +475,12 @@ describe('battler and shared combat controls', () => {
     expect(html).toContain('Bleed · 1 round');
     const events = combatEvents(newCombatLines(poisoned.combat.log, tick.combat?.log));
     expect(events.slice(0, 2)).toEqual([
-      { kind: 'status-damage', side: 'player', amount: 1, label: 'Poison' },
-      { kind: 'status-damage', side: 'enemy', amount: 1, label: 'Bleed' },
+      { kind: 'status-damage', side: 'player', amount: 1, status: 'poison' },
+      { kind: 'status-damage', side: 'enemy', amount: 1, status: 'bleed' },
     ]);
     expect(healthSteps(poisoned.stats.hp, events, 10)).toEqual([tick.stats.hp]);
     const statusLines = newCombatLines(poisoned.combat.log, tick.combat?.log).filter((line) =>
-      line.includes('Status:'),
+      combatLogText(i18n.t, line).includes('Status:'),
     );
     const totals = summarizeGauntletFight(
       { wins: 0, rounds: 0, damageDealt: 0, damageTaken: 0 },
@@ -535,18 +561,22 @@ describe('battler and shared combat controls', () => {
     expect(tonic.textContent).toContain('Grants Strengthened (2 rounds, +2 attack and damage)');
     const buffed = combatAction(book, start, { kind: 'item', item: 'battle-tonic' }, 'min');
     expect(markup(buffed)).toContain('Buff: Strengthened · 2 rounds');
-    expect(newCombatLines(start.combat?.log, buffed.combat?.log)).toContain(
+    expect(logText(newCombatLines(start.combat?.log, buffed.combat?.log))).toContain(
       'Round 1: Status: Battle tonic granted the Strengthened buff (2 rounds remaining).',
     );
-    const healing = combatEvents(['Round 2: Status: Regeneration restored 3 health.']);
+    const healing = combatEvents([
+      { round: 2, key: 'log.regen', params: { status: 'regen', amount: 3 } },
+    ]);
     expect(healthSteps(4, healing, 10)).toEqual([7]);
   });
 
   it('shows origin skills in setup and dispatches only an available skill in combat', () => {
     const enemy = source.enemies[0];
     expect(
-      renderBattleMarkup(
-        <BattleSetup source={source} enemy={enemy} origin="fighter" stock={false} />,
+      plainText(
+        renderBattleMarkup(
+          <BattleSetup source={source} enemy={enemy} origin="fighter" stock={false} />,
+        ),
       ),
     ).toContain('Starting skills: Heavy swing');
     const book = practiceBook(source, enemy.id);
@@ -574,7 +604,7 @@ describe('battler and shared combat controls', () => {
       expect(button().disabled).toBe(true);
       act(() => button().click());
       expect(onAction).toHaveBeenCalledTimes(1);
-      expect(used.combat?.log).toContain('Round 1: Skill: Used Heavy swing.');
+      expect(logText(used.combat?.log)).toContain('Round 1: Skill: Used Heavy swing.');
     } finally {
       act(() => root.unmount());
       vi.unstubAllGlobals();
@@ -645,7 +675,7 @@ describe('battler and shared combat controls', () => {
     const start = { ...newGame(book, 1), inventory: { brand: 1 }, equipment: 'brand' };
     const hit = combatAction(book, start, { kind: 'attack' }, 'max');
     const lines = newCombatLines(start.combat?.log, hit.combat?.log);
-    expect(lines[0]).toBe(
+    expect(logText(lines)[0]).toBe(
       'Round 1: Attack 23 vs 2: critical hit, dealt 23 fire damage (super effective).',
     );
     expect(combatEvents(lines)[0]).toEqual({
@@ -654,9 +684,15 @@ describe('battler and shared combat controls', () => {
       critical: true,
       affinity: 'weak',
     });
-    expect(combatEvents(['Round 2: Attack 12 vs 11: dealt 1 frost damage (resisted).'])).toEqual([
-      { kind: 'enemy-hit', amount: 1, affinity: 'resist' },
-    ]);
+    expect(
+      combatEvents([
+        {
+          round: 2,
+          key: 'log.playerHitAffinity',
+          params: { hit: 12, defense: 11, damage: 1, element: 'frost', affinity: 'resist' },
+        },
+      ]),
+    ).toEqual([{ kind: 'enemy-hit', amount: 1, affinity: 'resist' }]);
     expect(
       renderBattleMarkup(<CombatEncounter book={book} state={start} onAction={() => undefined} />),
     ).toMatch(/Attack(<!-- -->)?<small> · (<!-- -->)?Fire<\/small>/);
@@ -686,7 +722,7 @@ describe('battler and shared combat controls', () => {
     const html = renderBattleMarkup(
       <BattlerPage books={[]} stockEnemies={stockEnemies} battleParams={battleParams} />,
     );
-    expect(html).toContain('Adventurer vs. Wolf');
+    expect(plainText(html)).toContain('Adventurer vs. Wolf');
     expect(html).toContain('Level 4 · Enemy health: 16 / 16');
     expect(html).toContain('Damage 1d8+4');
     expect(html).toContain('Healing potion (1)');
@@ -881,7 +917,7 @@ enemies:
     expect(html).toContain('Giant rat');
     expect(html).toContain('Practice source');
     expect(html).toContain('Fighter');
-    expect(html).toContain('Battle Giant rat');
+    expect(plainText(html)).toContain('Battle Giant rat');
     expect(html).toContain('href="#/battler/fight?book=practice&amp;enemy=rat"');
     expect(html).not.toContain('aria-label="Combat encounter"');
     expect(html).toContain('Your adventures and saves stay untouched.');
@@ -1110,7 +1146,7 @@ enemies:
     );
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('Combat log (1)');
-    expect(html).toContain('Wren · Fighter');
+    expect(plainText(html)).toContain('Wren · Fighter');
     expect(html).toContain('Potion (2)');
     expect(html).toContain('href="#/battler"');
     expect(html).not.toContain('<select');
@@ -1183,7 +1219,7 @@ enemies:
     const ended = combatAction(book, start, { kind: 'attack' }, 'max');
     const startLog = start.combat!.log;
     const endLog = ended.scene.combatLog!;
-    expect(newCombatLines(undefined, startLog)).toEqual(['Giant rat blocks your path.']);
+    expect(logText(newCombatLines(undefined, startLog))).toEqual(['Giant rat blocks your path.']);
     expect(newCombatLines(startLog, startLog)).toEqual([]);
     expect(newCombatLines(startLog, endLog)).toEqual(endLog.slice(1));
     expect(newCombatLines(endLog, [...endLog])).toEqual([]);
@@ -1194,18 +1230,18 @@ enemies:
   it('turns combat log lines into on-screen battle events in order', () => {
     expect(
       combatEvents([
-        'Giant rat blocks your path.',
-        'Round 1: Attack 4 vs 13: missed.',
-        'Round 1: Giant rat attack 15 vs 13: dealt 4 damage.',
-        'Round 2: Defended: +5 defense this round.',
-        'Round 2: Giant rat attack 3 vs 18: missed.',
-        'Round 3: Used Potion: restored 4 health.',
-        'Round 3: Giant rat attack 9 vs 13: missed.',
-        'Round 4: Flee 2 vs 12: failed.',
-        'Round 4: Giant rat attack 9 vs 13: missed.',
-        'Round 5: Attack 18 vs 13: dealt 7 damage.',
-        'Round 5: Defeated Giant rat.',
-        'Round 5: Gained 10 XP.',
+        { key: 'log.blocks', params: { names: ['Giant rat'], count: 1 } },
+        { round: 1, key: 'log.playerMiss', params: { hit: 4, defense: 13 } },
+        { round: 1, key: 'log.enemyHit', params: { name: rat, hit: 15, defense: 13, damage: 4 } },
+        { round: 2, key: 'log.defended' },
+        { round: 2, key: 'log.enemyMiss', params: { name: rat, hit: 3, defense: 18 } },
+        { round: 3, key: 'log.itemHealed', params: { item: 'Potion', amount: 4 } },
+        { round: 3, key: 'log.enemyMiss', params: { name: rat, hit: 9, defense: 13 } },
+        { round: 4, key: 'log.fleeFailed', params: { roll: 2, dc: 12 } },
+        { round: 4, key: 'log.enemyMiss', params: { name: rat, hit: 9, defense: 13 } },
+        { round: 5, key: 'log.playerHit', params: { hit: 18, defense: 13, damage: 7 } },
+        { round: 5, key: 'log.enemyDefeated', params: { name: rat } },
+        { round: 5, key: 'log.gainedXp', params: { xp: 10 } },
       ]),
     ).toEqual([
       { kind: 'player-miss' },
@@ -1219,32 +1255,49 @@ enemies:
       { kind: 'enemy-hit', amount: 7 },
       { kind: 'victory', xp: 10 },
     ]);
-    expect(combatEvents(['Round 1: Flee 19 vs 12: escaped.'])).toEqual([{ kind: 'fled' }]);
-    expect(combatEvents(['Round 2: You were defeated.'])).toEqual([{ kind: 'defeat' }]);
-    expect(combatEvents(['Round 3: Enemy retreat: Goblin fled.', 'Round 3: Gained 5 XP.'])).toEqual(
-      [
-        { kind: 'enemy-ability', label: 'Enemy retreat' },
-        { kind: 'victory', retreat: true, xp: 5 },
-      ],
-    );
+    expect(combatEvents([escaped])).toEqual([{ kind: 'fled' }]);
+    expect(combatEvents([{ round: 2, key: 'log.playerDefeated' }])).toEqual([{ kind: 'defeat' }]);
+    expect(
+      combatEvents([
+        { round: 3, key: 'log.enemyRetreated', params: { name: 'Goblin' } },
+        { round: 3, key: 'log.gainedXp', params: { xp: 5 } },
+      ]),
+    ).toEqual([
+      { kind: 'enemy-ability', ability: 'flee' },
+      { kind: 'victory', retreat: true, xp: 5 },
+    ]);
+    expect(combatEvents(['Round 1: Flee 19 vs 12: escaped.'])).toEqual([]);
   });
 
   it('only emits group victory at the end of the encounter', () => {
-    const knockedOut = 'Round 1: Target 1 (Giant rat 1): Defeated Giant rat 1.';
-    expect(combatEvents([knockedOut, 'Round 1: Gained 10 XP.'])).toEqual([]);
-    expect(combatEvents([knockedOut, 'Round 1: You were defeated.'])).toEqual([{ kind: 'defeat' }]);
-    expect(combatEvents([knockedOut, 'Round 1: Flee 19 vs 12: escaped.'])).toEqual([
-      { kind: 'fled' },
+    const knockedOut: CombatLogEntry = {
+      round: 1,
+      target: 0,
+      targetName: 'Giant rat 1',
+      key: 'log.enemyDefeated',
+      params: { name: 'Giant rat 1' },
+    };
+    const gained: CombatLogEntry = { round: 1, key: 'log.gainedXp', params: { xp: 10 } };
+    expect(combatEvents([knockedOut, gained])).toEqual([]);
+    expect(combatEvents([knockedOut, { round: 1, key: 'log.playerDefeated' }])).toEqual([
+      { kind: 'defeat' },
     ]);
+    expect(combatEvents([knockedOut, escaped])).toEqual([{ kind: 'fled' }]);
     expect(
       combatEvents([
         knockedOut,
-        'Round 1: Gained 10 XP.',
-        'Round 1: Target 2 (Giant rat 2): Enemy retreat: Giant rat 2 fled.',
-        'Round 1: All enemies defeated or retreated.',
+        gained,
+        {
+          round: 1,
+          target: 1,
+          targetName: 'Giant rat 2',
+          key: 'log.enemyRetreatedOthersRemain',
+          params: { name: 'Giant rat 2' },
+        },
+        { round: 1, key: 'log.allDefeatedOrRetreated' },
       ]),
     ).toEqual([
-      { kind: 'enemy-ability', label: 'Enemy retreat' },
+      { kind: 'enemy-ability', ability: 'flee' },
       { kind: 'enemy-retreat', target: 1 },
       { kind: 'victory', group: true, xp: 10 },
     ]);
@@ -1279,7 +1332,9 @@ enemies:
       );
       expect(after.scene.passageId).toBe(outcome === 'loss' ? 'defeat' : 'victory');
       if (outcome === 'group retreat')
-        expect(after.scene.combatLog?.at(-1)).toContain('All enemies defeated or retreated.');
+        expect(logText(after.scene.combatLog).at(-1)).toContain(
+          'All enemies defeated or retreated.',
+        );
 
       function Finale({ state }: { state: GameState }) {
         const combat = useCombatFinale(book, state)?.state.combat;
@@ -1321,7 +1376,11 @@ enemies:
       { kind: 'player-miss', fumble: true },
       { kind: 'dodge', fumble: true },
     ]);
-    expect(combatEvents(['Round 1: Attack 22 vs 13: critical hit, dealt 9 damage.'])[0]).toEqual({
+    expect(
+      combatEvents([
+        { round: 1, key: 'log.playerCritical', params: { hit: 22, defense: 13, damage: 9 } },
+      ])[0],
+    ).toEqual({
       kind: 'enemy-hit',
       amount: 9,
       critical: true,

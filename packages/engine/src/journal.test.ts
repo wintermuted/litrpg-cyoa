@@ -45,21 +45,37 @@ describe('run journal', () => {
     ]);
     const back = pick(book, door, 'Back');
     const rolled = rollCheck(book, back, 0, 'max');
-    expect(rolled.journal.map((entry) => entry.text)).toEqual([
+    expect(rolled.journal.map((entry) => entry.text ?? entry.message)).toEqual([
       'Open the door',
       'Back',
-      'Leap the gap: succeeded',
+      { key: 'journal.checkSucceeded', params: { label: 'Leap the gap' } },
     ]);
-    expect(rollCheck(book, back, 1).journal.at(-1)).toMatchObject({
+    expect(rollCheck(book, back, 1).journal.at(-1)).toEqual({
+      turn: back.turn,
+      passage: 'start',
       kind: 'check',
-      text: 'Impossible: failed',
+      message: { key: 'journal.checkFailed', params: { label: 'Impossible' } },
+    });
+    const unlabeled = compileFixture(TEST_YAML, TEST_MD.replace(' | Impossible}', '}')).book!;
+    const plain = newGame(unlabeled, 3);
+    expect(plain.scene.checks[1]).not.toHaveProperty('label');
+    const rolledPlain = rollCheck(unlabeled, plain, plain.scene.checks[1].id);
+    expect(rolledPlain.scene.lastRoll).not.toHaveProperty('label');
+    expect(rolledPlain.journal.at(-1)?.message).toEqual({
+      key: 'journal.checkFailed',
+      params: { label: { key: 'check.roll', params: { source: '1d6 > 6' } } },
     });
 
     const fight = combatBook();
     let won = newGame(fight, 1);
     while (won.combat) won = combatAction(fight, won, { kind: 'attack' }, 'max');
     expect(won.journal).toEqual([
-      expect.objectContaining({ kind: 'combat', passage: 'fight', text: 'Defeated Goblin' }),
+      {
+        turn: expect.any(Number),
+        passage: 'fight',
+        kind: 'combat',
+        message: { key: 'journal.defeatedEnemy', params: { name: 'Goblin' } },
+      },
     ]);
   });
 
@@ -69,16 +85,34 @@ describe('run journal', () => {
     expect(checkSave(book, JSON.parse(JSON.stringify(door)))).toEqual({ ok: true, state: door });
     const legacy = { ...door, journal: undefined };
     expect(checkSave(book, legacy)).toMatchObject({ ok: true, state: { journal: [] } });
+    const rolled = rollCheck(book, pick(book, door, 'Back'), 0, 'max');
+    expect(checkSave(book, JSON.parse(JSON.stringify(rolled)))).toEqual({
+      ok: true,
+      state: rolled,
+    });
+    const englishJournal = [
+      { turn: 0, passage: 'start', kind: 'check', text: 'Leap the gap: succeeded' },
+      { turn: 1, passage: 'fight', kind: 'combat', text: 'Defeated Goblin' },
+    ];
+    expect(checkSave(book, { ...door, journal: englishJournal })).toMatchObject({
+      ok: true,
+      state: { journal: englishJournal },
+    });
+    const message = { key: 'journal.defeatedEnemy', params: { name: 'Goblin' } };
     for (const journal of [
       'nope',
       [{ turn: -1, passage: 'start', kind: 'choice', text: 'x' }],
       [{ turn: 1, passage: 'start', kind: 'teleport', text: 'x' }],
       [null],
       Array.from({ length: MAX_JOURNAL + 1 }, () => door.journal[0]),
+      [{ turn: 1, passage: 'start', kind: 'combat' }],
+      [{ turn: 1, passage: 'start', kind: 'combat', text: 'x', message }],
+      [{ turn: 1, passage: 'start', kind: 'combat', message: { key: 'log.playerDefeated' } }],
+      [{ turn: 1, passage: 'start', kind: 'combat', message: { ...message, params: [1] } }],
     ]) {
       expect(checkSave(book, { ...door, journal })).toEqual({
         ok: false,
-        reason: 'This save has a damaged journal.',
+        reason: { key: 'save.journal' },
       });
     }
   });

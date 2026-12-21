@@ -1,4 +1,8 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+
+/** The decorative arrow on a footer button, showing that it opens upward. */
+const OPEN_ICON = '▴';
 
 /**
  * Shows a footer button that opens a large native popover. The browser keeps one open at a time,
@@ -25,6 +29,7 @@ export function FooterPopover({
   /** The popover's content, shown under its header. */
   children: ReactNode;
 }) {
+  const { t } = useTranslation();
   const headingId = `${id}-heading`;
   return (
     <>
@@ -32,7 +37,7 @@ export function FooterPopover({
         <span className="footer-trigger-title">{title}</span>
         {status && <span className="footer-trigger-status">{status}</span>}
         <span className="footer-trigger-icon" aria-hidden="true">
-          ▴
+          {OPEN_ICON}
         </span>
       </button>
       <div
@@ -46,7 +51,7 @@ export function FooterPopover({
         <header className="footer-popover-header">
           <h2 id={headingId}>{title}</h2>
           <button type="button" className="ghost" popovertarget={id} popovertargetaction="hide">
-            Close
+            {t('app.popover.close')}
           </button>
         </header>
         <div className="settings-controls">{children}</div>

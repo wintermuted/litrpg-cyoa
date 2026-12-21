@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import {
   combatAction,
   DAMAGE_ELEMENTS,
   effectiveStat,
-  elementNames,
   formatEnemyDamage,
   isDamageElement,
   isEnemyLevel,
   learnedSkills,
-  describeAffinities,
   MAX_ENEMY_LEVEL,
   newGame,
   randomSeed,
@@ -22,6 +22,9 @@ import {
   type StockEnemy,
 } from '@litrpg-cyoa/engine';
 import type { AudioPlayer } from '../audio/player';
+import { useFormatters } from '../i18n/formatters';
+import { describeAffinities, elementName } from '../i18n/gameTerms';
+import { errorText } from '../i18n/engineMessages';
 import { deriveCues, musicFor } from '../audio/cues';
 import { decodeGroupFight, stockFightHref, storyFightHref, storyLevelOverride } from './fightLinks';
 import {
@@ -57,6 +60,7 @@ import {
   gauntletOpponents,
   GAUNTLET_FIGHTS,
   GAUNTLET_REWARDS,
+  gauntletRewardLabel,
   startGauntletFight,
   summarizeGauntletFight,
   type GauntletCarry,
@@ -79,7 +83,8 @@ import { summarizeFight } from './fightStats';
 import { decodeEditedFight } from './editedEnemy';
 
 const NO_STOCK_ENEMIES: readonly StockEnemy[] = [];
-const RECORDS_WARNING = 'Battler records could not be saved to this browser.';
+/** The `<Trans>` component that keeps a name from a book or the bestiary in English. */
+const CONTENT = <span lang="en" translate="no" />;
 /** The saved Gauntlet totals and best run. */
 type GauntletRecords = BattlerRecords['gauntlet'];
 
@@ -115,17 +120,47 @@ function opponentRecordKey({ book, enemy, stock }: Opponent, level: number, orig
   );
 }
 
-/** Returns a one-line summary of a practice record, or "Not yet fought" when there is none. */
-function practiceSummary(record?: PracticeRecord) {
-  if (!record) return 'Not yet fought';
-  return `${record.fights} ${record.fights === 1 ? 'fight' : 'fights'} · ${record.wins} ${record.wins === 1 ? 'win' : 'wins'} · ${record.losses} ${record.losses === 1 ? 'loss' : 'losses'} · ${record.escapes} ${record.escapes === 1 ? 'escape' : 'escapes'}`;
+/**
+ * Returns a one-line summary of a practice record, or "Not yet fought" when there is none.
+ *
+ * @param t - The translation function.
+ * @param record - The record to summarize.
+ */
+function practiceSummary(t: TFunction, record?: PracticeRecord) {
+  if (!record) return t('battler.record.notFought');
+  return t('battler.record.summary', {
+    fights: t('battler.record.fights', { count: record.fights }),
+    wins: t('battler.record.wins', { count: record.wins }),
+    losses: t('battler.record.losses', { count: record.losses }),
+    escapes: t('battler.record.escapes', { count: record.escapes }),
+  });
 }
 
-/** Returns a one-line summary of the best Gauntlet run, or a placeholder when there is none. */
-function bestRunSummary(best: GauntletRecords['best']) {
+/** Returns the stats shown for a story enemy in the bestiary list. */
+function enemyStats(enemy: EnemyDef) {
+  return {
+    hp: enemy.hp,
+    attack: enemy.attack,
+    defense: enemy.defense,
+    damage: formatEnemyDamage(enemy.damage),
+  };
+}
+
+/**
+ * Returns a one-line summary of the best Gauntlet run, or a placeholder when there is none.
+ *
+ * @param t - The translation function.
+ * @param best - The best run.
+ */
+function bestRunSummary(t: TFunction, best: GauntletRecords['best']) {
   return best
-    ? `Best run: ${best.wins}/${GAUNTLET_FIGHTS} wins · ${best.rounds} ${best.rounds === 1 ? 'round' : 'rounds'} · Seed ${best.seed}`
-    : 'No Gauntlet record yet.';
+    ? t('battler.gauntlet.bestRun', {
+        wins: best.wins,
+        total: GAUNTLET_FIGHTS,
+        rounds: t('terms.rounds', { count: best.rounds }),
+        seed: best.seed,
+      })
+    : t('battler.gauntlet.noBest');
 }
 
 /**
@@ -154,6 +189,8 @@ export function BattlerPage({
   /** Whether to link to the Balance lab and live enemy editor. Defaults to `false`. */
   showBalanceLab?: boolean;
 }) {
+  const { t } = useTranslation();
+  const { locale, list } = useFormatters();
   const entries = useMemo<Opponent[]>(() => {
     const templates = new Map(stockEnemies.map((stock) => [stock.id, stock]));
     return [
@@ -270,9 +307,18 @@ export function BattlerPage({
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    document.title = `${inGauntlet ? 'Gauntlet' : inBattle ? 'Practice battle' : 'Battler'} · Lit RPG Adventures`;
     heading.current?.focus({ preventScroll: true });
   }, [inBattle, inGauntlet]);
+
+  useEffect(() => {
+    document.title = t(
+      inGauntlet
+        ? 'battler.title.gauntlet'
+        : inBattle
+          ? 'battler.title.practice'
+          : 'battler.title.home',
+    );
+  }, [inBattle, inGauntlet, t]);
 
   function updateRecords(next: BattlerRecords) {
     setRecords(next);
@@ -367,16 +413,16 @@ export function BattlerPage({
     ) : (
       <main className="empty">
         <h1 ref={heading} tabIndex={-1}>
-          Battle not available
+          {t('battler.unavailable.title')}
         </h1>
         <p>
           {inGroup
-            ? 'This group fight link is invalid or its enemies or origin are unavailable.'
+            ? t('battler.unavailable.group')
             : editedFight === undefined
-              ? 'Choose an opponent, level, and character from the Battler home screen.'
-              : 'This edited enemy link is invalid or its character is unavailable.'}
+              ? t('battler.unavailable.practice')
+              : t('battler.unavailable.edited')}
         </p>
-        <a href="#/battler">Back to Battler</a>
+        <a href="#/battler">{t('battler.nav.back')}</a>
       </main>
     );
   }
@@ -385,104 +431,104 @@ export function BattlerPage({
     <main className="battler">
       <header className="hero">
         <h1 ref={heading} tabIndex={-1}>
-          Battler
+          {t('battler.home.title')}
         </h1>
-        <p>
-          Meet the bestiary. Pick a monster, choose your origin, and practice a fight. Each practice
-          fight starts fresh. Your adventures and saves stay untouched.
-        </p>
+        <p>{t('battler.home.intro')}</p>
         {showBalanceLab && (
           <div className="toolbar-actions">
-            <a href="#/battler/lab">Balance lab</a>
-            <a href="#/battler/editor">Live enemy editor</a>
+            <a href="#/battler/lab">{t('battler.nav.lab')}</a>
+            <a href="#/battler/editor">{t('battler.nav.editor')}</a>
           </div>
         )}
       </header>
       {recordsError && (
         <p className="notice" role="status">
-          {RECORDS_WARNING}
+          {t('battler.record.saveError')}
         </p>
       )}
       {stockEnemies.length > 0 && <GauntletEntry records={records.gauntlet} />}
       {stockEnemies.length > 0 && (
         <section className="gauntlet-entry battle-ready" aria-labelledby="delve-entry-title">
-          <h2 id="delve-entry-title">Delve</h2>
-          <p>Explore a seeded dungeon, choose your rooms, and defeat the guardian.</p>
+          <h2 id="delve-entry-title">{t('battler.home.delve.title')}</h2>
+          <p>{t('battler.home.delve.intro')}</p>
           <div className="toolbar-actions">
             <a className="button" href="#/delve">
-              Open Delve
+              {t('battler.home.delve.open')}
             </a>
             <a className="button" href="#/delve/daily">
-              Daily Delve
+              {t('battler.home.delve.daily')}
             </a>
           </div>
         </section>
       )}
       {entries.length === 0 ? (
         <section className="empty">
-          <h2>The bestiary is empty</h2>
-          <p>Monsters will appear here when a book includes enemies.</p>
-          <a href="#/">Back to the library</a>
+          <h2>{t('battler.home.empty.title')}</h2>
+          <p>{t('battler.home.empty.body')}</p>
+          <a href="#/">{t('battler.home.empty.back')}</a>
         </section>
       ) : (
         <div className="battler-layout">
           <section className="bestiary" aria-labelledby="bestiary-heading">
-            <h2 id="bestiary-heading">Bestiary</h2>
-            <p className="muted">
-              Choose a story opponent or a stock enemy. Opponents from the stock bestiary have
-              adjustable levels.
-            </p>
+            <h2 id="bestiary-heading">{t('battler.bestiary.title')}</h2>
+            <p className="muted">{t('battler.bestiary.intro')}</p>
             <fieldset className="bestiary-filters">
-              <legend className="visually-hidden">Filter and sort the bestiary</legend>
+              <legend className="visually-hidden">{t('battler.bestiary.filters')}</legend>
               <label>
-                Source
+                {t('battler.bestiary.source')}
                 <select
                   value={sourceFilter}
                   onChange={(event) => setSourceFilter(event.target.value)}
                 >
-                  <option value="all">All sources</option>
+                  <option value="all">{t('battler.bestiary.allSources')}</option>
                   {stockEnemies.length > 0 && books.some((book) => book.enemies.length > 0) && (
-                    <option value="books">All books</option>
+                    <option value="books">{t('battler.bestiary.allBooks')}</option>
                   )}
                   {books
                     .filter((book) => book.enemies.length > 0)
                     .map((book) => (
-                      <option key={book.slug} value={`book:${book.slug}`}>
+                      <option key={book.slug} value={`book:${book.slug}`} lang="en" translate="no">
                         {book.title}
                       </option>
                     ))}
-                  {stockEnemies.length > 0 && <option value="stock">Stock bestiary</option>}
+                  {stockEnemies.length > 0 && (
+                    <option value="stock">{t('battler.bestiary.stock')}</option>
+                  )}
                 </select>
               </label>
               <label>
-                Fight status
+                {t('battler.bestiary.status')}
                 <select
                   value={statusFilter}
                   onChange={(event) => setStatusFilter(event.target.value)}
                 >
-                  <option value="all">All statuses</option>
-                  <option value="fought">Fought</option>
-                  <option value="unfought">Unfought</option>
-                  <option value="undefeated">Undefeated</option>
+                  <option value="all">{t('battler.bestiary.allStatuses')}</option>
+                  <option value="fought">{t('battler.bestiary.fought')}</option>
+                  <option value="unfought">{t('battler.bestiary.unfought')}</option>
+                  <option value="undefeated">{t('battler.bestiary.undefeated')}</option>
                 </select>
               </label>
               <label>
-                Sort by
+                {t('battler.bestiary.sort')}
                 <select value={sort} onChange={(event) => setSort(event.target.value)}>
-                  <option value="default">Default order</option>
-                  <option value="name">Name (A–Z)</option>
-                  <option value="difficulty">Starting HP (highest first)</option>
-                  <option value="fights">Most fought</option>
+                  <option value="default">{t('battler.bestiary.sortDefault')}</option>
+                  <option value="name">{t('battler.bestiary.sortName')}</option>
+                  <option value="difficulty">{t('battler.bestiary.sortDifficulty')}</option>
+                  <option value="fights">{t('battler.bestiary.sortFights')}</option>
                 </select>
               </label>
             </fieldset>
             <p className="muted" role="status">
-              {visibleOpponents.length} of {entries.length} opponents
-              {visibleOpponents.length === 0 && ' — No opponents match these filters.'}
+              {t(
+                visibleOpponents.length === 0
+                  ? 'battler.bestiary.countNone'
+                  : 'battler.bestiary.count',
+                { visible: visibleOpponents.length, total: entries.length },
+              )}
             </p>
             {visibleOpponents.length > 0 && (
               <fieldset>
-                <legend className="visually-hidden">Choose a monster</legend>
+                <legend className="visually-hidden">{t('battler.bestiary.choose')}</legend>
                 <ul className="bestiary-list">
                   {visibleOpponents.map((opponent) => {
                     const { book, enemy, stock, template, index, fights } = opponent;
@@ -490,15 +536,12 @@ export function BattlerPage({
                     const recordOrigin = book === entry?.book ? origin : '';
                     const record =
                       records.practice[opponentRecordKey(opponent, recordLevel, recordOrigin)];
-                    const originName =
-                      book.origins?.find((option) => option.id === recordOrigin)?.name ??
-                      (book.origins?.length ? 'Default character' : undefined);
-                    const setup = [
-                      stock || template ? `Level ${recordLevel}` : undefined,
-                      originName,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ');
+                    const originName = book.origins?.find(
+                      (option) => option.id === recordOrigin,
+                    )?.name;
+                    const recordKey =
+                      `battler.bestiary.record.${stock || template ? 'level' : 'plain'}${originName ? 'Origin' : book.origins?.length ? 'Default' : ''}` as const;
+                    const affinities = describeAffinities(t, enemy, locale);
                     return (
                       <li key={stock ? `stock:${stock.id}` : `book:${book.slug}:${enemy.id}`}>
                         <button
@@ -535,29 +578,53 @@ export function BattlerPage({
                             )
                           )}
                           <span className="bestiary-monster-details">
-                            <strong>{enemy.name}</strong>
-                            <span className="muted">{book.title}</span>
+                            <strong lang="en" translate="no">
+                              {enemy.name}
+                            </strong>
+                            {book === STOCK_CHARACTER ? (
+                              <span className="muted">{t('battler.bestiary.stock')}</span>
+                            ) : (
+                              <span className="muted" lang="en" translate="no">
+                                {book.title}
+                              </span>
+                            )}
                             {fights === 0 ? (
-                              <span className="muted">Unknown · Not yet fought</span>
+                              <span className="muted">{t('battler.bestiary.unknown')}</span>
                             ) : (
                               <>
                                 <span>
                                   {stock
-                                    ? `Levels 1–${MAX_ENEMY_LEVEL}`
-                                    : `${enemy.level ? `Level ${enemy.level} · ` : ''}${enemy.hp} HP · ${enemy.attack} attack · ${enemy.defense} defense · ${formatEnemyDamage(enemy.damage)} damage`}
+                                    ? t('battler.bestiary.levels', { max: MAX_ENEMY_LEVEL })
+                                    : enemy.level
+                                      ? t('battler.bestiary.statsLevel', {
+                                          level: enemy.level,
+                                          ...enemyStats(enemy),
+                                        })
+                                      : t('battler.bestiary.stats', enemyStats(enemy))}
                                 </span>
                                 {enemy.abilities?.some(({ kind }) => kind === 'inflict') && (
                                   <span>
-                                    {enemy.abilities.map(describeEnemyAbility).join(', ')}
+                                    {list(enemy.abilities.map(describeEnemyAbility), {
+                                      type: 'unit',
+                                      style: 'short',
+                                    })}
                                   </span>
                                 )}
-                                {describeAffinities(enemy) && (
-                                  <span>{describeAffinities(enemy)}</span>
-                                )}
+                                {affinities && <span>{affinities}</span>}
                                 <span className="muted">
-                                  {record
-                                    ? `${setup ? `${setup}: ` : ''}${practiceSummary(record)}`
-                                    : `${fights} ${fights === 1 ? 'fight' : 'fights'} across setups`}
+                                  {record ? (
+                                    <Trans
+                                      i18nKey={recordKey}
+                                      values={{
+                                        level: recordLevel,
+                                        origin: originName ?? '',
+                                        summary: practiceSummary(t, record),
+                                      }}
+                                      components={{ content: CONTENT }}
+                                    />
+                                  ) : (
+                                    t('battler.bestiary.foughtAcross', { count: fights })
+                                  )}
                                 </span>
                               </>
                             )}
@@ -572,19 +639,19 @@ export function BattlerPage({
           </section>
           {entry && setupEnemy && selected !== undefined && (
             <section aria-labelledby="setup-heading">
-              <h2 id="setup-heading">Battle setup</h2>
+              <h2 id="setup-heading">{t('battler.setup.title')}</h2>
               {!!entry.book.origins?.length && (
                 <label className="battler-origin">
-                  Character origin
+                  {t('battler.setup.origin')}
                   <select
                     value={origin}
                     onChange={(event) =>
                       setSelection({ index: selected, origin: event.target.value, level })
                     }
                   >
-                    <option value="">Default character</option>
+                    <option value="">{t('battler.setup.defaultCharacter')}</option>
                     {entry.book.origins.map((option) => (
-                      <option key={option.id} value={option.id}>
+                      <option key={option.id} value={option.id} lang="en" translate="no">
                         {option.name}
                       </option>
                     ))}
@@ -593,7 +660,7 @@ export function BattlerPage({
               )}
               {entry.stock || entry.template ? (
                 <label className="battler-origin">
-                  Opponent level
+                  {t('battler.setup.level')}
                   <select
                     value={level}
                     onChange={(event) =>
@@ -603,17 +670,16 @@ export function BattlerPage({
                     {Array.from({ length: MAX_ENEMY_LEVEL }, (_, index) => index + 1).map(
                       (value) => (
                         <option key={value} value={value}>
-                          {value}
-                          {entry.template && value === entry.enemy.level ? ' (authored)' : ''}
+                          {entry.template && value === entry.enemy.level
+                            ? t('battler.setup.authoredLevel', { level: value })
+                            : value}
                         </option>
                       ),
                     )}
                   </select>
                 </label>
               ) : (
-                <p className="muted">
-                  This story opponent has fixed stats and no adjustable level.
-                </p>
+                <p className="muted">{t('battler.setup.fixedLevel')}</p>
               )}
               {entry.stock && (
                 <PracticeCharacterEditor character={character} onChange={setCharacter} />
@@ -640,16 +706,12 @@ export function BattlerPage({
         <button
           className="ghost"
           onClick={() => {
-            if (
-              window.confirm(
-                'Reset all Bestiary and Gauntlet records? Story saves will not change.',
-              )
-            ) {
+            if (window.confirm(t('battler.record.resetConfirm'))) {
               updateRecords(emptyBattlerRecords());
             }
           }}
         >
-          Reset Battler records
+          {t('battler.record.reset')}
         </button>
       </p>
     </main>
@@ -669,19 +731,20 @@ export function PracticeCharacterEditor({
   /** Called with the updated character whenever the user changes a setting or resets it. */
   onChange: (character: PracticeCharacter) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <details className="practice-editor">
-      <summary>Customize practice character</summary>
+      <summary>{t('battler.character.title')}</summary>
       <fieldset>
-        <legend>Starting stats</legend>
+        <legend>{t('battler.character.stats')}</legend>
         {PRACTICE_CHARACTER_FIELDS.slice(0, 3).map(renderField)}
       </fieldset>
       <fieldset>
-        <legend>Starting item quantities</legend>
+        <legend>{t('battler.character.items')}</legend>
         {PRACTICE_CHARACTER_FIELDS.slice(3).map(renderField)}
       </fieldset>
       <fieldset>
-        <legend>Starting skills</legend>
+        <legend>{t('battler.character.skills')}</legend>
         {PRACTICE_SKILLS.map(({ id, name, description }) => (
           <label key={id}>
             <input
@@ -697,15 +760,17 @@ export function PracticeCharacterEditor({
                 })
               }
             />{' '}
-            {name}
-            <small className="muted" id={`practice-skill-${id}`}>
+            <span lang="en" translate="no">
+              {name}
+            </span>
+            <small className="muted" id={`practice-skill-${id}`} lang="en" translate="no">
               {description}
             </small>
           </label>
         ))}
       </fieldset>
       <label className="battler-origin">
-        Weapon element
+        {t('battler.character.element')}
         <select
           value={character.element}
           onChange={(event) => {
@@ -715,13 +780,13 @@ export function PracticeCharacterEditor({
         >
           {DAMAGE_ELEMENTS.map((element) => (
             <option key={element} value={element}>
-              {elementNames[element]}
+              {elementName(t, element)}
             </option>
           ))}
         </select>
       </label>
       <button className="ghost" onClick={() => onChange(DEFAULT_PRACTICE_CHARACTER)}>
-        Reset to default
+        {t('battler.character.reset')}
       </button>
     </details>
   );
@@ -729,7 +794,7 @@ export function PracticeCharacterEditor({
   function renderField(field: (typeof PRACTICE_CHARACTER_FIELDS)[number]) {
     return (
       <label key={field.key}>
-        {field.label}
+        {t(`battler.character.fields.${field.key}`)}
         <input
           type="number"
           min={field.min}
@@ -749,23 +814,21 @@ export function PracticeCharacterEditor({
 
 /** Shows the Gauntlet's rules and records, with a link that starts a run with a random seed. */
 function GauntletEntry({ records }: { records: GauntletRecords }) {
+  const { t } = useTranslation();
   const [seed] = useState(randomSeed);
   return (
     <section className="gauntlet-entry battle-ready" aria-labelledby="gauntlet-entry-title">
-      <h2 id="gauntlet-entry-title">Gauntlet</h2>
+      <h2 id="gauntlet-entry-title">{t('battler.gauntlet.title')}</h2>
+      <p>{t('battler.gauntlet.intro', { fights: GAUNTLET_FIGHTS })}</p>
       <p>
-        Face {GAUNTLET_FIGHTS} increasingly difficult opponents. Carry your health and items forward
-        and pick a reward after each win except the last. You can’t flee.
-      </p>
-      <p>
-        <strong>{bestRunSummary(records.best)}</strong>
+        <strong>{bestRunSummary(t, records.best)}</strong>
         <br />
         <span className="muted">
-          Runs finished: {records.runs} · Cleared all fights: {records.completed}
+          {t('battler.gauntlet.records', { runs: records.runs, completed: records.completed })}
         </span>
       </p>
       <a className="button" href={`#/battler/fight?gauntlet=${seed}`}>
-        Start Gauntlet
+        {t('battler.gauntlet.start')}
       </a>
     </section>
   );
@@ -868,6 +931,8 @@ export function BattleSetup({
   /** The practice record against this opponent. Leave it out when it hasn't been fought. */
   record?: PracticeRecord;
 }) {
+  const { t } = useTranslation();
+  const { locale, date, list, number } = useFormatters();
   const book = useMemo(
     () => practiceBook(character ? practiceCharacterBook(character) : source, enemy.id, enemy),
     [source, enemy, character],
@@ -885,14 +950,43 @@ export function BattleSetup({
     ? stockFightHref(enemy.id, enemy.level ?? 1, character)
     : storyFightHref(source, authoredEnemy, origin, enemy.level);
 
+  const originName = origin
+    ? source.origins?.find((entry) => entry.id === origin)?.name
+    : undefined;
+  const inventory = book.items
+    .filter((item) => item.id !== preview.equipment && preview.inventory[item.id] > 0)
+    .map((item) =>
+      t('battler.setup.inventoryItem', { item: item.name, count: preview.inventory[item.id] }),
+    );
+  const affinities = describeAffinities(t, enemy, locale);
+  const enemyStats = [
+    enemy.level !== undefined && t('battler.setup.enemyLevel', { level: enemy.level }),
+    t('battler.setup.enemyStats', {
+      hp: enemy.hp,
+      attack: enemy.attack,
+      defense: enemy.defense,
+      damage: formatEnemyDamage(enemy.damage),
+      fleeDc: enemy.fleeDc,
+    }),
+    !!enemy.abilities?.length &&
+      t('battler.setup.abilities', {
+        abilities: list(enemy.abilities.map(describeEnemyAbility), {
+          type: 'unit',
+          style: 'short',
+        }),
+      }),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
     <>
-      <section className="practice-character" aria-label="Practice character">
+      <section className="practice-character" aria-label={t('battler.setup.character')}>
         <h3 className="practice-character-heading">
           <PlayerAvatar portrait={source.player.portrait} name={preview.player.name} />
-          <span>
+          <span lang="en" translate="no">
             {preview.player.name}
-            {origin && ` · ${source.origins?.find((entry) => entry.id === origin)?.name}`}
+            {origin && ` · ${originName}`}
           </span>
         </h3>
         <dl className="battle-stats">
@@ -900,61 +994,89 @@ export function BattleSetup({
             .filter((stat) => !stat.hidden)
             .map((stat) => (
               <div key={stat.id}>
-                <dt>{stat.name}</dt>
+                <dt lang="en" translate="no">
+                  {stat.name}
+                </dt>
                 <dd>{effectiveStat(book, preview, stat.id)}</dd>
               </div>
             ))}
         </dl>
         <p className="muted">
-          Starting inventory:{' '}
-          {book.items
-            .filter((item) => item.id !== preview.equipment && preview.inventory[item.id] > 0)
-            .map((item) => `${item.name} (${preview.inventory[item.id]})`)
-            .join(', ') || 'None'}
+          {inventory.length ? (
+            <Trans
+              i18nKey="battler.setup.inventory"
+              values={{ items: list(inventory, { type: 'unit', style: 'short' }) }}
+              components={{ content: CONTENT }}
+            />
+          ) : (
+            t('battler.setup.inventoryNone')
+          )}
         </p>
         {!!skills.length && (
-          <p className="muted">Starting skills: {skills.map(({ name }) => name).join(', ')}</p>
+          <p className="muted">
+            <Trans
+              i18nKey="battler.setup.skills"
+              values={{
+                skills: list(
+                  skills.map(({ name }) => name),
+                  { type: 'unit', style: 'short' },
+                ),
+              }}
+              components={{ content: CONTENT }}
+            />
+          </p>
         )}
-        {character && <p className="muted">Weapon element: {elementNames[character.element]}</p>}
+        {character && (
+          <p className="muted">
+            {t('battler.setup.element', { element: elementName(t, character.element) })}
+          </p>
+        )}
       </section>
       <section className="battle-ready">
-        <h3>Ready to face {enemy.name}?</h3>
-        <p className="muted">
-          {enemy.level !== undefined && `Level ${enemy.level} · `}
-          {enemy.hp} HP · Attack +{enemy.attack} · Defense {enemy.defense} · Damage{' '}
-          {formatEnemyDamage(enemy.damage)} · Escape difficulty {enemy.fleeDc}
-          {!!enemy.abilities?.length &&
-            ` · Abilities: ${enemy.abilities.map(describeEnemyAbility).join(', ')}`}
-        </p>
-        {fought && describeAffinities(enemy) && (
-          <p className="muted">Elements: {describeAffinities(enemy)}</p>
+        <h3>
+          <Trans
+            i18nKey="battler.setup.ready"
+            values={{ name: enemy.name }}
+            components={{ content: CONTENT }}
+          />
+        </h3>
+        <p className="muted">{enemyStats}</p>
+        {fought && affinities && (
+          <p className="muted">{t('battler.setup.affinities', { affinities })}</p>
         )}
         <a className="button" href={fightHref}>
-          Battle {enemy.name}
+          <Trans
+            i18nKey="battler.setup.battle"
+            values={{ name: enemy.name }}
+            components={{ content: CONTENT }}
+          />
         </a>
         {character ? (
-          <p className="muted">Custom character fights do not count toward bestiary records.</p>
+          <p className="muted">{t('battler.setup.customNote')}</p>
         ) : (
           <>
-            <h4>Practice record</h4>
-            <p>{practiceSummary(record)}</p>
+            <h4>{t('battler.setup.record')}</h4>
+            <p>{practiceSummary(t, record)}</p>
             {record?.fastestWin != null && (
               <p>
-                Fastest win: {record.fastestWin} {record.fastestWin === 1 ? 'round' : 'rounds'} ·
-                Most HP left on a win: {record.bestHealth}
+                {t('battler.setup.best', {
+                  rounds: t('terms.rounds', { count: record.fastestWin }),
+                  health: number(record.bestHealth ?? 0),
+                })}
               </p>
             )}
           </>
         )}
         {record && (
-          <p className="muted">Last fought: {new Date(record.lastFought).toLocaleDateString()}</p>
+          <p className="muted">
+            {t('battler.setup.lastFought', { date: date(record.lastFought) })}
+          </p>
         )}
         <BattleOdds odds={odds} />
       </section>
     </>
   );
 }
-
 /** Shows estimated win, loss and unfinished rates and the average fight length. */
 export function BattleOdds({
   odds,
@@ -965,34 +1087,41 @@ export function BattleOdds({
   /** Whether to show the "Estimated battle odds" heading. Defaults to `true`. */
   heading?: boolean;
 }) {
+  const { t } = useTranslation();
+  const { number, percent } = useFormatters();
+  const rate = (value: number) => percent(value / 100, { maximumFractionDigits: 1 });
   return (
     <>
       <div className="battle-odds" aria-live="polite" aria-atomic="true">
-        {heading && <h4>Estimated battle odds</h4>}
+        {heading && <h4>{t('battler.odds.title')}</h4>}
         <dl className="battle-stats">
           <div>
-            <dt>Win</dt>
-            <dd>{odds.winPercent}%</dd>
+            <dt>{t('battler.odds.win')}</dt>
+            <dd>{rate(odds.winPercent)}</dd>
           </div>
           <div>
-            <dt>Loss</dt>
-            <dd>{odds.lossPercent}%</dd>
+            <dt>{t('battler.odds.loss')}</dt>
+            <dd>{rate(odds.lossPercent)}</dd>
           </div>
           {odds.unfinishedPercent > 0 && (
             <div>
-              <dt>Unfinished</dt>
-              <dd>{odds.unfinishedPercent}%</dd>
+              <dt>{t('battler.odds.unfinished')}</dt>
+              <dd>{rate(odds.unfinishedPercent)}</dd>
             </div>
           )}
           <div>
-            <dt>Average rounds</dt>
-            <dd>{odds.averageRounds.toFixed(1)}</dd>
+            <dt>{t('battler.odds.rounds')}</dt>
+            <dd>
+              {number(odds.averageRounds, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+            </dd>
           </div>
         </dl>
       </div>
       <p className="battle-odds-note muted">
-        Based on {PRACTICE_ODDS_RUNS} simulated fights, attacking every round without skills, items
-        or fleeing. Fights still going at round {PRACTICE_ODDS_ROUND_LIMIT} count as unfinished.
+        {t('battler.odds.note', {
+          runs: number(PRACTICE_ODDS_RUNS),
+          round: number(PRACTICE_ODDS_ROUND_LIMIT),
+        })}
       </p>
     </>
   );
@@ -1017,25 +1146,30 @@ function GauntletResult({
   /** Whether the finished run is a new best. */
   newBest: boolean;
 }) {
+  const { t } = useTranslation();
   const won = fight.scene.passageId === 'victory';
   const totals = summarizeGauntletFight(stage.totals, fight);
   const canContinue = won && totals.wins < GAUNTLET_FIGHTS;
   return (
     <>
       <h2 id="battle-result-title">
-        {won ? `You defeated ${enemy.name}` : `${enemy.name} defeated you`}
+        <Trans
+          i18nKey={won ? 'battler.result.defeated' : 'battler.result.defeatedBy'}
+          values={{ name: enemy.name }}
+          components={{ content: CONTENT }}
+        />
       </h2>
-      <p>Your remaining health: {fight.stats.hp}.</p>
+      <p>{t('battler.result.health', { hp: fight.stats.hp })}</p>
       {canContinue ? (
         <div>
-          <h3>Choose one reward</h3>
+          <h3>{t('battler.gauntlet.chooseReward')}</h3>
           <div className="toolbar-actions">
-            {GAUNTLET_REWARDS.map(({ id, label }) => (
+            {GAUNTLET_REWARDS.map(({ id }) => (
               <button
                 key={id}
                 onClick={() => stage.onReward(totals, applyGauntletReward(fight, id))}
               >
-                {label}
+                {gauntletRewardLabel(t, id)}
               </button>
             ))}
           </div>
@@ -1044,30 +1178,33 @@ function GauntletResult({
         <>
           <dl className="battle-stats">
             <div>
-              <dt>Fights won</dt>
+              <dt>{t('battler.gauntlet.fightsWon')}</dt>
               <dd>
-                {totals.wins} / {GAUNTLET_FIGHTS}
+                {t('battler.gauntlet.fightsWonValue', {
+                  wins: totals.wins,
+                  total: GAUNTLET_FIGHTS,
+                })}
               </dd>
             </div>
             <div>
-              <dt>Rounds</dt>
+              <dt>{t('battler.gauntlet.rounds')}</dt>
               <dd>{totals.rounds}</dd>
             </div>
             <div>
-              <dt>Damage dealt</dt>
+              <dt>{t('battler.gauntlet.damageDealt')}</dt>
               <dd>{totals.damageDealt}</dd>
             </div>
             <div>
-              <dt>Damage taken</dt>
+              <dt>{t('battler.gauntlet.damageTaken')}</dt>
               <dd>{totals.damageTaken}</dd>
             </div>
           </dl>
           {newBest && (
             <p>
-              <strong>New Gauntlet best!</strong>
+              <strong>{t('battler.gauntlet.newBest')}</strong>
             </p>
           )}
-          <p>{bestRunSummary(stage.best)}</p>
+          <p>{bestRunSummary(t, stage.best)}</p>
         </>
       )}
       <CombatLog state={fight} />
@@ -1080,6 +1217,7 @@ function GauntletResult({
  * current history entry so the address bar holds that link.
  */
 function PracticeSeed({ seed, query }: { seed: number; query: string }) {
+  const { t } = useTranslation();
   const [message, setMessage] = useState('');
   const params = new URLSearchParams(query);
   params.set('seed', String(seed));
@@ -1094,17 +1232,17 @@ function PracticeSeed({ seed, query }: { seed: number; query: string }) {
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(new URL(hash, window.location.href).href);
-      setMessage('Fight link copied.');
+      setMessage(t('battler.seed.copied'));
     } catch {
-      setMessage('Could not copy the fight link. Copy it from the address bar.');
+      setMessage(t('battler.seed.copyFailed'));
     }
   }
 
   return (
     <div className="toolbar-actions">
-      <span className="muted">Seed {seed}</span>
+      <span className="muted">{t('battler.seed.label', { seed })}</span>
       <button type="button" className="ghost" onClick={copyLink}>
-        Copy link
+        {t('battler.seed.copy')}
       </button>
       {message && <span role="status">{message}</span>}
     </div>
@@ -1113,30 +1251,37 @@ function PracticeSeed({ seed, query }: { seed: number; query: string }) {
 
 /** Shows statistics about a finished practice fight, such as hit rate and damage dealt. */
 function FightStats({ report }: { report: CombatReport }) {
+  const { t } = useTranslation();
+  const { number, percent } = useFormatters();
   const stats = summarizeFight(report);
+  const noAttacks = t('battler.stats.noAttacks');
   const hitRate = stats.attacks
-    ? `${Math.round((stats.hits / stats.attacks) * 100)}% (${stats.hits}/${stats.attacks})`
-    : 'No attacks';
+    ? t('battler.stats.hitRateValue', {
+        percent: percent(stats.hits / stats.attacks, { maximumFractionDigits: 0 }),
+        hits: number(stats.hits),
+        attacks: number(stats.attacks),
+      })
+    : noAttacks;
   const rows = [
-    ['Rounds', stats.rounds],
-    ['Your hit rate', hitRate],
-    ['Damage dealt', stats.damageDealt],
-    ['Damage taken', stats.damageTaken],
-    ['Your critical hits', stats.playerCrits],
-    ['Enemy critical hits', stats.enemyCrits],
-    ['Your fumbles', stats.playerFumbles],
-    ['Enemy fumbles', stats.enemyFumbles],
-    ['Best attack roll (d20)', stats.bestRoll ?? 'No attacks'],
-    ['Worst attack roll (d20)', stats.worstRoll ?? 'No attacks'],
-    ['Healing items used', stats.healingItemsUsed],
-  ];
+    ['rounds', number(stats.rounds)],
+    ['hitRate', hitRate],
+    ['damageDealt', number(stats.damageDealt)],
+    ['damageTaken', number(stats.damageTaken)],
+    ['playerCrits', number(stats.playerCrits)],
+    ['enemyCrits', number(stats.enemyCrits)],
+    ['playerFumbles', number(stats.playerFumbles)],
+    ['enemyFumbles', number(stats.enemyFumbles)],
+    ['bestRoll', stats.bestRoll === null ? noAttacks : number(stats.bestRoll)],
+    ['worstRoll', stats.worstRoll === null ? noAttacks : number(stats.worstRoll)],
+    ['healingItemsUsed', number(stats.healingItemsUsed)],
+  ] as const;
   return (
     <section className="fight-stats" aria-labelledby="fight-stats-title">
-      <h3 id="fight-stats-title">Fight stats</h3>
+      <h3 id="fight-stats-title">{t('battler.stats.title')}</h3>
       <dl>
-        {rows.map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
+        {rows.map(([key, value]) => (
+          <div key={key}>
+            <dt>{t(`battler.stats.${key}`)}</dt>
             <dd>{value}</dd>
           </div>
         ))}
@@ -1188,6 +1333,8 @@ function BattleScreen({
    */
   onPracticeFinish?: (outcome: PracticeOutcome, rounds: number, health: number) => void;
 }) {
+  const { t } = useTranslation();
+  const { list } = useFormatters();
   const isGauntlet = !!gauntlet;
   const book = useMemo(
     () =>
@@ -1195,7 +1342,10 @@ function BattleScreen({
     [source, enemy, companions, isGauntlet],
   );
   const opponentName = companions?.length
-    ? [enemy, ...companions].map(({ name }) => name).join(', ')
+    ? list(
+        [enemy, ...companions].map(({ name }) => name),
+        { type: 'unit', style: 'short' },
+      )
     : enemy.name;
   const [seed, setSeed] = useState(() => (practice ? (practice.seed ?? randomSeed()) : undefined));
   const [initial] = useState(() =>
@@ -1219,18 +1369,21 @@ function BattleScreen({
     outcome === 'victory'
       ? gauntlet
         ? gauntlet.totals.wins + 1 === GAUNTLET_FIGHTS
-          ? 'Gauntlet victory'
-          : 'Fight won'
-        : 'Victory'
+          ? t('battler.battle.gauntletVictory')
+          : t('battler.battle.fightWon')
+        : t('battler.battle.victory')
       : outcome === 'fled'
-        ? 'Escaped'
+        ? t('battler.battle.escaped')
         : outcome === 'defeat'
           ? gauntlet
-            ? 'Gauntlet defeat'
-            : 'Defeat'
+            ? t('battler.battle.gauntletDefeat')
+            : t('battler.battle.defeat')
           : gauntlet
-            ? `Gauntlet: Fight ${gauntlet.totals.wins + 1} of ${GAUNTLET_FIGHTS}`
-            : 'Practice battle';
+            ? t('battler.battle.gauntletFight', {
+                fight: gauntlet.totals.wins + 1,
+                total: GAUNTLET_FIGHTS,
+              })
+            : t('battler.battle.practice');
   const track = fight.combat ? musicFor(book, fight) : null;
 
   useEffect(() => {
@@ -1268,9 +1421,7 @@ function BattleScreen({
         }
       }
     } catch (cause) {
-      setError(
-        `Could not take that action: ${cause instanceof Error ? cause.message : String(cause)}`,
-      );
+      setError(t('engine.notices.actionFailed', { reason: errorText(t, cause) }));
     }
   }
 
@@ -1278,24 +1429,25 @@ function BattleScreen({
     <main className="battle-screen">
       <header className="battle-screen-header">
         <a href="#/battler" className="button ghost">
-          Back to Battler
+          {t('battler.nav.back')}
         </a>
         <h1 ref={heading} tabIndex={-1}>
           {title}
         </h1>
         <p className="muted">
-          {fight.player.name}
-          {originName && ` · ${originName}`} vs. {opponentName}
+          <Trans
+            i18nKey={originName ? 'battler.battle.versusOrigin' : 'battler.battle.versus'}
+            values={{ player: fight.player.name, origin: originName, opponent: opponentName }}
+            components={{ content: CONTENT }}
+          />
         </p>
         {practice && seed !== undefined && (
           <PracticeSeed key={seed} seed={seed} query={practice.query} />
         )}
-        {!!companions?.length && (
-          <p className="muted">Win odds are only available for solo fights.</p>
-        )}
+        {!!companions?.length && <p className="muted">{t('battler.battle.soloOdds')}</p>}
         {gauntlet && fight.combat && odds && (
           <details>
-            <summary>Estimated battle odds at fight start</summary>
+            <summary>{t('battler.battle.oddsAtStart')}</summary>
             <BattleOdds odds={odds} heading={false} />
           </details>
         )}
@@ -1307,7 +1459,7 @@ function BattleScreen({
       )}
       {recordsError && (
         <p className="notice" role="status">
-          {RECORDS_WARNING}
+          {t('battler.record.saveError')}
         </p>
       )}
       <CombatFeedback state={fight} announceInitial />
@@ -1328,33 +1480,39 @@ function BattleScreen({
             ) : (
               <>
                 <h2 id="battle-result-title">
-                  {outcome === 'victory'
-                    ? `You defeated ${opponentName}`
-                    : outcome === 'fled'
-                      ? `You escaped from ${opponentName}`
-                      : `${opponentName} defeated you`}
+                  <Trans
+                    i18nKey={
+                      outcome === 'victory'
+                        ? 'battler.result.defeated'
+                        : outcome === 'fled'
+                          ? 'battler.result.escaped'
+                          : 'battler.result.defeatedBy'
+                    }
+                    values={{ name: opponentName }}
+                    components={{ content: CONTENT }}
+                  />
                 </h2>
-                <p>Your remaining health: {fight.stats.hp}.</p>
+                <p>{t('battler.result.health', { hp: fight.stats.hp })}</p>
                 {fight.scene.combatReport && <FightStats report={fight.scene.combatReport} />}
                 <div className="toolbar-actions">
                   {seed !== undefined && (
                     <>
-                      <button onClick={() => rematch(seed)}>Rematch (same dice)</button>
+                      <button onClick={() => rematch(seed)}>{t('battler.result.rematch')}</button>
                       <button
                         onClick={() => {
                           const nextSeed = randomSeed();
                           rematch(nextSeed === seed ? (seed + 1) >>> 0 : nextSeed);
                         }}
                       >
-                        New dice
+                        {t('battler.result.newDice')}
                       </button>
                     </>
                   )}
                   <a href="#/battler" className="button ghost">
-                    Change setup
+                    {t('battler.result.changeSetup')}
                   </a>
                 </div>
-                <p className="muted">Rematches restore your starting health and inventory.</p>
+                <p className="muted">{t('battler.result.rematchNote')}</p>
                 <CombatLog state={fight} />
               </>
             )}

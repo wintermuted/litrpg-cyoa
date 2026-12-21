@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { marked, type Token } from 'marked';
+import { useTranslation } from 'react-i18next';
 import type { ReadAloud, ReadAloudSnapshot } from '../audio/speech';
 
 /** The read-aloud voice and sound setting shared by {@link ReadAloudProvider}. */
@@ -19,6 +20,11 @@ interface ReadAloudContextValue {
 }
 
 const ReadAloudContext = createContext<ReadAloudContextValue>({ soundOn: false });
+
+/** The decorative icon on a read-aloud button while it can start reading. */
+const SPEAK_ICON = '🔊';
+/** The decorative icon on a read-aloud button while it is reading. */
+const STOP_ICON = '⏹️';
 
 const IDLE: ReadAloudSnapshot = { available: false, speaking: null };
 /** Subscribes to nothing and returns a function that does nothing, for when there is no voice. */
@@ -101,11 +107,12 @@ export function ReadAloudButton({
 }: {
   /** The words to read aloud. */
   text: string;
-  /** Visible label, for example "Read to me". */
+  /** Visible label, for example "Read to me", in the language the reader shows. */
   children: string;
   /** An extra class name for the button. */
   className?: string;
 }) {
+  const { t } = useTranslation();
   const owner = useId();
   const { status, speaking, speaker } = useReadAloud();
   // Stop when the words change, for example on a new passage, or the button goes away.
@@ -118,7 +125,8 @@ export function ReadAloudButton({
       className={className ? `ghost read-aloud ${className}` : 'ghost read-aloud'}
       onClick={() => (active ? speaker?.stop(owner) : speaker?.speak(text, owner))}
     >
-      <span aria-hidden="true">{active ? '⏹️' : '🔊'}</span> {active ? 'Stop reading' : children}
+      <span aria-hidden="true">{active ? STOP_ICON : SPEAK_ICON}</span>{' '}
+      {active ? t('reader.readAloud.stop') : children}
     </button>
   );
 }
@@ -169,16 +177,17 @@ export function speechText(markdown: string): string {
 
 /** Tells a grown-up whether read-aloud can be used on this device. */
 export function ReadAloudNote() {
+  const { t } = useTranslation();
   const { status } = useReadAloud();
   return (
     <section className="kids-read-aloud" aria-labelledby="kids-read-aloud-heading">
-      <h2 id="kids-read-aloud-heading">Read aloud</h2>
+      <h2 id="kids-read-aloud-heading">{t('reader.readAloud.noteHeading')}</h2>
       <p>
         {status === 'ready'
-          ? 'Tap 🔊 buttons to hear the story, clues and puzzles. This uses a voice built into this device, so nothing is sent online.'
+          ? t('reader.readAloud.ready')
           : status === 'sound-off'
-            ? 'Read-aloud is off because sound is turned off. A grown-up can turn on Sound from the main library.'
-            : 'This browser has no built-in voice for reading aloud. The stories still work without it.'}
+            ? t('reader.readAloud.soundOff')
+            : t('reader.readAloud.unsupported')}
       </p>
     </section>
   );

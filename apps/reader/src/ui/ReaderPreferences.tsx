@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import type { ReadingSettings as Settings } from './readingSettings';
+import { useTranslation } from 'react-i18next';
+import type { ReadingSettings as Settings, ReadingSettingsError } from './readingSettings';
 import { FooterPopover } from './FooterPopover';
 
 /**
@@ -51,68 +52,59 @@ export function ReadingSettings({
 }: {
   /** The current reading settings. */
   settings: Settings;
-  /** An error to show as an alert, such as a failure to save. Nothing is shown when unset. */
-  error?: string;
+  /**
+   * The catalog key of an error to show as an alert, such as a failure to save. Nothing is shown
+   * when unset.
+   */
+  error?: ReadingSettingsError;
   /** Called when the user changes a setting, with the complete new settings. */
   onChange: (settings: Settings) => void;
 }) {
+  const { t } = useTranslation();
+  const field = <Key extends keyof Settings>(
+    key: Key,
+    label: string,
+    options: Record<Settings[Key], string>,
+  ) => (
+    <label>
+      {label}
+      <select
+        value={settings[key]}
+        onChange={(event) => onChange({ ...settings, [key]: event.target.value as Settings[Key] })}
+      >
+        {Object.entries<string>(options).map(([value, text]) => (
+          <option key={value} value={value}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
   return (
-    <FooterPopover id="reading-settings" title="Reading settings">
-      <label>
-        Text size
-        <select
-          value={settings.textSize}
-          onChange={(event) =>
-            onChange({ ...settings, textSize: event.target.value as Settings['textSize'] })
-          }
-        >
-          <option value="standard">Standard</option>
-          <option value="large">Large</option>
-          <option value="extra-large">Extra large</option>
-        </select>
-      </label>
-      <label>
-        Line spacing
-        <select
-          value={settings.lineSpacing}
-          onChange={(event) =>
-            onChange({ ...settings, lineSpacing: event.target.value as Settings['lineSpacing'] })
-          }
-        >
-          <option value="standard">Standard</option>
-          <option value="relaxed">Relaxed</option>
-          <option value="wide">Wide</option>
-        </select>
-      </label>
-      <label>
-        Theme
-        <select
-          value={settings.theme}
-          onChange={(event) =>
-            onChange({ ...settings, theme: event.target.value as Settings['theme'] })
-          }
-        >
-          <option value="system">System preference</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
-          <option value="sepia">Sepia</option>
-        </select>
-      </label>
-      <label>
-        Motion
-        <select
-          value={settings.motion}
-          onChange={(event) =>
-            onChange({ ...settings, motion: event.target.value as Settings['motion'] })
-          }
-        >
-          <option value="system">System preference</option>
-          <option value="reduced">Reduced motion</option>
-          <option value="full">Full motion</option>
-        </select>
-      </label>
-      <p className="muted">Applies to every book on this browser, without changing your saves.</p>
-      {error && <p role="alert">{error}</p>}
+    <FooterPopover id="reading-settings" title={t('app.readingSettings.title')}>
+      {field('textSize', t('app.readingSettings.textSize.label'), {
+        standard: t('app.readingSettings.textSize.standard'),
+        large: t('app.readingSettings.textSize.large'),
+        'extra-large': t('app.readingSettings.textSize.extra-large'),
+      })}
+      {field('lineSpacing', t('app.readingSettings.lineSpacing.label'), {
+        standard: t('app.readingSettings.lineSpacing.standard'),
+        relaxed: t('app.readingSettings.lineSpacing.relaxed'),
+        wide: t('app.readingSettings.lineSpacing.wide'),
+      })}
+      {field('theme', t('app.readingSettings.theme.label'), {
+        system: t('app.readingSettings.theme.system'),
+        light: t('app.readingSettings.theme.light'),
+        dark: t('app.readingSettings.theme.dark'),
+        sepia: t('app.readingSettings.theme.sepia'),
+      })}
+      {field('motion', t('app.readingSettings.motion.label'), {
+        system: t('app.readingSettings.motion.system'),
+        reduced: t('app.readingSettings.motion.reduced'),
+        full: t('app.readingSettings.motion.full'),
+      })}
+      <p className="muted">{t('app.readingSettings.note')}</p>
+      {error && <p role="alert">{t(error)}</p>}
     </FooterPopover>
   );
 }

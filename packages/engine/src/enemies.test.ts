@@ -14,6 +14,7 @@ import {
   scaleEnemy,
   scaleStoryEnemy,
 } from './index';
+import { logEntries, thrownMessage } from './testFixtures';
 
 const yaml = `
 enemies:
@@ -77,7 +78,9 @@ describe('combat status items', () => {
     const start = newGame(book, 1);
     if (!start.combat) throw new Error('Expected combat');
     const antidote = { kind: 'item', item: 'antidote' } as const;
-    expect(() => combatAction(book, start, antidote)).toThrow('No matching status to cure');
+    expect(thrownMessage(() => combatAction(book, start, antidote)).params).toEqual({
+      reason: { key: 'item.noStatusToCure' },
+    });
     start.stats.hp = 5;
     applyStatus(start.combat, 'player', { kind: 'poison', rounds: 1, amount: 9 });
     applyStatus(start.combat, 'player', { kind: 'bleed', rounds: 3, amount: 2 });
@@ -116,7 +119,9 @@ describe('combat status items', () => {
     expect(combatAction(book, round, { kind: 'defend' }, 'min').combat?.hp).toBe(7);
     if (!start.combat) throw new Error('Expected combat');
     applyStatus(start.combat, 'player', { kind: 'stun', rounds: 1 });
-    expect(() => combatAction(book, start, venom, 'min')).toThrow('Stunned');
+    expect(thrownMessage(() => combatAction(book, start, venom, 'min')).params).toEqual({
+      reason: { key: 'item.stunned' },
+    });
   });
 
   it('only uses the healing part of combined items outside combat', () => {
@@ -159,13 +164,13 @@ inventory: { tonic: 1, ward: 1 }
     applyStatus(warded.combat, 'player', { kind: 'strengthened', rounds: 1, amount: 1 });
     applyStatus(warded.combat, 'player', { kind: 'weakened', rounds: 1, amount: 2 });
     const restored = checkSave(book, JSON.parse(JSON.stringify(warded)));
-    if (!restored.ok) throw new Error(restored.reason);
+    if (!restored.ok) throw new Error(restored.reason.key);
     const attack = { kind: 'attack' } as const;
     const next = combatAction(book, restored.state, attack, 4);
     expect(next).toEqual(combatAction(book, warded, attack, 4));
     expect(next.combat?.log.slice(-2)).toEqual([
-      'Round 3: Attack 5 vs 5: dealt 5 damage.',
-      'Round 3: Guard attack 11 vs 12: missed.',
+      { round: 3, key: 'log.playerHit', params: { hit: 5, defense: 5, damage: 5 } },
+      { round: 3, key: 'log.enemyMiss', params: { name: 'Guard', hit: 11, defense: 12 } },
     ]);
     expect(next.combat?.statuses?.player).toEqual([]);
   });
@@ -185,8 +190,8 @@ inventory: { tonic: 1, ward: 1 }
     const next = combatAction(book, active, { kind: 'defend' }, 'min');
     expect(next.stats.hp).toBe(20);
     expect(next.combat?.log.slice(-4, -2)).toEqual([
-      'Round 2: Status: You take 2 poison damage.',
-      'Round 2: Status: Regeneration restored 4 health.',
+      { round: 2, key: 'log.playerPoisonDamage', params: { damage: 2 } },
+      { round: 2, key: 'log.regen', params: { status: 'regen', amount: 4 } },
     ]);
     next.stats.hp = 2;
     expect(combatAction(book, next, { kind: 'defend' }, 'min').scene.passageId).toBe('lost');
@@ -233,9 +238,11 @@ describe('stock enemies', () => {
     rng.int(1, 20);
     expect(next.rng).toBe(rng.seed);
     expect(next.stats.hp).toBe(8);
-    expect(next.combat?.log.at(-1)).toContain(
-      'Gate guard attack 24 vs 15: critical hit, dealt 12 damage',
-    );
+    expect(next.combat?.log.at(-1)).toEqual({
+      round: 1,
+      key: 'log.enemyCritical',
+      params: { name: 'Gate guard', hit: 24, defense: 15, damage: 12 },
+    });
     expect(story('{ stock: goblin }').book?.enemies[0]).toMatchObject({ hp: 8, level: 1 });
     expect(story('{ hp: 5 }').book?.enemies[0]).not.toHaveProperty('level');
   });
@@ -416,7 +423,7 @@ describe('enemy abilities', () => {
     expect(hit.combat?.statuses?.player).toEqual([{ kind: 'poison', rounds: 2, amount: 3 }]);
     expect(combatAction(book, start, defend, 'min').combat?.statuses?.player).toEqual([]);
     const restored = checkSave(book, JSON.parse(JSON.stringify(hit)));
-    if (!restored.ok) throw new Error(restored.reason);
+    if (!restored.ok) throw new Error(restored.reason.key);
     expect(combatAction(book, restored.state, defend)).toEqual(combatAction(book, hit, defend));
     const tick = combatAction(book, hit, defend, 'min');
     expect(tick.stats.hp).toBe(15);
@@ -430,7 +437,7 @@ describe('enemy abilities', () => {
           statuses: { player: [], enemy: [{ kind: 'bleed', rounds: 0, amount: 1 }] },
         },
       }),
-    ).toMatchObject({ ok: false, reason: expect.stringContaining('combat status') });
+    ).toMatchObject({ ok: false, reason: { key: 'save.combatStatus' } });
   });
 
   it('routes lethal round-opening damage before either action and gives simultaneous lethals to defeat', () => {
@@ -446,7 +453,7 @@ describe('enemy abilities', () => {
     const won = combatAction(book, state, { kind: 'defend' });
     expect(won).toMatchObject({ scene: { passageId: 'end' }, xp: 3, rng: state.rng });
     expect(won.combat).toBeUndefined();
-    expect(won.scene.combatLog).not.toContain(expect.stringContaining('Self-heal'));
+    expect(logEntries(won.scene.combatLog).map(({ key }) => key)).not.toContain('log.enemyHealed');
     applyStatus(state.combat, 'player', { kind: 'poison', rounds: 1, amount: 20 });
     const lost = combatAction(book, state, { kind: 'attack' });
     expect(lost).toMatchObject({ scene: { passageId: 'lost' }, xp: 0, rng: state.rng });
@@ -467,12 +474,12 @@ describe('enemy abilities', () => {
     const skipped = combatAction(book, state, { kind: 'defend' }, 'max');
     expect(skipped.rng).toBe(state.rng);
     expect(skipped.combat?.log.slice(1)).toEqual([
-      'Round 1: Status: You are stunned and skip your action.',
-      'Round 1: Status: guard is stunned and skips its action.',
+      { round: 1, key: 'log.playerStunned' },
+      { round: 1, key: 'log.enemyStunned', params: { name: 'guard' } },
     ]);
     const weakened = combatAction(book, skipped, { kind: 'defend' }, 'max');
     expect(weakened.stats.hp).toBe(19);
-    expect(weakened.combat?.log.at(-1)).toContain('attack 33 vs 15');
+    expect(weakened.combat?.log.at(-1)).toMatchObject({ params: { hit: 33, defense: 15 } });
     expect(weakened.combat?.statuses?.enemy).toEqual([]);
     expect(clearStatus(state.combat, 'enemy', 'weakened')).toBe(true);
   });
@@ -501,19 +508,26 @@ describe('enemy abilities', () => {
     const defend = { kind: 'defend' } as const;
     const start = newGame(book, 23);
     const legacy = checkSave(book, { ...start, combat: { ...start.combat, statuses: undefined } });
-    if (!legacy.ok) throw new Error(legacy.reason);
+    if (!legacy.ok) throw new Error(legacy.reason.key);
     expect(legacy.state.combat?.statuses).toEqual({ player: [], enemy: [] });
     const first = combatAction(book, legacy.state, defend, 'min');
     const pending = combatAction(book, first, defend, 12);
     expect(pending.rng).toBe(first.rng);
     expect(pending.combat).toMatchObject({ round: 2, enemyAbilityState: { windingUp: true } });
-    expect(pending.combat?.log.at(-1)).toContain('Defend next round');
+    expect(pending.combat?.log.at(-1)).toEqual({
+      round: 2,
+      key: 'log.enemyWindsUp',
+      params: { name: 'guard' },
+    });
     const restored = checkSave(book, JSON.parse(JSON.stringify(pending)));
-    if (!restored.ok) throw new Error(restored.reason);
+    if (!restored.ok) throw new Error(restored.reason.key);
     expect(combatAction(book, restored.state, defend)).toEqual(combatAction(book, pending, defend));
     const blocked = combatAction(book, restored.state, defend, 12);
     expect(blocked.stats.hp).toBe(20);
-    expect(blocked.combat?.log.at(-1)).toContain('attack 14 vs 15: missed');
+    expect(blocked.combat?.log.at(-1)).toMatchObject({
+      key: 'log.enemyMiss',
+      params: { hit: 14, defense: 15 },
+    });
     expect(blocked.combat?.enemyAbilityState?.windingUp).toBeUndefined();
     expect(combatAction(book, pending, { kind: 'attack' }, 12).stats.hp).toBe(14);
     expect(combatAction(book, pending, defend, 'max').stats.hp).toBe(12);
@@ -539,12 +553,17 @@ describe('enemy abilities', () => {
       hp: 12,
       enemyAbilityState: { healed: true, enraged: true },
     });
-    expect(healed.combat?.log.at(-1)).toContain('regained 8 health');
+    expect(healed.combat?.log.at(-1)).toMatchObject({
+      key: 'log.enemyHealed',
+      params: { amount: 8 },
+    });
     const enraged = combatAction(book, healed, { kind: 'defend' }, 14);
     expect(enraged.stats.hp).toBe(16);
     const lowAgain = combatAction(book, combatAction(book, enraged, attack, 6), attack, 2);
     expect(lowAgain.combat?.hp).toBe(4);
-    expect(lowAgain.combat?.log.filter((line) => line.includes('regained'))).toHaveLength(1);
+    expect(
+      logEntries(lowAgain.combat?.log).filter(({ key }) => key === 'log.enemyHealed'),
+    ).toHaveLength(1);
   });
 
   it('routes retreat to victory instead of healing or rolling an attack', () => {
@@ -556,7 +575,15 @@ describe('enemy abilities', () => {
     const next = combatAction(book, start, { kind: 'attack' }, 'max');
     expect(next.scene.passageId).toBe('end');
     expect(next.stats.hp).toBe(20);
-    expect(next.scene.combatLog?.at(-1)).toContain('Enemy retreat: guard fled.');
+    expect(next.scene.combatLog?.at(-1)).toEqual({
+      round: 1,
+      key: 'log.enemyRetreated',
+      params: { name: 'guard' },
+    });
+    expect(next.journal.at(-1)?.message).toEqual({
+      key: 'journal.enemyFled',
+      params: { name: 'guard' },
+    });
     expect(next.combat).toBeUndefined();
   });
 });
@@ -593,11 +620,13 @@ describe('enemy damage dice', () => {
     const next = combatAction(book, state, action);
     expect(next.stats.hp).toBe(20 - damage);
     expect(next.rng).toBe(rng.seed);
-    expect(next.combat?.log.at(-1)).toBe(
-      `Round 1: guard attack ${attack} vs 15: dealt ${damage} damage.`,
-    );
+    expect(next.combat?.log.at(-1)).toEqual({
+      round: 1,
+      key: 'log.enemyHit',
+      params: { name: 'guard', hit: attack, defense: 15, damage },
+    });
     const restored = checkSave(book, JSON.parse(JSON.stringify(state)));
-    if (!restored.ok) throw new Error(restored.reason);
+    if (!restored.ok) throw new Error(restored.reason.key);
     expect(combatAction(book, restored.state, action)).toEqual(next);
     // Forced 'min' is a fumble; forced 'max' crits and rolls 4d4-1.
     expect(combatAction(book, state, action, 'min').stats.hp).toBe(20);

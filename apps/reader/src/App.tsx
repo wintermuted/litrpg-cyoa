@@ -4,6 +4,7 @@ import books from 'virtual:books';
 import campaigns from 'virtual:campaigns';
 import stockEnemies from 'virtual:bestiary';
 import { CampaignView } from './ui/Campaign';
+import { Credits } from './ui/Credits';
 import { Library } from './ui/Library';
 import { Reader } from './ui/Reader';
 import { BattlerPage } from './ui/BattlerPage';
@@ -136,7 +137,8 @@ export function App() {
   const inBattler = inBattle || labRoute || editorRoute || /^#\/battler\/?(?:\?|$)/.test(hash);
   const inDailyDelve = /^#\/delve\/daily\/?(?:\?|$)/.test(hash);
   const inDelve = inDailyDelve || /^#\/delve\/?(?:\?|$)/.test(hash);
-  const inLibrary = !kidsShelf && !match && !campaignMatch && !inBattler && !inDelve;
+  const inCredits = /^#\/credits\/?(?:\?|$)/.test(hash);
+  const inLibrary = !kidsShelf && !match && !campaignMatch && !inBattler && !inDelve && !inCredits;
 
   useEffect(() => scrollContentToTop('instant'), [revision]);
 
@@ -173,7 +175,8 @@ export function App() {
                 </a>
                 <a
                   className="art-credits-link"
-                  href={`${import.meta.env.BASE_URL}art-credits.html`}
+                  href="#/credits"
+                  aria-current={inCredits ? 'page' : undefined}
                 >
                   {t('app.nav.credits')}
                 </a>
@@ -184,7 +187,9 @@ export function App() {
       )}
       <div id={CONTENT_ID} className="app-content" tabIndex={-1}>
         {!inBattle && <OfflineStatus />}
-        {editorRoute && debug ? (
+        {inCredits ? (
+          <Credits />
+        ) : editorRoute && debug ? (
           <EnemyEditor books={books} stockEnemies={stockEnemies} />
         ) : labRoute && debug ? (
           <BalanceLab books={books} stockEnemies={stockEnemies} />

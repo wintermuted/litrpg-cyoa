@@ -55,15 +55,19 @@ describe('sound cues', () => {
     hurt.combat = {
       ...fight.combat!,
       round: 1,
-      log: ['Round 1: Used Healing potion: restored 0 health.'],
+      log: [{ round: 1, key: 'log.itemHealed', params: { item: 'Healing potion', amount: 0 } }],
     };
     expect(deriveCues(fight, hurt, { kind: 'combat', action: 'item' })).toEqual(['heal', 'hurt']);
 
     const defeated: GameState = structuredClone(at('death'));
     defeated.scene.combatLog = [
-      'Round 1: Attack 3 vs 11: missed.',
-      'Round 1: Vault goblin attack 15 vs 13: dealt 2 damage.',
-      'Round 1: You were defeated.',
+      { round: 1, key: 'log.playerMiss', params: { hit: 3, defense: 11 } },
+      {
+        round: 1,
+        key: 'log.enemyHit',
+        params: { name: 'Vault goblin', hit: 15, defense: 13, damage: 2 },
+      },
+      { round: 1, key: 'log.playerDefeated' },
     ];
     expect(deriveCues(fight, defeated, { kind: 'combat', action: 'attack' })).toEqual([
       'miss',

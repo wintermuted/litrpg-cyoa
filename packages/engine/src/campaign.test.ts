@@ -415,7 +415,7 @@ describe('campaign saves', () => {
     expect(checkCampaignSave(campaign, books, null)).toMatchObject({ ok: false });
     expect(checkCampaignSave(campaign, books, { ...save, campaignSlug: 'other' })).toMatchObject({
       ok: false,
-      reason: expect.stringContaining('different campaign'),
+      reason: { key: 'campaignSave.differentCampaign', params: { campaign: 'other' } },
     });
     for (const damaged of [
       { ...save, adventures: { heist: { status: 'won' } } },
@@ -439,9 +439,17 @@ describe('campaign saves', () => {
     save.current.game.scene.passageId = 'missing';
     save.state.removed = true;
     const result = checkCampaignSave(campaign, books, save);
-    expect(result).toMatchObject({ ok: true, warning: expect.stringContaining('was updated') });
+    expect(result).toMatchObject({
+      ok: true,
+      warnings: [
+        { key: 'campaignSave.updated' },
+        {
+          key: 'campaignSave.adventureNotRestoredReason',
+          params: { reason: { key: 'save.missingPassage', params: { passage: 'missing' } } },
+        },
+      ],
+    });
     if (!result.ok) return;
-    expect(result.warning).toContain("passage 'missing' no longer exists");
     expect(result.save.current).toBeUndefined();
     expect(result.save.state).toEqual({ path: 'greedy', trust: 0 });
     expect(statuses(result.save)).toEqual(statuses(played));

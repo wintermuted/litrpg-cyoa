@@ -1,57 +1,110 @@
 import { animate } from 'motion';
 import confetti from 'canvas-confetti';
-import {
-  statusNames,
-  type CombatSide,
-  type ElementAffinity,
-  type EnemyAbility,
+import type {
+  CombatLogEntry,
+  CombatLogKey,
+  CombatLogLine,
+  CombatSide,
+  ElementAffinity,
+  EnemyAbility,
 } from '@litrpg-cyoa/engine';
+import i18n from '../i18n/config';
+import { currentFormatters } from '../i18n/formatters';
+import { statusName } from '../i18n/gameTerms';
 
-/** Matches a hit's damage, with an optional element and effectiveness note. */
-const DEALT = String.raw`dealt (\d+)(?: [a-z]+)? damage(?: \((super effective|resisted|immune)\))?\.$`;
-const affinityOf: Record<string, ElementAffinity> = {
-  'super effective': 'weak',
-  resisted: 'resist',
-  immune: 'immune',
-};
-/** The callout text shown over an enemy for each element affinity a hit triggered. */
-export const affinityCallouts: Record<ElementAffinity, string> = {
-  weak: 'Super effective!',
-  resist: 'Resisted',
-  immune: 'Immune',
-};
+/** An enemy ability that has a name of its own, rather than a status it inflicts. */
+type NamedAbility = Exclude<EnemyAbility['kind'], 'inflict'>;
 
-const enemyAbilityName: Record<Exclude<EnemyAbility['kind'], 'inflict'>, string> = {
-  heavy: 'Heavy attack',
-  enrage: 'Enrage',
-  heal: 'Self-heal',
-  flee: 'Enemy retreat',
-};
+/** Returns the callout shown over an enemy when a hit triggers an element affinity. */
+export function affinityCallout(affinity: ElementAffinity): string {
+  return i18n.t(`engine.effects.affinity.${affinity}`);
+}
 
-/**
- * Returns a short label for an enemy ability, such as "Heavy attack" or, for a status it
- * inflicts, the status with its chance per hit, duration in rounds and effect.
- */
-export function describeEnemyAbility(ability: EnemyAbility): string {
-  if (ability.kind !== 'inflict') return enemyAbilityName[ability.kind];
-  const { status, chance, rounds, amount } = ability;
-  const effect =
-    status === 'stun'
-      ? ''
-      : status === 'weakened'
-        ? `, −${amount} attack/damage`
-        : `, ${amount} damage/round`;
-  return `${statusNames[status]} (${Intl.NumberFormat('en', { style: 'percent', maximumSignificantDigits: 3 }).format(chance)} on hit, ${rounds} ${rounds === 1 ? 'round' : 'rounds'}${effect})`;
+/** Returns the name of an enemy ability that isn't a status, such as "Heavy attack". */
+function enemyAbilityName(kind: NamedAbility): string {
+  return i18n.t(`engine.effects.ability.${kind}`);
 }
 
 /**
- * Returns the ability label that a combat log message starts with, or `undefined` if the
- * message isn't an enemy using a heavy attack, enrage, self-heal or retreat.
- *
- * @param text - A log message with its `Round N: ` and target prefixes removed.
+ * Returns a short label for an enemy ability, such as "Heavy attack" or, for a status it
+ * inflicts, the status with its chance per hit, duration in rounds and effect, in the reader's
+ * language.
  */
-export function enemyAbilityMessage(text: string): string | undefined {
-  return Object.values(enemyAbilityName).find((label) => text.startsWith(`${label}: `));
+export function describeEnemyAbility(ability: EnemyAbility): string {
+  if (ability.kind !== 'inflict') return enemyAbilityName(ability.kind);
+  const { status, chance, rounds, amount } = ability;
+  const effect = status === 'stun' ? 'stun' : status === 'weakened' ? 'weakened' : 'damage';
+  return i18n.t(`engine.effects.inflict.${effect}`, {
+    status: statusName(i18n.t, status),
+    chance: currentFormatters().percent(chance, { maximumSignificantDigits: 3 }),
+    count: rounds,
+    amount: amount ?? 0,
+  });
+}
+
+/** The enemy ability each log key reports, for the keys that report one. */
+const ABILITY_KEYS: Partial<Record<CombatLogKey, NamedAbility>> = {
+  'log.enemyHeavyAttack': 'heavy',
+  'log.enemyWindsUp': 'heavy',
+  'log.enemyEnraged': 'enrage',
+  'log.enemyHealed': 'heal',
+  'log.enemyRetreated': 'flee',
+  'log.enemyRetreatedOthersRemain': 'flee',
+};
+
+/** The log keys of a status, skill or enemy ability message, which get the ability toast color. */
+const ABILITY_TONE_KEYS: ReadonlySet<CombatLogKey> = new Set<CombatLogKey>([
+  'log.playerPoisonDamage',
+  'log.playerBleedDamage',
+  'log.enemyPoisonDamage',
+  'log.enemyBleedDamage',
+  'log.regen',
+  'log.playerStunned',
+  'log.itemInflicted',
+  'log.itemBuffed',
+  'log.enemyStunned',
+  'log.enemyInflicted',
+  'log.skillHealed',
+  'log.skillUsed',
+  'log.skillBuffed',
+  'log.skillInflicted',
+  ...(Object.keys(ABILITY_KEYS) as CombatLogKey[]),
+]);
+
+/** The log keys of a critical hit, by the player or an enemy. */
+const CRITICAL_KEYS: ReadonlySet<CombatLogKey> = new Set<CombatLogKey>([
+  'log.playerCritical',
+  'log.playerCriticalElement',
+  'log.playerCriticalAffinity',
+  'log.enemyCritical',
+]);
+
+/** Returns whether a log line is a critical hit, by the player or an enemy. */
+const isCritical = (line: CombatLogEntry) => CRITICAL_KEYS.has(line.key);
+
+/** Returns whether a log line is a fumbled attack, by the player or an enemy. */
+const isFumble = (line: CombatLogEntry) =>
+  line.key === 'log.playerFumble' || line.key === 'log.enemyFumble';
+
+/**
+ * Returns the class, with a leading space, that colors a combat toast by what its log line
+ * describes: a super effective, critical, resisted, fumbled or ability message. Returns an
+ * empty string for other lines, including the English lines of older saves.
+ */
+export function combatLogTone(line: CombatLogLine): string {
+  if (typeof line === 'string' || line.round === undefined) return '';
+  const affinity = line.params?.affinity;
+  if (affinity === 'weak') return ' combat-toast-weak';
+  if (CRITICAL_KEYS.has(line.key)) return ' combat-toast-critical';
+  if (affinity === 'resist' || affinity === 'immune') return ' combat-toast-resist';
+  if (isFumble(line)) return ' combat-toast-fumble';
+  if (line.target === undefined && ABILITY_TONE_KEYS.has(line.key)) return ' combat-toast-ability';
+  return '';
+}
+
+/** Returns whether two combat log lines are the same line. */
+export function sameCombatLogLine(a: CombatLogLine, b: CombatLogLine): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
 /**
@@ -66,8 +119,8 @@ export function enemyAbilityMessage(text: string): string | undefined {
  * - `dodge`: an enemy missed the player, possibly by fumbling.
  * - `defend`: the player defended.
  * - `heal`: the player restored health with an item, regeneration or a skill.
- * - `status-damage`: poison or bleed hurt the player or an enemy.
- * - `enemy-ability`: an enemy used an ability, named by `label`.
+ * - `status-damage`: poison or bleed, named by `status`, hurt the player or an enemy.
+ * - `enemy-ability`: an enemy used the named `ability`.
  * - `enemy-retreat`: one enemy in a group retreated.
  * - `flee-failed`: the player failed to flee.
  * - `victory`: the fight was won, with the XP gained if any. `retreat` means the only
@@ -88,82 +141,138 @@ export type CombatEvent =
   | { kind: 'dodge'; fumble?: true }
   | { kind: 'defend' }
   | { kind: 'heal'; amount: number }
-  | { kind: 'status-damage'; side: CombatSide; amount: number; label: string; target?: number }
-  | { kind: 'enemy-ability'; label: string }
+  | {
+      kind: 'status-damage';
+      side: CombatSide;
+      amount: number;
+      status: 'poison' | 'bleed';
+      target?: number;
+    }
+  | { kind: 'enemy-ability'; ability: NamedAbility }
   | { kind: 'enemy-retreat'; target: number }
   | { kind: 'flee-failed' }
   | { kind: 'victory'; xp?: number; retreat?: true; group?: true }
   | { kind: 'defeat' }
   | { kind: 'fled' };
 
-/** Returns `{ critical: true }` when a log line's critical-hit marker matched, or `{}`. */
-const critical = (marker?: string) => (marker ? { critical: true as const } : {});
-/** Returns `{ fumble: true }` when a log line's fumble marker matched, or `{}`. */
-const fumble = (marker?: string) => (marker ? { fumble: true as const } : {});
+/** Returns a numeric log parameter, or `0` when it is missing. */
+const num = (entry: CombatLogEntry, name: string) => {
+  const value = entry.params?.[name];
+  return typeof value === 'number' ? value : 0;
+};
 
 /**
  * Returns the battle events described by new combat log lines, in the order they happened.
  *
- * Lines that don't start with `Round N: ` or don't describe an animated event are skipped.
+ * Lines without a round, such as the one that opens the fight, lines that don't describe an
+ * animated event and the English lines of older saves are skipped.
  */
-export function combatEvents(lines: readonly string[]): CombatEvent[] {
+export function combatEvents(lines: readonly CombatLogLine[]): CombatEvent[] {
   const events: CombatEvent[] = [];
   let gainedXp = 0;
   for (const line of lines) {
-    const round = /^Round \d+: (.*)$/.exec(line);
-    if (!round) continue;
-    const targetPrefix = /^Target (\d+) \(.*?\): (.*)$/.exec(round[1]);
-    const text = targetPrefix ? targetPrefix[2] : round[1];
-    const target = targetPrefix ? Number(targetPrefix[1]) - 1 : undefined;
-    const ability = enemyAbilityMessage(text);
-    let match: RegExpExecArray | null;
+    if (typeof line === 'string' || line.round === undefined) continue;
+    const { key, target } = line;
+    const at = target !== undefined ? { target } : {};
+    const ability = ABILITY_KEYS[key];
     if (ability) {
-      events.push({ kind: 'enemy-ability', label: ability });
-      if (ability === enemyAbilityName.flee) {
+      events.push({ kind: 'enemy-ability', ability });
+      if (ability === 'flee') {
         if (target === undefined) events.push({ kind: 'victory', retreat: true });
         else events.push({ kind: 'enemy-retreat', target });
       }
-    } else if ((match = /^Status: (You take|.+ takes) (\d+) (poison|bleed) damage\.$/.exec(text)))
-      events.push({
-        kind: 'status-damage',
-        side: match[1] === 'You take' ? 'player' : 'enemy',
-        amount: Number(match[2]),
-        label: match[3] === 'poison' ? statusNames.poison : statusNames.bleed,
-        ...(target !== undefined && match[1] !== 'You take' ? { target } : {}),
-      });
-    else if ((match = new RegExp(`^Attack -?\\d+ vs -?\\d+: (critical hit, )?${DEALT}`).exec(text)))
-      events.push({
-        kind: 'enemy-hit',
-        amount: Number(match[2]),
-        ...(target !== undefined ? { target } : {}),
-        ...critical(match[1]),
-        ...(match[3] ? { affinity: affinityOf[match[3]] } : {}),
-      });
-    else if ((match = /^Attack -?\d+ vs -?\d+: (fumble, )?missed\.$/.exec(text)))
-      events.push({
-        kind: 'player-miss',
-        ...(target !== undefined ? { target } : {}),
-        ...fumble(match[1]),
-      });
-    else if ((match = / attack -?\d+ vs -?\d+: (critical hit, )?dealt (\d+) damage\.$/.exec(text)))
-      events.push({ kind: 'player-hit', amount: Number(match[2]), ...critical(match[1]) });
-    else if ((match = / attack -?\d+ vs -?\d+: (fumble, )?missed\.$/.exec(text)))
-      events.push({ kind: 'dodge', ...fumble(match[1]) });
-    else if (text.startsWith('Defended:')) events.push({ kind: 'defend' });
-    else if (
-      (match = /^(?:Used .+:|Status: Regeneration|Skill: .+) restored (\d+) health\.$/.exec(text))
-    )
-      events.push({ kind: 'heal', amount: Number(match[1]) });
-    else if (/^Flee \d+ vs \d+: failed\.$/.test(text)) events.push({ kind: 'flee-failed' });
-    else if (/^Flee \d+ vs \d+: escaped\.$/.test(text)) events.push({ kind: 'fled' });
-    else if (text === 'You were defeated.') events.push({ kind: 'defeat' });
-    else if (text === 'All enemies defeated.' || text === 'All enemies defeated or retreated.')
-      events.push({ kind: 'victory', group: true, ...(gainedXp ? { xp: gainedXp } : {}) });
-    else if (target === undefined && text.startsWith('Defeated ')) events.push({ kind: 'victory' });
-    else if ((match = /^Gained (\d+) XP\.$/.exec(text))) {
-      gainedXp += Number(match[1]);
-      const victory = events.find((event) => event.kind === 'victory');
-      if (victory?.kind === 'victory') victory.xp = Number(match[1]);
+      continue;
+    }
+    switch (key) {
+      case 'log.playerPoisonDamage':
+      case 'log.playerBleedDamage':
+        events.push({
+          kind: 'status-damage',
+          side: 'player',
+          amount: num(line, 'damage'),
+          status: key === 'log.playerPoisonDamage' ? 'poison' : 'bleed',
+        });
+        break;
+      case 'log.enemyPoisonDamage':
+      case 'log.enemyBleedDamage':
+        events.push({
+          kind: 'status-damage',
+          side: 'enemy',
+          amount: num(line, 'damage'),
+          status: key === 'log.enemyPoisonDamage' ? 'poison' : 'bleed',
+          ...at,
+        });
+        break;
+      case 'log.playerHit':
+      case 'log.playerHitElement':
+      case 'log.playerHitAffinity':
+      case 'log.playerCritical':
+      case 'log.playerCriticalElement':
+      case 'log.playerCriticalAffinity': {
+        const affinity = line.params?.affinity;
+        events.push({
+          kind: 'enemy-hit',
+          amount: num(line, 'damage'),
+          ...at,
+          ...(isCritical(line) ? { critical: true as const } : {}),
+          ...(typeof affinity === 'string' ? { affinity: affinity as ElementAffinity } : {}),
+        });
+        break;
+      }
+      case 'log.playerMiss':
+      case 'log.playerFumble':
+        events.push({
+          kind: 'player-miss',
+          ...at,
+          ...(key === 'log.playerFumble' ? { fumble: true as const } : {}),
+        });
+        break;
+      case 'log.enemyHit':
+      case 'log.enemyCritical':
+        events.push({
+          kind: 'player-hit',
+          amount: num(line, 'damage'),
+          ...(key === 'log.enemyCritical' ? { critical: true as const } : {}),
+        });
+        break;
+      case 'log.enemyMiss':
+      case 'log.enemyFumble':
+        events.push({
+          kind: 'dodge',
+          ...(key === 'log.enemyFumble' ? { fumble: true as const } : {}),
+        });
+        break;
+      case 'log.defended':
+        events.push({ kind: 'defend' });
+        break;
+      case 'log.itemHealed':
+      case 'log.regen':
+      case 'log.skillHealed':
+        events.push({ kind: 'heal', amount: num(line, 'amount') });
+        break;
+      case 'log.fleeFailed':
+        events.push({ kind: 'flee-failed' });
+        break;
+      case 'log.fleeEscaped':
+        events.push({ kind: 'fled' });
+        break;
+      case 'log.playerDefeated':
+        events.push({ kind: 'defeat' });
+        break;
+      case 'log.allDefeated':
+      case 'log.allDefeatedOrRetreated':
+        events.push({ kind: 'victory', group: true, ...(gainedXp ? { xp: gainedXp } : {}) });
+        break;
+      case 'log.enemyDefeated':
+        if (target === undefined) events.push({ kind: 'victory' });
+        break;
+      case 'log.gainedXp': {
+        const xp = num(line, 'xp');
+        gainedXp += xp;
+        const victory = events.find((event) => event.kind === 'victory');
+        if (victory?.kind === 'victory') victory.xp = xp;
+        break;
+      }
     }
   }
   return events;
@@ -342,6 +451,9 @@ export function playCombatEffects(
   lastEnemy?: Spot,
 ) {
   if (prefersReducedMotion()) return;
+  const { t } = i18n;
+  const { number } = currentFormatters();
+  const damageText = (amount: number) => t('engine.effects.damage', { amount: number(amount) });
   events.forEach((event, index) => {
     const delay = index * STEP_MS;
     const target =
@@ -361,18 +473,18 @@ export function playCombatEffects(
       case 'enemy-hit':
         if (!enemySpot) break;
         burst(layer, 'combat-fx-slash', enemySpot, delay);
-        float(layer, 'combat-fx-damage', enemySpot, `−${event.amount}`, delay + 80);
+        float(layer, 'combat-fx-damage', enemySpot, damageText(event.amount), delay + 80);
         if (event.affinity)
           float(
             layer,
             `combat-fx-affinity combat-fx-${event.affinity}`,
             enemySpot,
-            affinityCallouts[event.affinity],
+            affinityCallout(event.affinity),
             delay + (event.critical ? 320 : 200),
           );
         if (event.critical) {
           flash(layer, 'combat-fx-critical-flash', delay);
-          float(layer, 'combat-fx-critical', enemySpot, 'Critical!', delay + 200);
+          float(layer, 'combat-fx-critical', enemySpot, t('engine.effects.critical'), delay + 200);
         }
         if (enemy) {
           shake(enemy, delay + 60, event.critical ? 18 : 10);
@@ -385,7 +497,13 @@ export function playCombatEffects(
         break;
       case 'player-miss':
         if (!enemySpot) break;
-        float(layer, 'combat-fx-miss', enemySpot, event.fumble ? 'Fumble' : 'Miss', delay);
+        float(
+          layer,
+          'combat-fx-miss',
+          enemySpot,
+          event.fumble ? t('engine.effects.fumble') : t('engine.effects.miss'),
+          delay,
+        );
         if (enemy)
           animate(
             enemy,
@@ -396,44 +514,61 @@ export function playCombatEffects(
       case 'player-hit':
         flash(layer, 'combat-fx-hurt', delay);
         shake(document.querySelector('.combat-arena'), delay, event.critical ? 16 : 8);
-        float(layer, 'combat-fx-damage', playerSpot, `−${event.amount}`, delay + 60);
+        float(layer, 'combat-fx-damage', playerSpot, damageText(event.amount), delay + 60);
         if (event.critical)
-          float(layer, 'combat-fx-critical', playerSpot, 'Critical!', delay + 200);
+          float(layer, 'combat-fx-critical', playerSpot, t('engine.effects.critical'), delay + 200);
         break;
       case 'dodge':
         float(
           layer,
           'combat-fx-miss',
           playerSpot,
-          event.fumble ? 'Enemy fumbled' : 'Dodged',
+          event.fumble ? t('engine.effects.enemyFumbled') : t('engine.effects.dodged'),
           delay,
         );
         break;
       case 'defend':
         burst(layer, 'combat-fx-shield', playerSpot, delay);
-        float(layer, 'combat-fx-guard', playerSpot, 'Guard', delay);
+        float(layer, 'combat-fx-guard', playerSpot, t('engine.effects.guard'), delay);
         break;
       case 'heal':
         burst(layer, 'combat-fx-heal-ring', playerSpot, delay);
-        float(layer, 'combat-fx-heal', playerSpot, `+${event.amount}`, delay);
+        float(
+          layer,
+          'combat-fx-heal',
+          playerSpot,
+          t('engine.effects.heal', { amount: number(event.amount) }),
+          delay,
+        );
         break;
       case 'enemy-ability':
-        if (enemySpot) float(layer, 'combat-fx-guard', enemySpot, event.label, delay);
+        if (enemySpot)
+          float(layer, 'combat-fx-guard', enemySpot, enemyAbilityName(event.ability), delay);
         break;
       case 'status-damage': {
         const spot = event.side === 'player' ? playerSpot : enemySpot;
-        if (spot) float(layer, 'combat-fx-damage', spot, `${event.label} −${event.amount}`, delay);
+        if (spot)
+          float(
+            layer,
+            'combat-fx-damage',
+            spot,
+            t('engine.effects.statusDamage', {
+              status: statusName(t, event.status),
+              amount: number(event.amount),
+            }),
+            delay,
+          );
         break;
       }
       case 'flee-failed':
-        float(layer, 'combat-fx-miss', playerSpot, "Can't escape", delay);
+        float(layer, 'combat-fx-miss', playerSpot, t('engine.effects.cantEscape'), delay);
         break;
       case 'fled':
-        banner(layer, 'combat-fx-fled', 'Escaped', delay);
+        banner(layer, 'combat-fx-fled', t('engine.effects.escaped'), delay);
         break;
       case 'defeat':
         flash(layer, 'combat-fx-hurt', delay);
-        banner(layer, 'combat-fx-defeat', 'Defeated', delay + 150);
+        banner(layer, 'combat-fx-defeat', t('engine.effects.defeated'), delay + 150);
         break;
       case 'victory': {
         // Knockout once the health bar has drained: a hit flash, then the enemy slumps and fades.
@@ -445,7 +580,8 @@ export function playCombatEffects(
               { x: [0, 60], opacity: [1, 0.2] },
               { duration: 0.9, delay: knockout / 1000, ease: EASE_OUT },
             );
-          if (enemySpot) float(layer, 'combat-fx-ko', enemySpot, 'Retreated', knockout + 200);
+          if (enemySpot)
+            float(layer, 'combat-fx-ko', enemySpot, t('engine.effects.retreated'), knockout + 200);
         } else if (!event.group && enemy)
           animate(
             enemy.closest('header') ?? enemy,
@@ -463,13 +599,19 @@ export function playCombatEffects(
           );
         if (enemySpot && !event.retreat && !event.group) {
           burst(layer, 'combat-fx-ko-ring', enemySpot, knockout + 120);
-          float(layer, 'combat-fx-ko', enemySpot, 'Knocked out', knockout + 200);
+          float(layer, 'combat-fx-ko', enemySpot, t('engine.effects.knockedOut'), knockout + 200);
         }
         const celebrate = knockout + 800;
-        banner(layer, 'combat-fx-victory', 'Victory', celebrate);
+        banner(layer, 'combat-fx-victory', t('engine.effects.victory'), celebrate);
         if (event.xp) {
           const at = { x: window.innerWidth / 2, y: window.innerHeight * 0.4 + 56 };
-          float(layer, 'combat-fx-xp', at, `+${event.xp} XP`, celebrate + 400);
+          float(
+            layer,
+            'combat-fx-xp',
+            at,
+            t('engine.effects.xp', { xp: number(event.xp) }),
+            celebrate + 400,
+          );
         }
         window.setTimeout(
           () =>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { marked } from 'marked';
+import { Trans, useTranslation } from 'react-i18next';
 import {
   checkSave,
   choose,
@@ -36,6 +37,9 @@ import type { AudioPlayer } from '../audio/player';
 import { deriveCues, musicFor, type Move } from '../audio/cues';
 import { scrollContentToTop } from './layout';
 import { DEFAULT_KIDS_SKILL_LEVEL, type KidsSkillLevel } from './kidsSettings';
+import i18n from '../i18n/config';
+import { useFormatters } from '../i18n/formatters';
+import { engineMessageText, errorText } from '../i18n/engineMessages';
 import {
   AUTOSAVE,
   AUTOSAVE_BACKUP,
@@ -48,6 +52,15 @@ import {
   restoreUndo,
   writeSave,
 } from './storage';
+
+/** The decorative icon on the link back to the campaign hub. */
+const CAMPAIGN_ICON = '🗺️';
+/** The decorative icon on the Saves button. */
+const SAVES_ICON = '💾';
+/** The decorative icon before a check's label. */
+const CHECK_ICON = '🎲';
+/** The decorative icon before a locked choice. */
+const LOCK_ICON = '🔒';
 
 /**
  * Returns the game to open a book with: the save in the chosen slot or the autosave, or a new
@@ -86,27 +99,33 @@ function initialState(
     if (!saved) {
       return slot === AUTOSAVE
         ? start()
-        : { ...start(), preserveAutosave: true, notice: 'That save slot is no longer available.' };
+        : {
+            ...start(),
+            preserveAutosave: true,
+            notice: i18n.t('reader.notices.slotUnavailable'),
+          };
     }
     const result = checkSave(book, saved.state);
     if (result.ok)
       return {
         state: result.state,
-        notice: result.warning,
+        notice: result.warning && engineMessageText(i18n.t, result.warning),
         history: slot === AUTOSAVE ? restoreUndo(book, saved.undo) : [],
       };
     if (!kids) writeSave(book.slug, AUTOSAVE_BACKUP, saved.state);
     return {
       ...start(),
       preserveAutosave: true,
-      notice: `Your previous run couldn't be restored. Its save is preserved as a backup until you make a move. ${result.reason}`,
+      notice: i18n.t('engine.notices.restoreFailed', {
+        reason: engineMessageText(i18n.t, result.reason),
+      }),
     };
   } catch (error) {
     if (saved && !kids) writeSave(book.slug, AUTOSAVE_BACKUP, saved.state);
     return {
       state: null,
       preserveAutosave: true,
-      notice: `This book couldn't be started: ${error instanceof Error ? error.message : String(error)}`,
+      notice: i18n.t('engine.notices.startFailed', { reason: errorText(i18n.t, error) }),
     };
   }
 }
@@ -137,7 +156,8 @@ export interface CampaignPlay {
  * reached, and plays music and sound cues through `audio` when given. `resumeSlot` picks the
  * save slot to resume, except in kids' books, and `startNew` starts over; both are ignored in
  * campaigns and when the URL holds a seeded run. `reducedMotion` turns off typewriter text
- * and smooth scrolling.
+ * and smooth scrolling. Story text, choices and endings are marked as English, which books are
+ * written in, whatever language the reader shows.
  */
 export function Reader({
   book,
@@ -161,6 +181,8 @@ export function Reader({
   /** Current adult-selected level for kids content; it is not part of the saved run. */
   skillLevel?: KidsSkillLevel;
 }) {
+  const { t } = useTranslation();
+  const formatters = useFormatters();
   const kids = book.audience === 'kids';
   const debug = !kids && new URLSearchParams(window.location.search).has('debug');
   const [linkedRun] = useState<ReturnType<typeof readSeededRun>>(() =>
@@ -183,10 +205,10 @@ export function Reader({
   const storageNotice = campaign ? campaignNotice : autosaveNotice;
   const exitHref = campaign?.hubHref ?? (kids ? '#/kids' : '#/');
   const exitLabel = campaign
-    ? 'Back to the campaign'
+    ? t('reader.exit.campaign')
     : kids
-      ? "Back to Kids' Adventures"
-      : 'Back to the library';
+      ? t('reader.exit.kids')
+      : t('reader.exit.library');
   const [showSeededRun, setShowSeededRun] = useState(linkedRun.kind !== 'none');
   useEffect(() => {
     if (linkedRun.kind === 'none' && (resumeSlot || startNew)) {
@@ -248,8 +270,8 @@ export function Reader({
   }, [choosingOrigin]);
 
   useEffect(() => {
-    document.title = `${book.title} · Lit RPG Adventures`;
-  }, [book.title]);
+    document.title = t('reader.title', { title: book.title });
+  }, [book.title, t]);
 
   const track = musicFor(book, state);
   useEffect(() => {
@@ -312,7 +334,7 @@ export function Reader({
       const next = fn();
       go(next, typeof options === 'function' ? options(next) : options, move);
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : String(e));
+      setNotice(errorText(t, e));
     }
   };
   const undo = () => {
@@ -359,19 +381,22 @@ export function Reader({
     <div className="ending-collection">
       <details>
         <summary>
-          Endings{' '}
+          {t('reader.endings.heading')}{' '}
           <span className="muted">
-            {discovered.length} of {book.endings.length} discovered
+            {t('reader.endings.discovered', {
+              discovered: formatters.number(discovered.length),
+              total: formatters.number(book.endings.length),
+            })}
           </span>
         </summary>
         {discovered.length > 0 ? (
-          <ul>
+          <ul lang="en" translate="no">
             {discovered.map((entry) => (
               <li key={entry.passage}>{entry.title}</li>
             ))}
           </ul>
         ) : (
-          <p className="muted">No endings discovered yet.</p>
+          <p className="muted">{t('reader.endings.none')}</p>
         )}
       </details>
       {collection.error && (
@@ -385,7 +410,9 @@ export function Reader({
   if (showSeededRun) {
     return (
       <main className="empty">
-        <h1>{book.title}</h1>
+        <h1 lang="en" translate="no">
+          {book.title}
+        </h1>
         {notice && <p role="alert">{notice}</p>}
         <SeededRunForm
           book={book}
@@ -411,10 +438,12 @@ export function Reader({
     return (
       <main className="empty origins">
         <div className="toolbar">
-          <h1>{book.title}</h1>
+          <h1 lang="en" translate="no">
+            {book.title}
+          </h1>
           {!kids && (
             <button className="ghost" onClick={() => setShowSaves(true)}>
-              Saves
+              {t('reader.toolbar.saves')}
             </button>
           )}
         </div>
@@ -424,13 +453,13 @@ export function Reader({
           </p>
         )}
         <h2 tabIndex={-1} ref={originHeading}>
-          Choose an origin
+          {t('reader.origins.heading')}
         </h2>
         {!kids && (
           <>
-            <p>Your background determines your starting stats and what you bring.</p>
+            <p>{t('reader.origins.intro')}</p>
             <button className="ghost" onClick={() => setShowSeededRun(true)}>
-              Start from seed
+              {t('reader.origins.startFromSeed')}
             </button>
           </>
         )}
@@ -438,20 +467,34 @@ export function Reader({
           {book.origins.map((origin) => {
             const startingStats = book.stats
               .filter((stat) => !stat.hidden && Object.hasOwn(origin.stats, stat.id))
-              .map((stat) => `${stat.name} ${origin.stats[stat.id]}`);
+              .map((stat) =>
+                t('reader.origins.stat', {
+                  name: stat.name,
+                  value: formatters.number(origin.stats[stat.id]),
+                }),
+              );
             const startingItems = book.items
               .filter((item) => Object.hasOwn(origin.inventory, item.id))
-              .map((item) => `${item.name} ×${origin.inventory[item.id]}`);
+              .map((item) =>
+                t('reader.origins.item', {
+                  name: item.name,
+                  quantity: formatters.number(origin.inventory[item.id]),
+                }),
+              );
             const changes = [...startingStats, ...startingItems].join(' · ');
             return (
               <li key={origin.id}>
                 <div>
-                  <h3>{origin.name}</h3>
-                  <p>{origin.description}</p>
+                  <h3 lang="en" translate="no">
+                    {origin.name}
+                  </h3>
+                  <p lang="en" translate="no">
+                    {origin.description}
+                  </p>
                   {!kids && changes && <p className="muted">{changes}</p>}
                 </div>
                 <button
-                  aria-label={`Begin as ${origin.name}`}
+                  aria-label={t('reader.origins.beginAs', { name: origin.name })}
                   onClick={() =>
                     attempt(() => newGame(book, undefined, origin.id), {
                       resetLevelUpDeferral: true,
@@ -459,7 +502,7 @@ export function Reader({
                     })
                   }
                 >
-                  Begin
+                  {t('reader.origins.begin')}
                 </button>
               </li>
             );
@@ -467,7 +510,7 @@ export function Reader({
         </ul>
         {state ? (
           <button className="ghost" onClick={() => setChoosingOrigin(false)}>
-            Return to current run
+            {t('reader.origins.returnToRun')}
           </button>
         ) : (
           <a className="button ghost" href={exitHref}>
@@ -483,14 +526,18 @@ export function Reader({
   if (!state) {
     return (
       <main className="empty">
-        <h1>{book.title} couldn't be started</h1>
+        <h1>
+          <Trans
+            i18nKey="reader.failed.heading"
+            values={{ title: book.title }}
+            components={{ content: <span lang="en" translate="no" /> }}
+          />
+        </h1>
         <p className="notice" role="alert">
           {notice}
         </p>
         <p>
-          {campaign
-            ? 'Your campaign progress was not changed.'
-            : 'Your existing autosave was not changed.'}
+          {campaign ? t('reader.failed.campaignUnchanged') : t('reader.failed.autosaveUnchanged')}
         </p>
         <a className="button ghost" href={exitHref}>
           {exitLabel}
@@ -507,19 +554,24 @@ export function Reader({
     >
       <main className="story">
         <div className="toolbar">
-          <h1>{book.title}</h1>
+          <h1 lang="en" translate="no">
+            {book.title}
+          </h1>
           <div className="toolbar-actions">
             <button
               className="ghost"
               onClick={undo}
               disabled={!history.length}
-              title="Undo your last move"
+              title={t('reader.toolbar.undoTitle')}
             >
-              ↶ Undo
+              {t('reader.toolbar.undo')}
             </button>
             {campaign ? (
               <a className="button ghost" href={campaign.hubHref}>
-                🗺️ {campaign.title}
+                {CAMPAIGN_ICON}{' '}
+                <span lang="en" translate="no">
+                  {campaign.title}
+                </span>
               </a>
             ) : kids ? (
               <a className="button ghost" href={exitHref}>
@@ -530,12 +582,12 @@ export function Reader({
                 <button
                   className="ghost"
                   onClick={startNewRun}
-                  title="Start over (clears undo history)"
+                  title={t('reader.toolbar.restartTitle')}
                 >
-                  ⟲ Restart
+                  {t('reader.toolbar.restart')}
                 </button>
                 <button className="ghost" onClick={() => setShowSaves(true)}>
-                  💾 Saves
+                  {SAVES_ICON} {t('reader.toolbar.saves')}
                 </button>
               </>
             )}
@@ -615,17 +667,22 @@ export function Reader({
           <>
             {kids && (
               <ReadAloudButton text={passageSpeech} className="read-aloud-passage">
-                Read to me
+                {t('reader.passage.readToMe')}
               </ReadAloudButton>
             )}
-            <article className="passage" dangerouslySetInnerHTML={{ __html: html }} />
+            <article
+              className="passage"
+              lang="en"
+              translate="no"
+              dangerouslySetInnerHTML={{ __html: html }}
+            />
           </>
         ) : (
           <Typewriter html={html} skip={textRevealed} onDone={finishTyping} />
         )}
         {!finale && !textRevealed && (
           <button className="ghost skip-typing" onClick={finishTyping}>
-            Show full text
+            {t('reader.passage.showFullText')}
           </button>
         )}
 
@@ -688,7 +745,9 @@ export function Reader({
                           })
                         }
                       >
-                        <span>🎲 {c.label}</span>
+                        <span>
+                          {CHECK_ICON} {c.label ?? t('engine.check.roll', { source: c.source })}
+                        </span>
                         <span className="hint">{c.source}</span>
                       </button>
                     </li>
@@ -703,11 +762,17 @@ export function Reader({
                         }
                       >
                         <span>
-                          {c.locked && <span aria-label="Locked">🔒 </span>}
-                          {c.text}
+                          {c.locked && (
+                            <span aria-label={t('reader.choices.locked')}>{LOCK_ICON} </span>
+                          )}
+                          <span lang="en" translate="no">
+                            {c.text}
+                          </span>
                         </span>
                         {c.locked && c.requirement && (
-                          <span className="hint">Requires {c.requirement}</span>
+                          <span className="hint">
+                            {t('reader.choices.requires', { requirement: c.requirement })}
+                          </span>
                         )}
                       </button>
                     </li>
@@ -717,22 +782,25 @@ export function Reader({
 
             {!showLevelUp && scene.ending && (
               <div className="ending">
-                <h2>{ending?.title ?? 'The End'}</h2>
+                {ending?.title ? (
+                  <h2 lang="en" translate="no">
+                    {ending.title}
+                  </h2>
+                ) : (
+                  <h2>{t('reader.endings.theEnd')}</h2>
+                )}
                 {campaign ? (
                   <>
-                    <p className="muted">
-                      Continuing records this ending in the campaign. Undo is still available until
-                      you do.
-                    </p>
+                    <p className="muted">{t('reader.endings.campaignNote')}</p>
                     <div className="toolbar-actions">
                       <button onClick={() => campaign.onFinish(state)}>
-                        Continue the campaign
+                        {t('reader.endings.continueCampaign')}
                       </button>
                     </div>
                   </>
                 ) : (
                   <div className="toolbar-actions">
-                    <button onClick={startNewRun}>Play again</button>
+                    <button onClick={startNewRun}>{t('reader.endings.playAgain')}</button>
                     <a className="button ghost" href={exitHref}>
                       {exitLabel}
                     </a>

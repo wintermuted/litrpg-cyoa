@@ -1,2 +1,50 @@
 /** English text for delves and daily delves. */
-export default {} as const;
+export default {
+  documentTitle: '{{mode}} · Lit RPG Adventures',
+  mode: {
+    delve: 'Delve',
+    daily: 'Daily Delve',
+  },
+  heading: {
+    cleared: '{{mode}} cleared',
+    defeated: '{{mode}} ended in defeat',
+    floor: '{{mode}}: Floor {{depth}} of {{floors}}',
+  },
+  backToBattler: 'Back to Battler',
+  challengeDate: 'Challenge date: {{date}} (UTC)',
+  seed: 'Seed {{seed}}',
+  copyLink: 'Copy link',
+  copied: 'Delve link copied.',
+  copyFailed: 'Could not copy the link. Open the seed link to copy it from the address bar.',
+  intro: 'Choose your way through five seeded floors, then defeat the depths guardian.',
+  invalidSeed: 'Use a seed between {{min}} and {{max}}.',
+  resume: 'Resume saved run',
+  viewLast: 'View last run',
+  unavailable: '{{mode}} is unavailable without stock enemies.',
+  startDaily: 'Start daily challenge',
+  replaceWarning: 'Starting this seed replaces the run saved in this browser.',
+  replace: 'Replace saved run',
+  startRun: 'Start run',
+  newSeed: 'New random seed',
+  runLabel: '{{mode}} run',
+  status: 'Health: {{hp}}/{{max}} · Gold: {{gold}} · Potions: {{potions}}',
+  summary: 'Depth reached: {{depth}} · Enemies defeated: {{enemies}} · Gold found: {{gold}}',
+  retryDaily: 'Retry daily challenge',
+  startToday: "Start today's challenge",
+  replaySeed: 'Replay seed',
+  drinkPotion: 'Drink a healing potion',
+  differentSeed: 'Try a different seed',
+  records: {
+    label: 'Delve records',
+    heading: 'Delve records',
+    dailyLabel: 'Daily Delve personal best',
+    dailyHeading: 'Personal best',
+    totals: '{{runs}} finished · {{cleared}} cleared',
+    best: 'Best: Floor {{depth}} · {{enemies}} enemies defeated · {{gold}} gold found',
+    bestCleared:
+      'Best: Cleared · Floor {{depth}} · {{enemies}} enemies defeated · {{gold}} gold found',
+    bestWithSeed:
+      'Best: Floor {{depth}} · {{enemies}} enemies defeated · {{gold}} gold found · <seed>Seed {{seed}}</seed>',
+    noAttempts: 'No finished attempts for this challenge yet.',
+  },
+} as const;

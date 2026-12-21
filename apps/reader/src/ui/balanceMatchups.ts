@@ -6,6 +6,8 @@ import {
   type EnemyDef,
   type StockEnemy,
 } from '@litrpg-cyoa/engine';
+import type { TFunction } from 'i18next';
+import i18n from '../i18n/config';
 import { stockFightHref, storyFightHref } from './fightLinks';
 import { estimatePracticeOdds, practiceBook, STOCK_CHARACTER } from './practiceBattle';
 
@@ -17,7 +19,8 @@ export const EASY_WIN_PERCENT = 98;
 export const IMPOSSIBLE_WIN_PERCENT = 5;
 
 /**
- * Returns the balance warning for a matchup's win rate.
+ * Returns the balance warning for a matchup's win rate, as an identifier that styles hook onto.
+ * Show it with {@link BALANCE_FLAG_KEYS}.
  *
  * @param winPercent - The estimated win rate, from `0` to `100`.
  * @returns `'Too easy'`, `'Near-impossible'`, or `undefined` when the win rate is in between.
@@ -26,6 +29,12 @@ export function balanceFlag(winPercent: number) {
   if (winPercent >= EASY_WIN_PERCENT) return 'Too easy';
   if (winPercent <= IMPOSSIBLE_WIN_PERCENT) return 'Near-impossible';
 }
+
+/** The catalog keys of the text shown for each {@link balanceFlag} identifier. */
+export const BALANCE_FLAG_KEYS = {
+  'Too easy': 'battler.lab.flag.easy',
+  'Near-impossible': 'battler.lab.flag.impossible',
+} as const;
 
 /** One practice fight measured by the Balance lab: an enemy against a character. */
 export type Matchup = {
@@ -47,19 +56,26 @@ export type Matchup = {
  * @param stockEnemies - The stock bestiary.
  * @param storyLevel - The level to rescale stock-based story enemies to. Leave it out to keep
  *   their authored levels. Inline story enemies always keep their authored stats.
+ * @param t - The translation function for the stock table's title, the level column headings
+ *   and the default character's column heading. Defaults to the current language.
+ * @returns The tables. `contentTitle` and `contentColumns` say whether a table's title and
+ *   column headings are names from a book, which stay in the book's language.
  */
 export function balanceGroups(
   books: readonly BookDef[],
   stockEnemies: readonly StockEnemy[],
   storyLevel?: number,
+  t: TFunction = i18n.t,
 ) {
   const levels = Array.from({ length: MAX_ENEMY_LEVEL }, (_, i) => i + 1);
   const templates = new Map(stockEnemies.map((stock) => [stock.id, stock]));
   return [
     {
       id: 'stock',
-      title: 'Stock bestiary',
-      columns: levels.map((level) => `Lv ${level}`),
+      title: t('battler.lab.stockTitle'),
+      contentTitle: false,
+      columns: levels.map((level) => t('battler.lab.levelColumn', { level })),
+      contentColumns: false,
       rows: stockEnemies.map((stock) => ({
         id: stock.id,
         name: stock.name,
@@ -75,11 +91,13 @@ export function balanceGroups(
       .map((book) => {
         const origins = book.origins?.length
           ? book.origins
-          : [{ id: undefined, name: 'Default character' }];
+          : [{ id: undefined, name: t('battler.lab.defaultCharacter') }];
         return {
           id: `book:${book.slug}`,
           title: book.title,
+          contentTitle: true,
           columns: origins.map((origin) => origin.name),
+          contentColumns: Boolean(book.origins?.length),
           rows: book.enemies.map((enemy) => {
             const template = enemy.stockId ? templates.get(enemy.stockId) : undefined;
             const level = template ? storyLevel : undefined;

@@ -3,6 +3,7 @@ import battler from './en/battler';
 import campaign from './en/campaign';
 import character from './en/character';
 import combat from './en/combat';
+import credits from './en/credits';
 import delve from './en/delve';
 import engine from './en/engine';
 import library from './en/library';
@@ -24,6 +25,7 @@ const en = {
   delve,
   campaign,
   engine,
+  credits,
 } as const;
 
 /**

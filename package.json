@@ -16,6 +16,7 @@
     "typecheck": "nx run-many -t typecheck",
     "lint": "nx run-many -t lint",
     "test:a11y": "nx run reader:a11y",
+    "test:pseudo-locale": "nx run reader:pseudo-locale",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check ."
   },

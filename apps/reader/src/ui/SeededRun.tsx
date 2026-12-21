@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import type { BookDef, GameState } from '@litrpg-cyoa/engine';
 import { runLink, validateSeededRun, type SeededRunInput } from './seededRuns';
 import { FooterPopover } from './FooterPopover';
@@ -19,36 +20,44 @@ export function RunIdentity({
   /** Called when the user chooses to start a run from a seed. */
   onEnterSeed: () => void;
 }) {
+  const { t } = useTranslation();
   const [message, setMessage] = useState('');
   const link = runLink(book, state, window.location.href);
   const copy = async () => {
     if (!link) return;
     try {
       await navigator.clipboard.writeText(link);
-      setMessage('Run link copied. Replay the same choices for the same rolls.');
+      setMessage(t('battler.seededRun.copied'));
     } catch {
-      setMessage('Could not copy the link. Select and copy the run link below.');
+      setMessage(t('battler.seededRun.copyFailed'));
     }
   };
-  const originName =
-    book.origins?.find((origin) => origin.id === state.player.origin)?.name ??
-    'Default (no origin)';
+  const bookOrigin = book.origins?.find((origin) => origin.id === state.player.origin)?.name;
+  const originName = bookOrigin ?? t('battler.seededRun.defaultOrigin');
   return (
     <FooterPopover
       id="run-identity"
-      title="Run"
-      status={`Seed ${state.runSeed ?? 'unavailable'} · ${originName}`}
-      label="Run seed and sharing"
+      title={t('battler.seededRun.title')}
+      status={t('battler.seededRun.status', {
+        seed: state.runSeed ?? t('battler.seededRun.seedUnavailableShort'),
+        origin: originName,
+      })}
+      label={t('battler.seededRun.label')}
       className="run-identity"
     >
       <p>
-        <strong>Seed:</strong> {state.runSeed ?? 'Unavailable for this older save'}
-        {' · '}
-        <strong>Origin:</strong> {originName}
+        <Trans
+          i18nKey={bookOrigin ? 'battler.seededRun.identity' : 'battler.seededRun.identityDefault'}
+          values={{
+            seed: state.runSeed ?? t('battler.seededRun.seedUnavailable'),
+            origin: originName,
+          }}
+          components={{ strong: <strong />, content: <span lang="en" translate="no" /> }}
+        />
       </p>
       <div className="toolbar-actions">
         <button className="ghost" disabled={!link} onClick={copy}>
-          Copy run link
+          {t('battler.seededRun.copy')}
         </button>
         <button
           className="ghost"
@@ -56,7 +65,7 @@ export function RunIdentity({
           popovertargetaction="hide"
           onClick={onEnterSeed}
         >
-          Start from seed
+          {t('battler.seededRun.startFromSeed')}
         </button>
       </div>
       {message && (
@@ -64,7 +73,7 @@ export function RunIdentity({
           <p>{message}</p>
           {link && (
             <label>
-              Run link
+              {t('battler.seededRun.link')}
               <input readOnly value={link} onFocus={(event) => event.target.select()} />
             </label>
           )}
@@ -94,6 +103,7 @@ export function SeededRunForm({
   /** Called when the user cancels. */
   onCancel: () => void;
 }) {
+  const { t } = useTranslation();
   const [seed, setSeed] = useState(input.kind === 'valid' ? String(input.run.seed) : '');
   const [origin, setOrigin] = useState(input.kind === 'valid' ? (input.run.origin ?? '') : '');
   const [error, setError] = useState(input.kind === 'invalid' ? input.error : '');
@@ -102,32 +112,25 @@ export function SeededRunForm({
   return (
     <form
       className="seeded-run"
-      aria-label="Start a seeded run"
+      aria-label={t('battler.seededRun.formLabel')}
       onSubmit={(event) => {
         event.preventDefault();
         const result = validateSeededRun(book, seed, origin);
         if (result.kind !== 'valid') {
-          setError(result.kind === 'invalid' ? result.error : 'Enter a seed.');
+          setError(result.kind === 'invalid' ? result.error : t('battler.seededRun.errors.empty'));
           return;
         }
-        if (
-          window.confirm(
-            `Start a new run with seed ${result.run.seed}? This replaces this book's autosave. Manual save slots and discovered endings are kept.`,
-          )
-        )
+        if (window.confirm(t('battler.seededRun.confirm', { seed: result.run.seed })))
           onStart(result.run.seed, result.run.origin);
       }}
     >
       <h2 ref={heading} tabIndex={-1}>
-        Start from seed
+        {t('battler.seededRun.startFromSeed')}
       </h2>
-      <p>
-        A seed starts a new adventure, not a saved position. The same book version, origin and
-        choices produce the same rolls.
-      </p>
-      <p>Your current run and autosave stay unchanged until you confirm a new run.</p>
+      <p>{t('battler.seededRun.intro')}</p>
+      <p>{t('battler.seededRun.unchanged')}</p>
       <label>
-        Run seed
+        {t('battler.seededRun.seedLabel')}
         <input
           value={seed}
           inputMode="numeric"
@@ -137,11 +140,11 @@ export function SeededRunForm({
       </label>
       {book.origins?.length ? (
         <label>
-          Origin
+          {t('battler.seededRun.originLabel')}
           <select value={origin} onChange={(event) => setOrigin(event.target.value)}>
-            <option value="">Default character (no origin)</option>
+            <option value="">{t('battler.seededRun.noOrigin')}</option>
             {book.origins.map((entry) => (
-              <option key={entry.id} value={entry.id}>
+              <option key={entry.id} lang="en" translate="no" value={entry.id}>
                 {entry.name}
               </option>
             ))}
@@ -154,9 +157,9 @@ export function SeededRunForm({
         </p>
       )}
       <div className="toolbar-actions">
-        <button type="submit">Start seeded run</button>
+        <button type="submit">{t('battler.seededRun.start')}</button>
         <button type="button" className="ghost" onClick={onCancel}>
-          Cancel
+          {t('battler.seededRun.cancel')}
         </button>
       </div>
     </form>

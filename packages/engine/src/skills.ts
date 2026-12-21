@@ -1,3 +1,4 @@
+import type { EngineMessage } from './messages';
 import type { BookDef, GameState, SkillDef, SkillEffect } from './types';
 
 const effectOrder = { heal: 0, buff: 1, strike: 2, inflict: 3 } as const;
@@ -33,7 +34,10 @@ export function learnedSkills(
  * @returns `remaining` uses this fight (`undefined` when the skill has no use limit), rounds of
  * `cooldown` left, and the `reason` the skill can't be used, which is `undefined` when it can.
  */
-export function combatSkillAvailability(skill: SkillDef, state: GameState) {
+export function combatSkillAvailability(
+  skill: SkillDef,
+  state: GameState,
+): { remaining: number | undefined; cooldown: number; reason: EngineMessage | undefined } {
   const combat = state.combat;
   const prior =
     combat?.skillUses && Object.hasOwn(combat.skillUses, skill.id)
@@ -45,14 +49,14 @@ export function combatSkillAvailability(skill: SkillDef, state: GameState) {
       : Math.max(0, skill.usesPerFight - (prior?.uses ?? 0));
   const cooldown =
     combat && prior ? Math.max(0, (skill.cooldown ?? 0) - (combat.round - prior.lastRound)) : 0;
-  const reason = !combat
-    ? 'No active fight'
+  const reason: EngineMessage | undefined = !combat
+    ? { key: 'skill.noFight' }
     : combat.statuses?.player.some(({ kind }) => kind === 'stun')
-      ? 'Stunned: skills cannot be used'
+      ? { key: 'skill.stunned' }
       : remaining === 0
-        ? 'No uses left this fight'
+        ? { key: 'skill.noUses' }
         : cooldown > 0
-          ? `Ready in ${cooldown} ${cooldown === 1 ? 'round' : 'rounds'}`
+          ? { key: 'skill.cooldown', params: { count: cooldown } }
           : undefined;
   return { remaining, cooldown, reason };
 }

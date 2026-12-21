@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import i18n from '../i18n/config';
 import {
   DEFAULT_SETTINGS,
   SETTINGS_KEY,
@@ -58,10 +59,9 @@ describe('reading preferences', () => {
     (raw) => {
       const setItem = vi.fn();
       vi.stubGlobal('localStorage', { getItem: () => raw, setItem });
-      expect(readReadingSettings()).toMatchObject({
-        settings: DEFAULT_SETTINGS,
-        error: expect.stringContaining('Could not load'),
-      });
+      const { settings, error } = readReadingSettings();
+      expect(settings).toEqual(DEFAULT_SETTINGS);
+      expect(i18n.t(error!)).toContain('Could not load');
       expect(setItem).not.toHaveBeenCalled();
     },
   );
@@ -75,7 +75,7 @@ describe('reading preferences', () => {
         throw new Error('Blocked');
       },
     });
-    expect(readReadingSettings().error).toContain('Could not load');
-    expect(writeReadingSettings(DEFAULT_SETTINGS)).toContain('this visit only');
+    expect(i18n.t(readReadingSettings().error!)).toContain('Could not load');
+    expect(i18n.t(writeReadingSettings(DEFAULT_SETTINGS)!)).toContain('this visit only');
   });
 });

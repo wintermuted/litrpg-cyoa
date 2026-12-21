@@ -42,7 +42,7 @@ describe('relationship presentation', () => {
     expect(sheet(helped)).toContain('aria-label="NPC standing"');
     expect(sheet(helped)).toContain('Dagny Rusk');
     expect(sheet(helped)).toContain('friendly (3)');
-    expect(journal(helped)).toContain('Dagny Rusk: friendly (3)');
+    expect(journal(helped).replace(/<[^>]+>/g, '')).toContain('Dagny Rusk: friendly (3)');
     expect(sheet(start)).not.toContain('Dagny');
   });
 });

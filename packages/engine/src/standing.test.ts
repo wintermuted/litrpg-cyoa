@@ -106,7 +106,7 @@ describe('NPC standing', () => {
     expect(helped.standing?.captain).toBe(-2);
     expect(helped.scene.choices[0].locked).toBe(false);
     const loaded = checkSave(gates, JSON.parse(JSON.stringify(helped)));
-    if (!loaded.ok) throw new Error(loaded.reason);
+    if (!loaded.ok) throw new Error(loaded.reason.key);
     expect(loaded.state).toEqual(helped);
     const equipped = setEquipment(gates, loaded.state, 'lens');
     expect(equipped.scene.choices[0].locked).toBe(false);
@@ -132,7 +132,7 @@ describe('NPC standing', () => {
     expect(checkSave(updated, state)).toMatchObject({
       ok: true,
       state: { standing: { captain: 3, newcomer: -1 } },
-      warning: expect.stringContaining('book was updated'),
+      warning: { key: 'save.bookUpdated' },
     });
   });
 

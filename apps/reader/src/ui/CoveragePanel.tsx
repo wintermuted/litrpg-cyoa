@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import { useFormatters } from '../i18n/formatters';
+import { engineErrorText } from '../i18n/engineMessages';
 import { coverageSteps, type BookDef, type CoverageReport } from '@litrpg-cyoa/engine';
 
 /**
@@ -8,6 +11,8 @@ import { coverageSteps, type BookDef, type CoverageReport } from '@litrpg-cyoa/e
  * in progress is abandoned when the book changes.
  */
 export function CoveragePanel({ book }: { book: BookDef }) {
+  const { t } = useTranslation();
+  const { number } = useFormatters();
   const [report, setReport] = useState<CoverageReport>();
   const [progress, setProgress] = useState<number>();
   const [error, setError] = useState<string>();
@@ -35,7 +40,9 @@ export function CoveragePanel({ book }: { book: BookDef }) {
       if (generation.current === current) setReport(step.value);
     } catch (cause) {
       if (generation.current === current)
-        setError(cause instanceof Error ? cause.message : String(cause));
+        setError(
+          engineErrorText(t, cause) ?? (cause instanceof Error ? cause.message : String(cause)),
+        );
     } finally {
       if (generation.current === current) setProgress(undefined);
     }
@@ -44,53 +51,77 @@ export function CoveragePanel({ book }: { book: BookDef }) {
     const passage = book.passages[id];
     return `${id} (${passage.file}:${passage.line})`;
   };
+  const content = <span lang="en" translate="no" />;
   return (
     <details>
-      <summary>Soft-lock and coverage checker</summary>
-      <p className="muted">
-        Starts fresh runs for every origin. Samples seeded, minimum and maximum check/combat rolls,
-        gear and level-up moves. Does not change your run or saves. Uncovered does not mean
-        impossible: bounded sampling can miss valid routes.
-      </p>
+      <summary>{t('battler.coverage.title')}</summary>
+      <p className="muted">{t('battler.coverage.intro')}</p>
       <button type="button" disabled={progress !== undefined} onClick={() => void run()}>
-        {progress !== undefined ? `Exploring (${progress} states)...` : 'Check book coverage'}
+        {progress !== undefined
+          ? t('battler.coverage.exploring', { count: progress, states: number(progress) })
+          : t('battler.coverage.check')}
       </button>
-      {error && <p role="alert">Coverage failed: {error}</p>}
+      {error && <p role="alert">{t('battler.coverage.failed', { error })}</p>}
       {report && (
         <div aria-live="polite">
           <p>
-            Explored {report.explored} states; reached {report.reachedPassages.length}/
-            {Object.keys(book.passages).length} passages and {report.reachedEndings.length}/
-            {book.endings?.length ?? 0} named endings.
-            {report.limited ? ' State/depth limit reached.' : ' Sample exploration finished.'} This
-            is not a proof of reachability or safety for all dice outcomes.
+            {t(report.limited ? 'battler.coverage.summaryLimited' : 'battler.coverage.summary', {
+              count: report.explored,
+              explored: number(report.explored),
+              passages: number(report.reachedPassages.length),
+              totalPassages: number(Object.keys(book.passages).length),
+              endings: number(report.reachedEndings.length),
+              totalEndings: number(book.endings?.length ?? 0),
+            })}
           </p>
-          <h4>Witnessed soft-locks ({report.softLocks.length})</h4>
-          {report.softLocks.length === 0 && <p>No soft-locks witnessed in sampled runs.</p>}
+          <h4>{t('battler.coverage.softLocks', { total: number(report.softLocks.length) })}</h4>
+          {report.softLocks.length === 0 && <p>{t('battler.coverage.noSoftLocks')}</p>}
           {report.softLocks.map((lock) => (
             <details key={`${lock.passage}:${lock.origin}`}>
               <summary>
-                {location(lock.passage)} — {lock.origin ?? 'default origin'}, seed {lock.seed}
+                <Trans
+                  i18nKey={
+                    lock.origin ? 'battler.coverage.softLock' : 'battler.coverage.softLockDefault'
+                  }
+                  values={{
+                    location: location(lock.passage),
+                    origin: lock.origin,
+                    seed: lock.seed,
+                  }}
+                  components={{ content }}
+                />
               </summary>
-              <ol>
+              <ol lang="en" translate="no">
                 {lock.moves.map((move, index) => (
                   <li key={index}>{move}</li>
                 ))}
               </ol>
-              <p>No available exit or immediate gear remedy. Review this state in playtest mode.</p>
+              <p>{t('battler.coverage.softLockHelp')}</p>
             </details>
           ))}
-          <h4>Endings not reached ({report.uncoveredEndings.length})</h4>
-          <ul>
+          <h4>
+            {t('battler.coverage.endings', { total: number(report.uncoveredEndings.length) })}
+          </h4>
+          <ul lang="en" translate="no">
             {report.uncoveredEndings.map((id) => (
               <li key={id}>{location(id)}</li>
             ))}
           </ul>
-          <h4>Choices never unlocked in sample ({report.uncoveredChoices.length})</h4>
+          <h4>
+            {t('battler.coverage.choices', { total: number(report.uncoveredChoices.length) })}
+          </h4>
           <ul>
             {report.uncoveredChoices.map((choice, index) => (
               <li key={index}>
-                {location(choice.passage)}: {choice.text} → {choice.target}
+                <Trans
+                  i18nKey="battler.coverage.choice"
+                  values={{
+                    location: location(choice.passage),
+                    text: choice.text,
+                    target: choice.target,
+                  }}
+                  components={{ content }}
+                />
               </li>
             ))}
           </ul>

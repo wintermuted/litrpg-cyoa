@@ -1,4 +1,10 @@
 import { compileBook } from './compile';
+import {
+  EngineError,
+  type CombatLogEntry,
+  type CombatLogLine,
+  type EngineMessage,
+} from './messages';
 import type { BookDef } from './types';
 
 /** Front matter for the shared test book: stats, items, a flag and a death trigger. */
@@ -173,3 +179,30 @@ leveling:
   pointsPerLevel: 0
   skills: { 2: [daze, cleave] }
 `;
+
+/**
+ * Returns the player-facing message of the {@link EngineError} a call throws.
+ *
+ * @throws `Error` if the call returns, or throws anything other than an `EngineError`.
+ */
+export function thrownMessage(call: () => unknown): EngineMessage {
+  try {
+    call();
+  } catch (error) {
+    if (error instanceof EngineError) return error.engineMessage;
+    throw error;
+  }
+  throw new Error('Expected the call to throw an EngineError');
+}
+
+/**
+ * Returns the entries of a combat log written by the current engine.
+ *
+ * @throws `Error` if the log holds a legacy text line.
+ */
+export function logEntries(lines: readonly CombatLogLine[] | undefined): CombatLogEntry[] {
+  return (lines ?? []).map((line) => {
+    if (typeof line === 'string') throw new Error(`Unexpected legacy log line: ${line}`);
+    return line;
+  });
+}

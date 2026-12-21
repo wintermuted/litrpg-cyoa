@@ -4,7 +4,7 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
 
 **Play:** https://wintermuted.github.io/litrpg-cyoa/
 
-[Credits](apps/reader/public/art-credits.html)
+[Credits](https://wintermuted.github.io/litrpg-cyoa/#/credits)
 
 ## Features
 

@@ -1,12 +1,31 @@
-import { journalView, type BookDef, type GameState } from '@litrpg-cyoa/engine';
+import { Trans, useTranslation } from 'react-i18next';
+import { journalView, type BookDef, type GameState, type JournalEntry } from '@litrpg-cyoa/engine';
+import type { TFunction } from 'i18next';
+import { engineMessageText } from '../i18n/engineMessages';
+import { useFormatters } from '../i18n/formatters';
 
 const RECENT = 8;
+
+/**
+ * Shows one move in the journal's path: a choice's text, or a check or fight and its outcome.
+ * Book text, and the English descriptions in older saves, are marked as English.
+ */
+function PathEntry({ entry, t }: { entry: JournalEntry; t: TFunction }) {
+  return entry.message ? (
+    <li className={`path-${entry.kind}`}>{engineMessageText(t, entry.message)}</li>
+  ) : (
+    <li className={`path-${entry.kind}`} lang="en" translate="no">
+      {entry.text}
+    </li>
+  );
+}
 
 /**
  * Shows a collapsible journal of the people met, open and resolved leads, discoveries,
  * decisions and the moves made, with the older moves folded away.
  *
- * `defaultOpen` sets whether the journal starts expanded.
+ * `defaultOpen` sets whether the journal starts expanded. Entries are the book's English text and
+ * are marked as English whatever language the reader shows.
  */
 export function Journal({
   book,
@@ -17,6 +36,8 @@ export function Journal({
   state: GameState;
   defaultOpen: boolean;
 }) {
+  const { t } = useTranslation();
+  const formatters = useFormatters();
   const view = journalView(book, state);
   const open = view.leads.filter((lead) => !lead.resolved);
   const resolved = view.leads.filter((lead) => lead.resolved);
@@ -29,11 +50,11 @@ export function Journal({
     !view.leads.length &&
     !view.npcs.length;
   const summary = [
-    book.journal?.leads.length ? `${open.length} open ${open.length === 1 ? 'lead' : 'leads'}` : '',
+    book.journal?.leads.length ? t('reader.journal.openLeads', { count: open.length }) : '',
     view.discoveries.length
-      ? `${view.discoveries.length} ${view.discoveries.length === 1 ? 'discovery' : 'discoveries'}`
+      ? t('reader.journal.discoveries', { count: view.discoveries.length })
       : '',
-    `${view.path.length} ${view.path.length === 1 ? 'move' : 'moves'}`,
+    t('reader.journal.moves', { count: view.path.length }),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -41,42 +62,54 @@ export function Journal({
   return (
     <details className="journal" open={defaultOpen || undefined}>
       <summary>
-        Journal <span className="muted">{summary}</span>
+        {t('reader.journal.heading')} <span className="muted">{summary}</span>
       </summary>
-      {empty && <p className="muted">Nothing recorded yet. Your choices will appear here.</p>}
+      {empty && <p className="muted">{t('reader.journal.empty')}</p>}
       {view.npcs.length > 0 && (
-        <section aria-label="People">
-          <h3>People</h3>
+        <section aria-label={t('reader.journal.people')}>
+          <h3>{t('reader.journal.people')}</h3>
           <ul>
             {view.npcs.map((npc) => (
               <li key={npc.id}>
-                {npc.name}: {npc.label} ({npc.standing})
+                <Trans
+                  i18nKey="reader.journal.npc"
+                  values={{
+                    name: npc.name,
+                    label: npc.label,
+                    standing: formatters.number(npc.standing),
+                  }}
+                  components={{ content: <span lang="en" translate="no" /> }}
+                />
               </li>
             ))}
           </ul>
         </section>
       )}
       {view.leads.length > 0 && (
-        <section aria-label="Leads">
-          <h3>Leads</h3>
-          {open.length === 0 && <p className="muted">No open leads.</p>}
+        <section aria-label={t('reader.journal.leads')}>
+          <h3>{t('reader.journal.leads')}</h3>
+          {open.length === 0 && <p className="muted">{t('reader.journal.noOpenLeads')}</p>}
           <ul>
             {open.map((lead) => (
-              <li key={lead.id}>{lead.text}</li>
+              <li key={lead.id} lang="en" translate="no">
+                {lead.text}
+              </li>
             ))}
             {resolved.map((lead) => (
               <li key={lead.id} className="resolved">
-                <span className="visually-hidden">Resolved: </span>
-                <s>{lead.text}</s>
+                <span className="visually-hidden">{t('reader.journal.resolved')} </span>
+                <s lang="en" translate="no">
+                  {lead.text}
+                </s>
               </li>
             ))}
           </ul>
         </section>
       )}
       {view.discoveries.length > 0 && (
-        <section aria-label="Discoveries">
-          <h3>Discoveries</h3>
-          <ul>
+        <section aria-label={t('reader.journal.discoveriesHeading')}>
+          <h3>{t('reader.journal.discoveriesHeading')}</h3>
+          <ul lang="en" translate="no">
             {view.discoveries.map((note) => (
               <li key={note.id}>{note.text}</li>
             ))}
@@ -84,9 +117,9 @@ export function Journal({
         </section>
       )}
       {view.decisions.length > 0 && (
-        <section aria-label="Decisions">
-          <h3>Decisions</h3>
-          <ul>
+        <section aria-label={t('reader.journal.decisions')}>
+          <h3>{t('reader.journal.decisions')}</h3>
+          <ul lang="en" translate="no">
             {view.decisions.map((note) => (
               <li key={note.id}>{note.text}</li>
             ))}
@@ -94,23 +127,21 @@ export function Journal({
         </section>
       )}
       {view.path.length > 0 && (
-        <section aria-label="Your path">
-          <h3>Your path</h3>
+        <section aria-label={t('reader.journal.path')}>
+          <h3>{t('reader.journal.path')}</h3>
           <ol className="journal-path" reversed start={view.path.length}>
             {recent.map((entry, index) => (
-              <li key={`${entry.turn}-${index}`} className={`path-${entry.kind}`}>
-                {entry.text}
-              </li>
+              <PathEntry key={`${entry.turn}-${index}`} entry={entry} t={t} />
             ))}
           </ol>
           {older.length > 0 && (
             <details>
-              <summary className="muted">Earlier moves ({older.length})</summary>
+              <summary className="muted">
+                {t('reader.journal.earlierMoves', { number: formatters.number(older.length) })}
+              </summary>
               <ol className="journal-path" reversed start={older.length}>
                 {older.map((entry, index) => (
-                  <li key={`${entry.turn}-${index}`} className={`path-${entry.kind}`}>
-                    {entry.text}
-                  </li>
+                  <PathEntry key={`${entry.turn}-${index}`} entry={entry} t={t} />
                 ))}
               </ol>
             </details>

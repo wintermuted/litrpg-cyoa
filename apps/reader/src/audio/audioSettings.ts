@@ -18,6 +18,9 @@ export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
   effects: 0.375,
 };
 
+/** The catalog key of a message about sound settings that couldn't be loaded or saved. */
+export type AudioSettingsError = 'app.sound.loadError' | 'app.sound.saveError';
+
 /** Returns whether a value is a finite volume from 0 to 1. */
 const isVolume = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
@@ -35,9 +38,10 @@ function isAudioSettings(value: unknown): value is AudioSettings {
  * Loads the sound settings from local storage.
  *
  * @returns The saved settings, or the defaults when none are saved. When the saved value can't
- *   be read or is invalid, the defaults with an `error` message to show the reader.
+ *   be read or is invalid, the defaults with the catalog key of an `error` message to show the
+ *   reader.
  */
-export function readAudioSettings(): { settings: AudioSettings; error?: string } {
+export function readAudioSettings(): { settings: AudioSettings; error?: AudioSettingsError } {
   try {
     const raw = localStorage.getItem(AUDIO_SETTINGS_KEY);
     if (raw === null) return { settings: DEFAULT_AUDIO_SETTINGS };
@@ -47,8 +51,7 @@ export function readAudioSettings(): { settings: AudioSettings; error?: string }
   } catch {
     return {
       settings: DEFAULT_AUDIO_SETTINGS,
-      error:
-        'Could not load sound settings, so they were reset to the defaults. Your game saves are unchanged.',
+      error: 'app.sound.loadError',
     };
   }
 }
@@ -56,13 +59,14 @@ export function readAudioSettings(): { settings: AudioSettings; error?: string }
 /**
  * Saves the sound settings to local storage.
  *
- * @returns An error message to show the reader if saving failed, otherwise `undefined`.
+ * @returns The catalog key of an error message to show the reader if saving failed, otherwise
+ *   `undefined`.
  */
-export function writeAudioSettings(settings: AudioSettings): string | undefined {
+export function writeAudioSettings(settings: AudioSettings): AudioSettingsError | undefined {
   try {
     localStorage.setItem(AUDIO_SETTINGS_KEY, JSON.stringify(settings));
     return undefined;
   } catch {
-    return 'Could not save sound settings. Changes apply for this visit only.';
+    return 'app.sound.saveError';
   }
 }

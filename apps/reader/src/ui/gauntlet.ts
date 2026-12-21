@@ -6,6 +6,8 @@ import {
   type GameState,
   type StockEnemy,
 } from '@litrpg-cyoa/engine';
+import type { TFunction } from 'i18next';
+import { currentFormatters } from '../i18n/formatters';
 import { combatEvents } from './combatEffects';
 import { summarizeFight } from './fightStats';
 import { practiceBook, STOCK_CHARACTER } from './practiceBattle';
@@ -23,14 +25,22 @@ const GAUNTLET_CHARACTER: BookDef = {
 };
 
 /** The rewards the player can choose between after each Gauntlet win except the last. */
-export const GAUNTLET_REWARDS = [
-  { id: 'heal', label: `Recover up to ${HEAL_REWARD} HP` },
-  { id: 'potion', label: 'Gain a healing potion' },
-  { id: 'strength', label: 'Gain +1 Strength for this run' },
-] as const;
+export const GAUNTLET_REWARDS = [{ id: 'heal' }, { id: 'potion' }, { id: 'strength' }] as const;
 
 /** The id of a Gauntlet reward. */
 export type GauntletReward = (typeof GAUNTLET_REWARDS)[number]['id'];
+
+/**
+ * Returns the text on the button that picks a Gauntlet reward, in the reader's language.
+ *
+ * @param t - The translation function.
+ * @param id - The reward.
+ */
+export function gauntletRewardLabel(t: TFunction, id: GauntletReward): string {
+  if (id === 'heal')
+    return t('engine.gauntletReward.heal', { amount: currentFormatters().number(HEAL_REWARD) });
+  return id === 'potion' ? t('engine.gauntletReward.potion') : t('engine.gauntletReward.strength');
+}
 /** The player's stats, inventory and dice state, carried from one Gauntlet fight to the next. */
 export type GauntletCarry = Pick<GameState, 'stats' | 'inventory' | 'rng'>;
 /** The running totals of a Gauntlet run. */
@@ -150,5 +160,6 @@ export function summarizeGauntletFight(totals: GauntletTotals, fight: GameState)
 export function finishedFightRounds(fight: GameState) {
   if (fight.scene.combatReport) return fight.scene.combatReport.rounds;
   // The final line of a finished arena encounter is tagged with its last round.
-  return Number(/^Round (\d+):/.exec(fight.scene.combatLog?.at(-1) ?? '')?.[1] ?? 0);
+  const last = fight.scene.combatLog?.at(-1);
+  return typeof last === 'object' ? (last.round ?? 0) : 0;
 }
