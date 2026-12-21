@@ -110,17 +110,22 @@
   box-sizing: border-box;
 }
 
-/* 1 in left-to-right text and -1 in right-to-left text, to mirror values with no logical form (translateX, shadow offsets, gradient angles). */
-:dir(ltr) {
+/*
+ * 1 in left-to-right text and -1 in right-to-left text, to mirror values with no logical form (translateX, shadow offsets,
+ * gradient angles). The direction rules match the dir attribute that syncDocumentLanguage sets, not :dir(): the CSS
+ * minifier rewrites :dir() as a list of right-to-left :lang() values, which misses en-Arab and any other script subtag.
+ */
+:root,
+[dir='ltr'] {
   --inline-sign: 1;
 }
 
-:dir(rtl) {
+[dir='rtl'] {
   --inline-sign: -1;
 }
 
 /* Icons that point along the reading direction face the other way in right-to-left text. */
-:dir(rtl)
+:where([dir='rtl'])
   :is(
     .lucide-chevron-left,
     .lucide-chevron-right,
@@ -1724,8 +1729,8 @@ button.ghost,
   transform-origin: left center;
 }
 
-.health-bar-trail:dir(rtl),
-.health-bar-fill:dir(rtl) {
+:where([dir='rtl']) .health-bar-trail,
+:where([dir='rtl']) .health-bar-fill {
   transform-origin: right center;
 }
 
@@ -2638,7 +2643,7 @@ button.ghost,
   transition: transform 0.3s ease;
 }
 
-.bar > div:dir(rtl) {
+:where([dir='rtl']) .bar > div {
   transform-origin: right;
 }
 

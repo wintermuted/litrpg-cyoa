@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { BOOK_CONTENT } from './bookContent';
 import { expectPseudoLocalized, type PseudoLocale } from './pseudo-locale-page';
 import { catalogText, SCREENS } from './screens';
@@ -21,4 +21,23 @@ for (const screen of SCREENS) {
       });
     });
   }
+}
+
+// The health bar drains toward the inline start, so it scales from the inline-start edge: the
+// left in en-XA and the right in en-Arab. This catches direction rules the CSS minifier drops,
+// as it did when it rewrote :dir(rtl) as a :lang() list without en-Arab.
+for (const [locale, edge] of [
+  ['en-XA', 'left'],
+  ['en-Arab', 'right'],
+] as const) {
+  test(`the health bar shrinks toward the ${edge} in ${locale}`, async ({ page }) => {
+    await page.goto(`./?lng=${locale}#/battler/fight?stock=goblin&level=1`);
+    const fill = page.locator('.health-bar-fill').first();
+    await fill.waitFor();
+    const { originX, width } = await fill.evaluate((element) => ({
+      originX: parseFloat(getComputedStyle(element).transformOrigin),
+      width: (element as HTMLElement).offsetWidth,
+    }));
+    expect(originX).toBeCloseTo(edge === 'left' ? 0 : width, 0);
+  });
 }
