@@ -19,7 +19,12 @@
     "typecheck": { "cache": true, "inputs": ["default", "^default"] },
     "lint": {
       "cache": true,
-      "inputs": ["default", "{workspaceRoot}/.oxlintrc.json"]
+      "inputs": [
+        "default",
+        "{workspaceRoot}/.oxlintrc.json",
+        "{workspaceRoot}/.oxlintrc.jsdoc.json",
+        "{workspaceRoot}/tools/jsdoc-scope-plugin.mjs"
+      ]
     }
   }
 }
