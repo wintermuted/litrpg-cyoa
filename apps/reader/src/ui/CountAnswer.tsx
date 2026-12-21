@@ -143,8 +143,7 @@ export function CountAnswer({
     ? `${left} ${word} ${right} equals ${solution}.`
     : `${problem} ${left} ${word} ${right} equals what?`;
   return (
-    // The number pad's buttons are the controls; the group only adds typing shortcuts for them.
-    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- The number pad's buttons are the controls; the group only adds typing shortcuts for them.
     <div
       className="count-answer"
       role="group"

@@ -103,8 +103,7 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
     ? solution.split('')
     : slots.map((slot) => (slot === null ? '' : tiles[slot]));
   return (
-    // The letter buttons are the controls; the group only adds typing shortcuts for them.
-    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- The letter buttons are the controls; the group only adds typing shortcuts for them.
     <div
       className="spell-tiles"
       role="group"
@@ -120,8 +119,7 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
       )}
       <ol className="spell-slots" aria-label="Your word">
         {letters.map((letter, index) => (
-          // Dropping is a pointer shortcut; the letter buttons place and remove letters too.
-          // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Dropping is a pointer shortcut; the letter buttons place and remove letters too.
           <li
             key={index}
             onDragOver={(event) => {

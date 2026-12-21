@@ -217,15 +217,30 @@ The reader aims for WCAG 2.2 Level AA, following the
 [wintermuted accessibility standard](https://github.com/wintermuted/corpo/blob/main/accessibility/STANDARD.md).
 Two automated checks enforce it, and CI runs both on every pull request.
 
-**Lint.** `npm run lint` runs Oxlint with the standard's jsx-a11y rules from
+**Lint.** `npm run lint` runs Oxlint with the standard's 27 jsx-a11y rules from
 `.oxlintrc.a11y.json`. That file is a copy of the one in corpo: keep it identical and put
 repo-specific options in `.oxlintrc.json`. There, `control-has-associated-label` looks four
-levels deep, so a link card named by its heading passes. The repo's `correctness` category also
-turns on jsx-a11y rules the standard leaves out. `prefer-tag-over-role` is off, because native
-replacements don't fit this UI: an emoji group with `role="img"`, `role="status"` paragraphs and
-popover dialogs. The few lines that deliberately break `no-noninteractive-element-interactions`
-or `no-noninteractive-tabindex` (keyboard shortcuts on a group of buttons, drop targets with a
-button alternative, focusable scroll areas) turn the rule off for that line and say why.
+levels deep, so a link card named by its heading passes.
+
+The repo's `correctness` category also turns on other jsx-a11y rules. They aren't part of the
+standard, which says to fix them or turn them off
+([Adopting the standard](https://github.com/wintermuted/corpo/blob/main/accessibility/STANDARD.md#adopting-the-standard)):
+
+- `prefer-tag-over-role` is off. It asks for a native element in place of each ARIA role, but
+  most roles here are deliberate: screen readers announce `role="status"` more consistently than
+  `<output>`, and no native element fits an emoji group (`role="img"`), a node in the SVG story
+  map (`role="button"`) or the health bar (`role="progressbar"`). The Saves dialog should become
+  a native `<dialog>`, which [#150](https://github.com/wintermuted/litrpg-cyoa/issues/150)
+  tracks.
+- `no-noninteractive-tabindex` also allows a labelled `role="region"`, so a scrollable area can
+  take keyboard focus.
+- A few lines turn off `no-noninteractive-tabindex` or `no-noninteractive-element-interactions`
+  with a reason next to them: the focusable scrolling combat log, typing shortcuts on a group of
+  buttons, and drop targets that also have a button.
+
+None of these is an [exclusion](https://github.com/wintermuted/corpo/blob/main/accessibility/STANDARD.md#exclusions):
+no standard rule or axe rule is turned off, and each pattern stays usable by keyboard and screen
+reader.
 
 **Pages.** `npm run test:a11y` builds the reader, serves the build with `vite preview` and runs
 [axe](https://github.com/dequelabs/axe-core) through Playwright in Chromium, with the WCAG 2.0,
@@ -261,7 +276,8 @@ desktop size. Check these by hand before a public release.
 **Known gaps.**
 
 - The Saves dialog is marked as modal, but opening it doesn't move focus into it, Tab can leave
-  it, and closing it doesn't return focus to the Saves button.
+  it, and closing it doesn't return focus to the Saves button
+  ([#150](https://github.com/wintermuted/litrpg-cyoa/issues/150)).
 
 ## Layout
 

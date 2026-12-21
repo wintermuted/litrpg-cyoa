@@ -8,6 +8,7 @@
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "warn",
     "jsx-a11y/control-has-associated-label": ["error", { "depth": 4 }],
+    "jsx-a11y/no-noninteractive-tabindex": ["error", { "roles": ["tabpanel", "region"] }],
     "jsx-a11y/prefer-tag-over-role": "off"
   }
 }
