@@ -1,17 +1,30 @@
 import app from './en/app';
 import battler from './en/battler';
 import campaign from './en/campaign';
+import character from './en/character';
 import combat from './en/combat';
 import delve from './en/delve';
 import engine from './en/engine';
 import library from './en/library';
 import reader from './en/reader';
+import terms from './en/terms';
 
 /**
  * The English catalog, the source every other language is translated from. Each section lives in
  * its own module under `en/`, named after the screens it covers.
  */
-const en = { app, library, reader, combat, battler, delve, campaign, engine } as const;
+const en = {
+  terms,
+  app,
+  library,
+  reader,
+  character,
+  combat,
+  battler,
+  delve,
+  campaign,
+  engine,
+} as const;
 
 /**
  * The shape another language's catalog must have: the same keys as English, with any text.
