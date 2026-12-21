@@ -4,6 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "description": "A static site for writing and playing lightweight lit-RPG choose-your-own-adventure books.",
+  "engines": {
+    "node": ">=26"
+  },
   "workspaces": [
     "apps/*",
     "packages/*"

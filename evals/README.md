@@ -6,7 +6,7 @@ There is no model grader, no dependency install, and no execution of code writte
 
 ## Run a comparison
 
-Use Node.js 22, Git, and an up-to-date `copilot` CLI with non-interactive folder trust. Set
+Use Node.js 26 (the line in `.nvmrc`), Git, and an up-to-date `copilot` CLI with non-interactive folder trust. Set
 `EVAL_COPILOT_TOKEN` in the environment from a secret authorized for **Copilot**. It is required
 explicitly; the runner does not use ambient Git/CLI credentials. In wintermuted repos use the
 designated Copilot account, not the repository owner's GitHub credentials.

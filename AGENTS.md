@@ -1,6 +1,6 @@
 # Repository guide
 
-- Use npm workspaces with Nx and Node.js 22. Install with `npm ci`; run focused tests with `npx nx run <project>:test -- <file-relative-to-project>`. The projects are `engine` (`packages/engine`) and `reader` (`apps/reader`).
+- Use npm workspaces with Nx and Node.js 26, the line in `.nvmrc`. Pin Node only in `.nvmrc`, as a major line; workflows read it with `node-version-file: .nvmrc` and `engines.node` starts at the same line, following the wintermuted [Node version policy](https://github.com/wintermuted/corpo/blob/main/docs/adr/0002-node-version-policy.md). Install with `npm ci`; run focused tests with `npx nx run <project>:test -- <file-relative-to-project>`. The projects are `engine` (`packages/engine`) and `reader` (`apps/reader`).
 - After any `npm install` or dependency change, run `npm run lockfile:normalize` before committing. Installs through a private registry mirror write its URLs into `package-lock.json`, and CI rejects lockfiles that resolve from other registries.
 - Keep deterministic game rules, seeded randomness and saved game state in the engine. Keep browser storage, rendering and audio in the reader.
 - For authored content, edit `books/` or `campaigns/`; use [the story format](docs/story-format.md) or [the campaign format](docs/campaign-format.md) rather than guessing syntax.
