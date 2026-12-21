@@ -17,6 +17,8 @@ export interface Screen {
    * text the given language shows, so the same steps work in English and the pseudo-locales.
    */
   open?: (page: Page, t: TFunction) => Promise<void>;
+  /** English content the pseudo-locale check accepts on this screen, beyond book names. */
+  allow?: RegExp[];
 }
 
 /** An i18next instance with the reader's catalogs, used only to look up the text a page shows. */
@@ -44,6 +46,11 @@ export function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** Matches an accessible name that starts with the given text. */
+function startsWith(text: string): RegExp {
+  return new RegExp(`^${escapeRegExp(text)}`);
+}
+
 /** Starts a book as its first origin and waits for the story. */
 const beginFirstOrigin = async (page: Page) => {
   // The button's name includes the origin's name, which is book content, so pick it by position.
@@ -55,8 +62,7 @@ const beginFirstOrigin = async (page: Page) => {
 const openFooterPopover =
   (title: 'app.readingSettings.title' | 'app.sound.title') => async (page: Page, t: TFunction) => {
     // The trigger's name also includes the current setting, after the title.
-    const name = new RegExp(`^${escapeRegExp(t(title))}`);
-    await page.getByRole('button', { name }).click();
+    await page.getByRole('button', { name: startsWith(t(title)) }).click();
     await expect(page.getByRole('dialog', { name: t(title) })).toBeVisible();
   };
 
@@ -66,6 +72,12 @@ const startSpelling = async (page: Page, t: TFunction) => {
   await page.getByText('Help Pip gather the tiles').click();
   await expect(page.getByRole('list', { name: t('reader.spell.tiles') })).toBeVisible();
 };
+
+/**
+ * A single lowercase letter on its own. The spelling puzzle's tiles are the letters of an English
+ * word, so their labels, such as "Letter h", interpolate an English letter in every language.
+ */
+const PUZZLE_LETTER = /(?<![A-Za-z])[a-z](?![A-Za-z])/;
 
 /** Every screen of the reader. The reader has no accounts, so every screen is public. */
 export const SCREENS: Screen[] = [
@@ -79,7 +91,8 @@ export const SCREENS: Screen[] = [
     path: './#/book/sunken-vault?new',
     open: async (page, t) => {
       await beginFirstOrigin(page);
-      await page.getByRole('button', { name: t('reader.toolbar.saves'), exact: true }).click();
+      // The button's name starts with an icon.
+      await page.getByRole('button', { name: t('reader.toolbar.saves') }).click();
       await expect(page.getByRole('dialog', { name: t('reader.saves.heading') })).toBeVisible();
     },
   },
@@ -88,13 +101,29 @@ export const SCREENS: Screen[] = [
   { name: 'campaign adventure', path: './#/campaign/tidewardens/play' },
   { name: 'battler', path: './#/battler' },
   { name: 'battler fight', path: './#/battler/fight?stock=goblin&level=1' },
+  {
+    name: 'battler fight log',
+    path: './#/battler/fight?stock=goblin&level=1',
+    open: async (page, t) => {
+      await page.getByRole('button', { name: startsWith(t('combat.commands.attack')) }).click();
+      // The toggle's name ends with the number of log lines, which grows as the fight goes on.
+      const [logPrefix] = t('combat.log.toggle', { number: '#' }).split('#');
+      await page.getByRole('button', { name: startsWith(logPrefix) }).click();
+      await expect(page.locator('#combat-log-panel')).toBeVisible();
+    },
+  },
   { name: 'delve', path: './#/delve' },
   { name: 'daily delve', path: './#/delve/daily' },
   { name: 'balance lab', path: './?debug#/battler/lab' },
   { name: 'enemy editor', path: './?debug#/battler/editor' },
   { name: 'kids library', path: './#/kids' },
   { name: 'kids book', path: './#/book/lantern-library?new' },
-  { name: 'kids spelling puzzle', path: './#/book/lantern-library?new', open: startSpelling },
+  {
+    name: 'kids spelling puzzle',
+    path: './#/book/lantern-library?new',
+    open: startSpelling,
+    allow: [PUZZLE_LETTER],
+  },
   {
     name: 'kids counting puzzle',
     path: './#/book/lantern-library?new',

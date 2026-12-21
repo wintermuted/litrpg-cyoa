@@ -18,7 +18,7 @@ export default {
   },
   battlefield: {
     heading: 'Battlefield',
-    body: 'Forest clearing (<file>{{file}}</file>) by <artist>{{artist}}</artist>, from <source>{{source}}</source> on OpenGameArt, licensed under <license>{{license}}</license>. Converted to WebP for this site.',
+    body: 'Forest clearing (<file>{{file}}</file>) by <artist>{{artist}}</artist>, from <page>{{page}}</page> on OpenGameArt, licensed under <license>{{license}}</license>. Converted to WebP for this site.',
   },
   music: {
     heading: 'Music',

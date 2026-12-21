@@ -203,12 +203,12 @@ export function Credits() {
           values={{
             file: 'battleback1.png',
             artist: 'Nidhoggn',
-            source: 'Backgrounds',
+            page: 'Backgrounds',
             license: 'CC0',
           }}
           components={{
             ...creditParts(),
-            source: <CreditLink href="https://opengameart.org/content/backgrounds-3" />,
+            page: <CreditLink href="https://opengameart.org/content/backgrounds-3" />,
             license: licenseLink(CC0),
           }}
         />

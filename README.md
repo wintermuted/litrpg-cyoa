@@ -192,6 +192,7 @@ npm run dev
 | `npm run preview`                         | Serves the built reader locally.                                                    |
 | `npm run lint` / `npm run typecheck`      | Oxlint / TypeScript.                                                                |
 | `npm run test:a11y`                       | Axe checks of the built reader's screens in every theme. See Accessibility.         |
+| `npm run test:pseudo-locale`              | Checks every screen in the pseudo-locales. See Internationalization.                |
 | `npm run format` / `npm run format:check` | Apply / check Oxfmt formatting. Book sources in `books/` are excluded.              |
 
 The npm commands run Nx targets. To run one project, use `npx nx run engine:test` or `npx nx run reader:test`.
@@ -246,8 +247,8 @@ reader.
 [axe](https://github.com/dequelabs/axe-core) through Playwright in Chromium, with the WCAG 2.0,
 2.1 and 2.2 A and AA rules. Any violation fails. The reader has no accounts, so every screen is
 public; the checks cover the library, Reading and Sound settings, a book's origin picker, story
-and Saves dialog, a missing book, a campaign and its adventure, Battler and a practice fight,
-Delve and Daily Delve, the `?debug` Balance lab and enemy editor, and the credits page. Kids'
+and Saves dialog, a missing book, a campaign and its adventure, Battler, a practice fight and its
+log, Delve and Daily Delve, the `?debug` Balance lab and enemy editor, and the credits page. Kids'
 Adventures is checked too: its shelf, a kids' book, and its spelling and counting puzzles. Each
 screen is checked in the light, dark and sepia themes, with reduced motion on. To run the checks
 locally:
@@ -258,7 +259,8 @@ npm run test:a11y
 ```
 
 Each failure lists the axe rule, its impact and the selectors of the failing elements. To add a
-screen, add it to `SCREENS` in `apps/reader/e2e/a11y.spec.ts`.
+screen, add it to `SCREENS` in `apps/reader/e2e/screens.ts`; the pseudo-locale checks use the
+same list.
 
 **Built in.** Kids' Adventures was designed for screen readers, keyboards, reduced motion and
 contrast ([#99](https://github.com/wintermuted/litrpg-cyoa/issues/99)): its letter tiles and
@@ -278,6 +280,77 @@ desktop size. Check these by hand before a public release.
 - The Saves dialog is marked as modal, but opening it doesn't move focus into it, Tab can leave
   it, and closing it doesn't return focus to the Saves button
   ([#150](https://github.com/wintermuted/litrpg-cyoa/issues/150)).
+
+## Internationalization
+
+The reader is ready to be translated, following the
+[wintermuted internationalization standard](https://github.com/wintermuted/corpo/blob/main/i18n/STANDARD.md).
+It ships in English only: there are no other languages and no language picker yet.
+
+**How text works.** The reader uses [i18next](https://www.i18next.com/) with react-i18next.
+`apps/reader/src/i18n/config.ts` sets it up; the English catalog is
+`apps/reader/src/i18n/locales/en.ts`, split by area into `locales/en/`. Components call
+`useTranslation()` and `t('section.key')`, and the keys are typed, so a missing or misspelled key
+fails the type check. Counts use `_one` and `_other` plurals, values go in as `{{name}}`
+interpolation rather than string concatenation, and a sentence with markup uses `<Trans>`. Numbers,
+dates, durations and lists go through `Intl` with the active language (`useFormatters()` in
+`apps/reader/src/i18n/formatters.ts`). Layout uses logical CSS properties (`margin-inline-start`,
+`inset-inline-end` and so on), and arrows and bars mirror in right-to-left languages.
+
+The engine doesn't produce display text. Combat log lines, journal entries, save and skill
+messages and errors are message keys with parameters (`EngineMessage` in
+`packages/engine/src/messages.ts`), and the reader turns them into text with
+`apps/reader/src/i18n/engineMessages.ts`. Engine keys live under `engine` in the catalog, and the
+type check fails if the catalog is missing one. Saves from before this change keep their English
+combat log lines, which show as they are.
+
+**Stories stay English.** Books, campaigns, the bestiary and read-aloud are content, not interface,
+and aren't translated. Passage text, choices, names of characters, enemies, items and skills, and
+other text from `books/` and `campaigns/` render inside `lang="en" translate="no"`, so a screen
+reader pronounces them as English and browser translation leaves them alone in any interface
+language.
+
+**Language.** The reader picks a language from `?lng=` in the URL, then a saved choice under the
+`litrpg-cyoa:language` localStorage key, then the browser's languages, and falls back to English.
+Only `chooseLanguage()` saves a choice. `<html lang>` and `dir` follow the language shown.
+
+**Pseudo-locales.** Development, test and `--mode e2e` builds include two generated pseudo-locales;
+production builds don't. `en-XA` accents and pads every string to show hard-coded and clipped text,
+and `en-Arab` lays the page out right to left. To look at them, run `npm run dev` and open
+`http://localhost:5173/?lng=en-XA` or `?lng=en-Arab` (put `?lng=` before any `#/` route).
+
+**Checks.** CI runs all of these:
+
+- **Lint.** `npm run lint` includes `.oxlintrc.i18n.json`, which flags text written directly in JSX
+  and in user-facing attributes such as `aria-label`, `title`, `alt` and `placeholder`.
+- **Catalogs.** `apps/reader/src/i18n/catalogs.test.ts` checks that every language has the same
+  keys and plurals as English, that interpolations match, and that every key used in `src/` exists.
+- **Pages.** `npm run test:pseudo-locale` builds the reader with `--mode e2e` and opens every
+  screen in `apps/reader/e2e/screens.ts` in both pseudo-locales. It fails on visible text, a
+  document title or a user-facing attribute that isn't pseudo-localized, on a page that scrolls
+  sideways, and on the wrong `<html lang>` or `dir`. Story text is excluded by its
+  `translate="no"` marking, and book names that appear inside interface text are listed in
+  `apps/reader/e2e/bookContent.ts`.
+
+`.oxlintrc.i18n.json`, `apps/reader/src/i18n/pseudo-locale.ts`,
+`apps/reader/src/i18n/catalog-check.ts` and `apps/reader/e2e/pseudo-locale-page.ts` are copies from
+corpo. Keep them identical, and don't format them: `.oxfmtrc.json` ignores them. A rule exception
+needs a reason next to it and a link to an issue labelled `i18n`.
+
+**Adding a language.** Add a catalog that satisfies `Translation<typeof en>` under
+`apps/reader/src/i18n/locales/`, add it to `resources` in `config.ts`, and add a language picker
+that calls `chooseLanguage()`. The catalog check then holds the new language to the same keys.
+
+**Not covered.**
+
+- The page title, description and social cards in `apps/reader/index.html` and the installed app's
+  name and description in the web manifest are built in English.
+- Author diagnostics stay English: book and campaign compiler errors, expression errors, and the
+  enemy editor's and coverage panel's validation messages.
+- The practice character in Battler, its items and the "New enemy" default are treated as content
+  and stay English, and so is the generated text in Delve and the default player name.
+- Read-aloud speaks the story and its own prompts in English in every language.
+- Pseudo-locale checks cover only the states the tests open, in Chromium at a desktop size.
 
 ## Layout
 

@@ -154,6 +154,13 @@ export function App() {
     }
   }, [inLibrary, kidsShelf, t, i18n.resolvedLanguage]);
 
+  const bookMissing = !!match && !book;
+  const campaignMissing = !!campaignMatch && !campaign;
+  useEffect(() => {
+    if (bookMissing) document.title = t('app.title.bookNotFound');
+    else if (campaignMissing) document.title = t('app.title.campaignNotFound');
+  }, [bookMissing, campaignMissing, t, i18n.resolvedLanguage]);
+
   const app = (
     <div className={inKids ? 'app kids-mode' : 'app'}>
       {!inBattle && (

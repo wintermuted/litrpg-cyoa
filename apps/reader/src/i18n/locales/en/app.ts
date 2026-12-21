@@ -4,6 +4,8 @@ export default {
   title: {
     library: 'Lit RPG Adventures | Play a branching gamebook',
     kids: "Kids' Adventures · Lit RPG Adventures",
+    bookNotFound: 'Book not found · Lit RPG Adventures',
+    campaignNotFound: 'Campaign not found · Lit RPG Adventures',
   },
   nav: {
     label: 'Main navigation',

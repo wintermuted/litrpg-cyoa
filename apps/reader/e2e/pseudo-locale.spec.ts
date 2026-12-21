@@ -13,7 +13,7 @@ for (const screen of SCREENS) {
     test(`${screen.name} is localized and fits in ${locale}`, async ({ page }) => {
       await expectPseudoLocalized(page, screen.path, {
         locale,
-        allow: BOOK_CONTENT,
+        allow: [...BOOK_CONTENT, ...(screen.allow ?? [])],
         ready: async (readyPage) => {
           await readyPage.locator('h1').first().waitFor();
           await screen.open?.(readyPage, catalogText(locale));
