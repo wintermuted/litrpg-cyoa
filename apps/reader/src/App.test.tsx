@@ -47,6 +47,15 @@ vi.mock('virtual:books', async () => {
 
 vi.mock('virtual:campaigns', () => ({ default: [] }));
 vi.mock('virtual:bestiary', () => ({ default: [] }));
+// vite-plugin-pwa resolves this to `/@vite-plugin-pwa/...`, which Vitest can only load as a file
+// on POSIX; on Windows it isn't an absolute path. These tests don't use the service worker.
+vi.mock('virtual:pwa-register/react', () => ({
+  useRegisterSW: () => ({
+    offlineReady: [false, () => {}],
+    needRefresh: [false, () => {}],
+    updateServiceWorker: async () => {},
+  }),
+}));
 vi.mock('./ui/layout', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./ui/layout')>()),
   scrollContentToTop: vi.fn(),
