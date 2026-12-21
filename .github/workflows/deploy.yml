@@ -11,9 +11,11 @@ permissions:
   pages: write
   id-token: write
 
+# Cancel superseded pull request runs only, so pushes to main (and their Pages deploys) always
+# finish and pull requests never show a cancelled check.
 concurrency:
-  group: pages-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -22,14 +24,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - run: node --test evals/run.test.mjs
       - run: npm run lockfile:check
       - run: npm ci
       - run: npm run format:check
-      - run: node --test tools/*.test.mjs
-      - run: npx nx run-many -t lint typecheck test build
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npx nx run reader:a11y
       - uses: actions/upload-pages-artifact@v3
@@ -43,7 +47,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
@@ -60,3 +64,22 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # The one check the default branch requires. List every other job in `needs`; a skipped job,
+  # such as deploy on pull requests, still passes. It checks the results with the runner's jq, so
+  # it needs no checkout or Node setup.
+  ci:
+    name: CI
+    if: always()
+    needs: [build, pseudo-locales, deploy]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every job to succeed or be skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          failed="$(jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"' <<< "$RESULTS")"
+          if [ -n "$failed" ]; then
+            echo "$failed"
+            exit 1
+          fi

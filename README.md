@@ -181,6 +181,7 @@ See [agent behavior evals](evals/README.md) for comparing repository instruction
 [architecture decision records](docs/adr/README.md) for the decisions behind the project's structure.
 
 ```
+nvm use      # or fnm use: Node 26, the line in .nvmrc
 npm install
 npm run dev
 ```
@@ -197,7 +198,9 @@ npm run dev
 | `npm run format` / `npm run format:check` | Apply / check Oxfmt formatting. Book sources in `books/` are excluded.              |
 
 The npm commands run Nx targets. To run one project, use `npx nx run engine:test` or `npx nx run reader:test`.
-Pushing to `main` checks formatting, runs lint, type-check, tests, the build and the accessibility checks with Nx, then deploys the reader to GitHub Pages (see `.github/workflows/deploy.yml`).
+Every pull request and every push to `main` checks formatting, then runs lint, type-check, tests, the build, the accessibility checks and the pseudo-locale checks (see `.github/workflows/deploy.yml`). Pushes to `main` then deploy the reader to GitHub Pages.
+
+CI follows the wintermuted [green builds standard](https://github.com/wintermuted/corpo/blob/main/docs/adr/0003-keep-pull-requests-and-default-branches-green.md). Its last job, `CI`, needs every other job and fails unless each one succeeded or was skipped, so it's the one check the default branch requires. Keep it running on every pull request: don't add a workflow-level `paths` filter, and add every new job to its `needs`.
 
 The production build generates a manifest and a prompt-based Workbox service worker with
 `vite-plugin-pwa`. Relative manifest URLs and worker scope support the GitHub Pages subpath

@@ -103,7 +103,8 @@ export const SCREENS: Screen[] = [
   { name: 'battler fight', path: './#/battler/fight?stock=goblin&level=1' },
   {
     name: 'battler fight log',
-    path: './#/battler/fight?stock=goblin&level=1',
+    // A fixed seed, so the first attack never ends the fight and hides the log toggle.
+    path: './#/battler/fight?stock=goblin&level=1&seed=1',
     open: async (page, t) => {
       await page.getByRole('button', { name: startsWith(t('combat.commands.attack')) }).click();
       // The toggle's name ends with the number of log lines, which grows as the fight goes on.
