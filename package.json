@@ -18,7 +18,9 @@
     "test:a11y": "nx run reader:a11y",
     "test:pseudo-locale": "nx run reader:pseudo-locale",
     "format": "oxfmt --write .",
-    "format:check": "oxfmt --check ."
+    "format:check": "oxfmt --check .",
+    "lockfile:normalize": "node scripts/lockfile-registry.mjs",
+    "lockfile:check": "node scripts/lockfile-registry.mjs --check"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

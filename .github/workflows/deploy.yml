@@ -25,6 +25,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: node --test evals/run.test.mjs
+      - run: npm run lockfile:check
       - run: npm ci
       - run: npm run format:check
       - run: node --test tools/*.test.mjs
