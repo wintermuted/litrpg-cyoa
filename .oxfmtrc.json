@@ -11,6 +11,7 @@
     "books/**",
     "package-lock.json",
     "tools/fixtures/**",
-    "tools/jsdoc-scope-plugin.mjs"
+    "tools/jsdoc-scope-plugin.mjs",
+    ".oxlintrc.a11y.json"
   ]
 }

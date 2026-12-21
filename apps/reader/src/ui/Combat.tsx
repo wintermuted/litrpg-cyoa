@@ -765,7 +765,7 @@ export function CombatFeedback({
   return createPortal(
     <>
       <div ref={fxLayer} className="combat-fx" aria-hidden="true" />
-      <ol className="combat-toasts" role="status" aria-live="polite" aria-label="Combat messages">
+      <ol className="combat-toasts" aria-live="polite" aria-label="Combat messages">
         {toasts.map((toast) => (
           <li key={toast.id} className={`combat-toast${toastTone(toast.text)}`}>
             {toast.text}
@@ -797,6 +797,7 @@ export function CombatLog({ state, compact = false }: { state: GameState; compac
         ref={listRef}
         aria-live={compact ? undefined : 'polite'}
         aria-relevant={compact ? undefined : 'additions'}
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users focus the scrollable log to scroll it.
         tabIndex={0}
       >
         {log.map((line, index) => (

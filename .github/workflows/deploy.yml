@@ -29,6 +29,8 @@ jobs:
       - run: npm run format:check
       - run: node --test tools/*.test.mjs
       - run: npx nx run-many -t lint typecheck test build
+      - run: npx playwright install --with-deps chromium
+      - run: npx nx run reader:a11y
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:

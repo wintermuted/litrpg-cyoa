@@ -313,17 +313,22 @@ function shake(element: Element | null, delay: number, distance = 10) {
 }
 
 /**
- * Returns whether the browser asks for reduced motion. Returns `false` outside a browser or
- * when `matchMedia` isn't available.
+ * Returns whether to reduce motion: the reader's Motion setting as applied to the page, or the
+ * browser's preference before a setting is applied. Returns `false` outside a browser or when
+ * neither is available.
  */
-export const prefersReducedMotion = () =>
-  typeof window !== 'undefined' &&
-  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+export const prefersReducedMotion = () => {
+  if (typeof window === 'undefined') return false;
+  const setting = document.documentElement.dataset.reducedMotion;
+  if (setting !== undefined) return setting === 'true';
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+};
 
 /**
  * Plays on-screen animations for battle events, one step apart so a round reads in order.
  *
- * Does nothing when the browser asks for reduced motion. A victory also fires confetti.
+ * Does nothing when motion is reduced (see {@link prefersReducedMotion}). A victory also fires
+ * confetti.
  *
  * @param layer - The fixed overlay that the effect elements are added to.
  * @param events - The events to animate, in order.
