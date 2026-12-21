@@ -34,5 +34,17 @@
     "vite": "^8.4.4",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"
+  },
+  "//": [
+    "overrides: workbox-build 7.4.1 (via vite-plugin-pwa) still depends on glob ^11, which is vulnerable (GHSA-c6wh-w8c3-cv3g) and pulls in a vulnerable minimatch 10. Remove this override when workbox-build allows glob >=14.0.6.",
+    "overrides: nx 24.1.1 pins minimatch 11.0.8, which is vulnerable (GHSA-3924-r96c-gp9w). Remove this override when nx depends on minimatch >=11.0.10."
+  ],
+  "overrides": {
+    "workbox-build": {
+      "glob": "^14.0.9"
+    },
+    "nx": {
+      "minimatch": "11.0.13"
+    }
   }
 }
