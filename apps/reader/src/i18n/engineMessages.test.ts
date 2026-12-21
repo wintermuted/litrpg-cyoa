@@ -79,3 +79,16 @@ it('shows engine errors as their message and anything else as a general message'
   expect(errorText(t, bug)).toBe('Something went wrong. Try again, or reload the page.');
   expect(error).toHaveBeenCalledWith(bug);
 });
+
+it('formats numbers in engine messages for the reader’s language', () => {
+  expect(engineMessageText(t, { key: 'log.gainedXp', params: { xp: 1234 } })).toBe(
+    'Gained 1,234 XP.',
+  );
+  expect(
+    combatLogText(t, {
+      round: 1200,
+      key: 'log.itemBuffed',
+      params: { item: 'Battle tonic', status: 'strengthened', count: 1500 },
+    }),
+  ).toMatch(/^Round 1,200: .*1,500 rounds remaining/);
+});

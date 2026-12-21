@@ -36,20 +36,24 @@ export default {
     playerStunned: 'Status: You are stunned and skip your action.',
     skillHealed: 'Skill: {{skill}} restored {{amount}} health.',
     skillUsed: 'Skill: Used {{skill}}.',
-    skillBuffed_one: 'Skill: {{skill}} applied {{status}} to you ({{count}} round remaining).',
-    skillBuffed_other: 'Skill: {{skill}} applied {{status}} to you ({{count}} rounds remaining).',
+    skillBuffed_one:
+      'Skill: {{skill}} applied {{status}} to you ({{count, number}} round remaining).',
+    skillBuffed_other:
+      'Skill: {{skill}} applied {{status}} to you ({{count, number}} rounds remaining).',
     skillInflicted_one:
-      'Skill: {{skill}} applied {{status}} to {{name}} ({{count}} round remaining).',
+      'Skill: {{skill}} applied {{status}} to {{name}} ({{count, number}} round remaining).',
     skillInflicted_other:
-      'Skill: {{skill}} applied {{status}} to {{name}} ({{count}} rounds remaining).',
+      'Skill: {{skill}} applied {{status}} to {{name}} ({{count, number}} rounds remaining).',
     defended: 'Defended: +5 defense this round.',
     itemHealed: 'Used {{item}}: restored {{amount}} health.',
     itemInflicted_one:
-      'Status: {{item}} inflicted {{status}} on {{name}} ({{count}} round remaining).',
+      'Status: {{item}} inflicted {{status}} on {{name}} ({{count, number}} round remaining).',
     itemInflicted_other:
-      'Status: {{item}} inflicted {{status}} on {{name}} ({{count}} rounds remaining).',
-    itemBuffed_one: 'Status: {{item}} granted the {{status}} buff ({{count}} round remaining).',
-    itemBuffed_other: 'Status: {{item}} granted the {{status}} buff ({{count}} rounds remaining).',
+      'Status: {{item}} inflicted {{status}} on {{name}} ({{count, number}} rounds remaining).',
+    itemBuffed_one:
+      'Status: {{item}} granted the {{status}} buff ({{count, number}} round remaining).',
+    itemBuffed_other:
+      'Status: {{item}} granted the {{status}} buff ({{count, number}} rounds remaining).',
     fleeEscaped: 'Flee {{roll}} vs {{dc}}: escaped.',
     fleeFailed: 'Flee {{roll}} vs {{dc}}: failed.',
     enemyStunned: 'Status: {{name}} is stunned and skips its action.',
@@ -63,9 +67,10 @@ export default {
     enemyCritical: '{{name}} attack {{hit}} vs {{defense}}: critical hit, dealt {{damage}} damage.',
     enemyMiss: '{{name}} attack {{hit}} vs {{defense}}: missed.',
     enemyFumble: '{{name}} attack {{hit}} vs {{defense}}: fumble, missed.',
-    enemyInflicted_one: 'Status: {{name}} inflicted {{status}} on you ({{count}} round remaining).',
+    enemyInflicted_one:
+      'Status: {{name}} inflicted {{status}} on you ({{count, number}} round remaining).',
     enemyInflicted_other:
-      'Status: {{name}} inflicted {{status}} on you ({{count}} rounds remaining).',
+      'Status: {{name}} inflicted {{status}} on you ({{count, number}} rounds remaining).',
   },
   journal: {
     checkSucceeded: '{{label}}: succeeded',
@@ -96,8 +101,8 @@ export default {
     noFight: 'No active fight',
     stunned: 'Stunned: skills cannot be used',
     noUses: 'No uses left this fight',
-    cooldown_one: 'Ready in {{count}} round',
-    cooldown_other: 'Ready in {{count}} rounds',
+    cooldown_one: 'Ready in {{count, number}} round',
+    cooldown_other: 'Ready in {{count, number}} rounds',
     notLearned: 'Skill not learned',
   },
   item: {
@@ -214,12 +219,16 @@ export default {
       flee: 'Enemy retreat',
     },
     inflict: {
-      stun_one: '{{status}} ({{chance}} on hit, {{count}} round)',
-      stun_other: '{{status}} ({{chance}} on hit, {{count}} rounds)',
-      weakened_one: '{{status}} ({{chance}} on hit, {{count}} round, −{{amount}} attack/damage)',
-      weakened_other: '{{status}} ({{chance}} on hit, {{count}} rounds, −{{amount}} attack/damage)',
-      damage_one: '{{status}} ({{chance}} on hit, {{count}} round, {{amount}} damage/round)',
-      damage_other: '{{status}} ({{chance}} on hit, {{count}} rounds, {{amount}} damage/round)',
+      stun_one: '{{status}} ({{chance}} on hit, {{count, number}} round)',
+      stun_other: '{{status}} ({{chance}} on hit, {{count, number}} rounds)',
+      weakened_one:
+        '{{status}} ({{chance}} on hit, {{count, number}} round, −{{amount}} attack/damage)',
+      weakened_other:
+        '{{status}} ({{chance}} on hit, {{count, number}} rounds, −{{amount}} attack/damage)',
+      damage_one:
+        '{{status}} ({{chance}} on hit, {{count, number}} round, {{amount}} damage/round)',
+      damage_other:
+        '{{status}} ({{chance}} on hit, {{count, number}} rounds, {{amount}} damage/round)',
     },
     damage: '−{{amount}}',
     heal: '+{{amount}}',

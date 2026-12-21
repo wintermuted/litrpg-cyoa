@@ -54,6 +54,7 @@ export default {
     close: 'Close',
     slot: 'Slot {{slot}}',
     savedAt: 'Turn {{turn}} · {{date}}',
+    savedAtTurn: 'Turn {{turn}}',
     empty: 'Empty',
     lastMove: 'Last move: <content>{{move}}</content>',
     save: 'Save',

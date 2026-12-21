@@ -115,10 +115,14 @@ export function SaveMenu({ book, state, onLoad, onClose }: Props) {
                   <strong>{t('reader.saves.slot', { slot })}</strong>
                   <span className="muted">
                     {save
-                      ? t('reader.saves.savedAt', {
-                          turn: formatters.number(save.state.turn),
-                          date: formatters.dateTime(new Date(save.savedAt)),
-                        })
+                      ? Number.isFinite(new Date(save.savedAt).getTime())
+                        ? t('reader.saves.savedAt', {
+                            turn: formatters.number(save.state.turn),
+                            date: formatters.dateTime(new Date(save.savedAt)),
+                          })
+                        : t('reader.saves.savedAtTurn', {
+                            turn: formatters.number(save.state.turn),
+                          })
                       : t('reader.saves.empty')}
                   </span>
                   {save && lastMove(save.state, t) && (

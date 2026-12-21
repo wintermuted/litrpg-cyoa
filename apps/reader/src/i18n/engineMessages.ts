@@ -27,11 +27,13 @@ const LIST_STYLE = { type: 'unit', style: 'short' } as const satisfies Intl.List
 
 /**
  * Returns one message parameter as display text. Status, element and affinity ids are named in
- * the reader's language, lists are joined and nested messages are shown in full. Numbers are left
- * as they are, so `count` still picks the plural form.
+ * the reader's language, lists are joined, numbers are formatted for the reader's language and
+ * nested messages are shown in full. `count` stays a number so it can pick the plural form; the
+ * catalog formats it with `{{count, number}}`.
  */
 function paramText(t: TFunction, name: string, value: EngineMessageParam): string | number {
-  if (typeof value === 'number') return value;
+  if (typeof value === 'number')
+    return name === 'count' ? value : currentFormatters().number(value);
   if (typeof value === 'string') {
     if (name === 'status') return statusName(t, value as CombatStatus['kind']);
     if (name === 'element') return t(`engine.damageType.${value as 'fire'}`);
@@ -72,14 +74,16 @@ export function engineMessageText(t: TFunction, message: EngineMessage): string 
  */
 export function combatLogText(t: TFunction, line: CombatLogLine): string {
   if (typeof line === 'string') return line;
+  const { number } = currentFormatters();
   let text = engineMessageText(t, line);
   if (line.target !== undefined)
     text = t('engine.logPrefix.target', {
-      number: line.target + 1,
+      number: number(line.target + 1),
       name: line.targetName ?? '',
       text,
     });
-  if (line.round !== undefined) text = t('engine.logPrefix.round', { round: line.round, text });
+  if (line.round !== undefined)
+    text = t('engine.logPrefix.round', { round: number(line.round), text });
   return text;
 }
 
