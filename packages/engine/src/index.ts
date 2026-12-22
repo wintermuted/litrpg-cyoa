@@ -54,7 +54,6 @@ export {
   attackElement,
   DAMAGE_ELEMENTS,
   elementAffinity,
-  elementNames,
   isDamageElement,
 } from './elements';
 export { storyMap, type StoryMap, type MapNode, type MapEdge, type MapEdgeKind } from './storyMap';
@@ -80,7 +79,6 @@ export {
   combatItemUnavailableReason,
   isBuffKind,
   isCombatItem,
-  statusNames,
 } from './statuses';
 export {
   CAMPAIGN_FUNCTIONS,
