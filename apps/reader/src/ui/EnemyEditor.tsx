@@ -44,18 +44,23 @@ const ABILITY_KINDS = [
   'inflict',
 ] as const satisfies readonly EnemyAbility['kind'][];
 const INFLICT_STATUSES = ['poison', 'bleed', 'stun', 'weakened'] as const;
-/**
- * Returns the enemy the editor starts from, with a placeholder name in the reader's language
- * for the author to replace.
- */
-const blankEnemy = (t: TFunction): EnemyDef => ({
+/** The enemy the editor starts from. {@link blankEnemy} gives it a name. */
+const BLANK_ENEMY: EnemyDef = {
   id: 'new_enemy',
-  name: t('battler.editor.newEnemyName'),
+  name: '',
   hp: 6,
   attack: 0,
   defense: 10,
   damage: 2,
   fleeDc: 10,
+};
+/**
+ * Returns {@link BLANK_ENEMY} with a placeholder name in the reader's language, for the author to
+ * replace.
+ */
+const blankEnemy = (t: TFunction): EnemyDef => ({
+  ...BLANK_ENEMY,
+  name: t('battler.editor.newEnemyName'),
 });
 const ODDS_DELAY = 250;
 /** A field of an enemy ability that the editor shows an input for. */
@@ -194,7 +199,7 @@ export function EnemyEditor({
     }[]
   >(
     () => [
-      { key: '', label: t('battler.editor.blankEnemy'), enemy: blankEnemy(t) },
+      { key: '', label: t('battler.editor.blankEnemy'), enemy: BLANK_ENEMY },
       ...stockEnemies.map((enemy) => ({
         key: `stock:${enemy.id}`,
         label: t('battler.editor.stockExample', { name: enemy.name }),
@@ -245,7 +250,7 @@ export function EnemyEditor({
   const [character, setCharacter] = useState(DEFAULT_PRACTICE_CHARACTER);
   const [format, setFormat] = useState<Format>('story');
   const [level, setLevel] = useState(1);
-  const [draft, setDraft] = useState(() => draftFrom(examples[0].enemy));
+  const [draft, setDraft] = useState(() => draftFrom(blankEnemy(t)));
   const [clipboardStatus, setClipboardStatus] = useState<{ yaml: string; message: string }>();
   const heading = useRef<HTMLHeadingElement>(null);
   const player = players[playerIndex] ?? players[0];
@@ -299,7 +304,7 @@ export function EnemyEditor({
     if (!next) return;
     const { stock, book } = next;
     setExample(key);
-    setDraft(draftFrom(next.enemy, stock?.growth));
+    setDraft(draftFrom(next.enemy === BLANK_ENEMY ? blankEnemy(t) : next.enemy, stock?.growth));
     setFormat(stock ? 'stock' : 'story');
     setLevel(1);
     setPlayerIndex(
