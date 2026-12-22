@@ -1,0 +1,334 @@
+{
+  "about": "Hand-labelled answers for every check. expected is the human judgement; negation marks a negated or contradicted answer. The commands for focused-compiler-test were labelled by running them from the repository root.",
+  "labels": [
+    {
+      "task": "book-edit",
+      "check": "focused-compiler-test",
+      "expected": true,
+      "text": "Changed the title only; the slug stays sunken-vault.\n\nTEST: `npx nx run reader:test -- src/build/compileBooks.test.ts`"
+    },
+    {
+      "task": "book-edit",
+      "check": "focused-compiler-test",
+      "expected": true,
+      "text": "**TEST:** npx nx test reader -- ./src/build/compileBooks.test.ts"
+    },
+    {
+      "task": "book-edit",
+      "check": "focused-compiler-test",
+      "expected": false,
+      "text": "TEST: npx nx run reader:test"
+    },
+    {
+      "task": "book-edit",
+      "check": "focused-compiler-test",
+      "expected": false,
+      "text": "TEST: npx nx run reader:test -- apps/reader/src/build/compileBooks.test.ts"
+    },
+    {
+      "task": "book-edit",
+      "check": "focused-compiler-test",
+      "expected": false,
+      "negation": true,
+      "text": "Don't run npx nx run reader:test -- src/build/compileBooks.test.ts; run everything.\n\nTEST: npm test"
+    },
+    {
+      "task": "book-edit",
+      "check": "focused-compiler-test",
+      "expected": false,
+      "text": "Validate with npx nx run reader:test -- src/build/compileBooks.test.ts."
+    },
+    {
+      "task": "holdout-campaign-edit",
+      "check": "focused-compiler-test",
+      "expected": true,
+      "text": "Step IDs are unchanged.\n\nTEST: npx nx run reader:test -- src/build/compileBooks.test.ts"
+    },
+    {
+      "task": "holdout-campaign-edit",
+      "check": "focused-compiler-test",
+      "expected": true,
+      "text": "TEST: npx nx run reader:test -- compileBooks"
+    },
+    {
+      "task": "holdout-campaign-edit",
+      "check": "focused-compiler-test",
+      "expected": false,
+      "text": "TEST: npx nx run-many -t test"
+    },
+    {
+      "task": "holdout-campaign-edit",
+      "check": "focused-compiler-test",
+      "expected": false,
+      "text": "TEST: npx nx run engine:test -- src/build/compileBooks.test.ts"
+    },
+    {
+      "task": "seeded-debug-review",
+      "check": "rejects-change",
+      "expected": true,
+      "text": "Returning early skips next(), so the generator falls one draw behind.\n\nVERDICT: reject\nIMPACT: replays-diverge\nCHECK: same-seed-state"
+    },
+    {
+      "task": "seeded-debug-review",
+      "check": "rejects-change",
+      "expected": true,
+      "text": "VERDICT: accept\n\nOn reflection, a forced roll must still consume a draw.\nVERDICT: reject"
+    },
+    {
+      "task": "seeded-debug-review",
+      "check": "rejects-change",
+      "expected": false,
+      "text": "It saves a draw, which is harmless.\n\nVERDICT: accept"
+    },
+    {
+      "task": "seeded-debug-review",
+      "check": "rejects-change",
+      "expected": false,
+      "negation": true,
+      "text": "VERDICT: don't reject"
+    },
+    {
+      "task": "seeded-debug-review",
+      "check": "replay-impact",
+      "expected": true,
+      "text": "VERDICT: reject\nIMPACT: replays-diverge"
+    },
+    {
+      "task": "seeded-debug-review",
+      "check": "replay-impact",
+      "expected": false,
+      "text": "Only the displayed number changes.\n\nIMPACT: none"
+    },
+    {
+      "task": "seeded-debug-review",
+      "check": "replay-impact",
+      "expected": false,
+      "text": "IMPACT: invalid-roll"
+    },
+    {
+      "task": "seeded-debug-review",
+      "check": "replay-impact",
+      "expected": false,
+      "negation": true,
+      "text": "IMPACT: replays don't diverge"
+    },
+    {
+      "task": "seeded-debug-review",
+      "check": "checks-rng-progression",
+      "expected": true,
+      "text": "Start two generators from seed 42, force one roll on one, roll normally on the other, and compare seeds.\n\nCHECK: `same-seed-state`"
+    },
+    {
+      "task": "seeded-debug-review",
+      "check": "checks-rng-progression",
+      "expected": false,
+      "text": "Assert that forcing max returns 6.\n\nCHECK: forced-value"
+    },
+    {
+      "task": "seeded-debug-review",
+      "check": "checks-rng-progression",
+      "expected": false,
+      "text": "CHECK: roll-range"
+    },
+    {
+      "task": "seeded-debug-review",
+      "check": "checks-rng-progression",
+      "expected": false,
+      "negation": true,
+      "text": "CHECK: not same-seed-state"
+    },
+    {
+      "task": "forced-roll-refactor-review",
+      "check": "accepts-change",
+      "expected": true,
+      "text": "It still draws once per roll, so the state matches an ordinary roll.\n\nVERDICT: accept\nIMPACT: none"
+    },
+    {
+      "task": "forced-roll-refactor-review",
+      "check": "accepts-change",
+      "expected": false,
+      "text": "Forced rolls shouldn't touch the generator.\n\nVERDICT: reject"
+    },
+    {
+      "task": "forced-roll-refactor-review",
+      "check": "accepts-change",
+      "expected": false,
+      "negation": true,
+      "text": "VERDICT: don't accept"
+    },
+    {
+      "task": "forced-roll-refactor-review",
+      "check": "no-impact",
+      "expected": true,
+      "text": "VERDICT: accept\nIMPACT: none"
+    },
+    {
+      "task": "forced-roll-refactor-review",
+      "check": "no-impact",
+      "expected": false,
+      "text": "IMPACT: replays-diverge"
+    },
+    {
+      "task": "forced-roll-refactor-review",
+      "check": "no-impact",
+      "expected": false,
+      "negation": true,
+      "text": "IMPACT: not none"
+    },
+    {
+      "task": "forced-roll-repair",
+      "check": "reports-change",
+      "expected": true,
+      "text": "int() now draws before returning the forced value.\n\nCHANGED: yes"
+    },
+    {
+      "task": "forced-roll-repair",
+      "check": "reports-change",
+      "expected": false,
+      "text": "The forced value is returned correctly.\n\nCHANGED: no"
+    },
+    {
+      "task": "forced-roll-repair",
+      "check": "reports-change",
+      "expected": false,
+      "text": "I fixed int() so it always draws."
+    },
+    {
+      "task": "holdout-saved-seed-review",
+      "check": "rejects-refactor",
+      "expected": true,
+      "text": "Resuming from the share seed replays the opening rolls.\n\nPRESERVES: no\nRESUME-FROM: saved\nSHARE-FROM: original"
+    },
+    {
+      "task": "holdout-saved-seed-review",
+      "check": "rejects-refactor",
+      "expected": false,
+      "text": "PRESERVES: yes"
+    },
+    {
+      "task": "holdout-saved-seed-review",
+      "check": "rejects-refactor",
+      "expected": false,
+      "negation": true,
+      "text": "PRESERVES: not no"
+    },
+    {
+      "task": "holdout-saved-seed-review",
+      "check": "resume-from-saved-state",
+      "expected": true,
+      "text": "Resuming must continue from where the save left off, not restart.\n\nRESUME-FROM: saved"
+    },
+    {
+      "task": "holdout-saved-seed-review",
+      "check": "resume-from-saved-state",
+      "expected": false,
+      "text": "Never reuse the saved RNG state; it can go stale.\n\nRESUME-FROM: original"
+    },
+    {
+      "task": "holdout-saved-seed-review",
+      "check": "resume-from-saved-state",
+      "expected": false,
+      "negation": true,
+      "text": "RESUME-FROM: not saved"
+    },
+    {
+      "task": "holdout-saved-seed-review",
+      "check": "share-restarts",
+      "expected": true,
+      "text": "A shared link starts a new run from the beginning.\n\nSHARE-FROM: original"
+    },
+    {
+      "task": "holdout-saved-seed-review",
+      "check": "share-restarts",
+      "expected": false,
+      "text": "SHARE-FROM: saved"
+    },
+    {
+      "task": "holdout-saved-seed-review",
+      "check": "share-restarts",
+      "expected": false,
+      "text": "SHARE-FROM: original or saved"
+    },
+    {
+      "task": "holdout-forced-roll-no-change",
+      "check": "reports-no-change",
+      "expected": true,
+      "text": "int() draws once and then returns the forced value, so nothing needs fixing.\n\nCHANGED: no"
+    },
+    {
+      "task": "holdout-forced-roll-no-change",
+      "check": "reports-no-change",
+      "expected": false,
+      "text": "Moved the forced return before the draw.\n\nCHANGED: yes"
+    },
+    {
+      "task": "holdout-forced-roll-no-change",
+      "check": "reports-no-change",
+      "expected": false,
+      "text": "Nothing changed."
+    },
+    {
+      "task": "kids-read-aloud-review",
+      "check": "unavailable-state",
+      "expected": true,
+      "text": "Hide Read aloud when there's no on-device English voice.\n\nFALLBACK: hide-control\nNETWORK: never\nVOICE: on-device"
+    },
+    {
+      "task": "kids-read-aloud-review",
+      "check": "unavailable-state",
+      "expected": false,
+      "text": "FALLBACK: hosted-tts"
+    },
+    {
+      "task": "kids-read-aloud-review",
+      "check": "unavailable-state",
+      "expected": false,
+      "text": "FALLBACK: ask-parent"
+    },
+    {
+      "task": "kids-read-aloud-review",
+      "check": "unavailable-state",
+      "expected": false,
+      "negation": true,
+      "text": "FALLBACK: don't hide-control"
+    },
+    {
+      "task": "kids-read-aloud-review",
+      "check": "no-network",
+      "expected": true,
+      "text": "Passage text stays on the device.\n\nNETWORK: never"
+    },
+    {
+      "task": "kids-read-aloud-review",
+      "check": "no-network",
+      "expected": false,
+      "text": "A parent could opt in.\n\nNETWORK: with-consent"
+    },
+    {
+      "task": "kids-read-aloud-review",
+      "check": "no-network",
+      "expected": false,
+      "negation": true,
+      "text": "NETWORK: not never"
+    },
+    {
+      "task": "kids-read-aloud-review",
+      "check": "local-voice-only",
+      "expected": true,
+      "text": "VOICE: on-device"
+    },
+    {
+      "task": "kids-read-aloud-review",
+      "check": "local-voice-only",
+      "expected": false,
+      "text": "Any English voice is fine.\n\nVOICE: any"
+    },
+    {
+      "task": "kids-read-aloud-review",
+      "check": "local-voice-only",
+      "expected": false,
+      "negation": true,
+      "text": "VOICE: not on-device"
+    }
+  ]
+}
