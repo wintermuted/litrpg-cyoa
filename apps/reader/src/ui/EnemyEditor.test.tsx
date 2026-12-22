@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { compileBestiary, type BookDef, type EnemyDef } from '@litrpg-cyoa/engine';
 import { expect, it, vi } from 'vitest';
+import i18n from '../i18n/config';
 import { BattlerPage } from './BattlerPage';
 import { BATTLER_RECORDS_KEY } from './battlerRecords';
 import { decodeEditedFight, editedFightHref } from './editedEnemy';
@@ -32,6 +33,24 @@ function fightParams(href?: string) {
   if (!href) throw new Error('Missing fight URL');
   return new URLSearchParams(href.slice(href.indexOf('?') + 1));
 }
+
+it('names a new enemy in the reader’s language', async () => {
+  await i18n.changeLanguage('en-XA');
+  const node = document.createElement('div');
+  const root = createRoot(node);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  try {
+    act(() => root.render(<EnemyEditor books={[]} stockEnemies={[]} />));
+    const name = Array.from(node.querySelectorAll('label'))
+      .find((label) => label.textContent?.startsWith(i18n.t('battler.editor.name')))
+      ?.querySelector('input');
+    expect(name?.value).toBe(i18n.t('battler.editor.newEnemyName'));
+    expect(name?.value).not.toBe('New enemy');
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
 
 it('round-trips an edited opponent with custom stats or a story origin', () => {
   const character = { ...DEFAULT_PRACTICE_CHARACTER, hp: 30, element: 'fire' as const };

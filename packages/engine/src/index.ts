@@ -40,6 +40,8 @@ export {
   type CombatLogEntry,
   type CombatLogKey,
   type CombatLogLine,
+  type EnemyName,
+  type EnemyNameKey,
   type EngineErrorKey,
   type EngineMessage,
   type EngineMessageKey,
@@ -61,6 +63,7 @@ export { storyMap, type StoryMap, type MapNode, type MapEdge, type MapEdgeKind }
 export {
   compileBook,
   compileBestiary,
+  DEFAULT_PLAYER_NAME,
   enemyDefinitionYaml,
   validateEnemyDefinition,
   type CompileOutput,

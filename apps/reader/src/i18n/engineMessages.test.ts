@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { EngineError, type CombatLogLine, type EngineMessage } from '@litrpg-cyoa/engine';
 import i18n from './config';
+import en from './locales/en';
 import {
   combatLogText,
   engineMessageText,
@@ -49,6 +50,33 @@ it('renders combat log lines with their round and target prefixes', () => {
 it('shows log lines from older saves as they were written', () => {
   expect(combatLogText(t, 'Round 1: Attack 4 vs 13: missed.')).toBe(
     'Round 1: Attack 4 vs 13: missed.',
+  );
+});
+
+it('numbers repeated enemies with the catalog pattern, so a language can reorder it', () => {
+  const name: EngineMessage = { key: 'enemy.numbered', params: { name: 'Goblin', number: 2 } };
+  const line: CombatLogLine = {
+    round: 1,
+    target: 1,
+    targetName: name,
+    key: 'log.enemyDefeated',
+    params: { name },
+  };
+  expect(combatLogText(t, line)).toBe('Round 1: Target 2 (Goblin 2): Defeated Goblin 2.');
+
+  const reordered = i18n.createInstance();
+  void reordered.init({
+    lng: 'en',
+    initAsync: false,
+    interpolation: { escapeValue: false },
+    resources: {
+      en: {
+        translation: { ...en, engine: { ...en.engine, enemy: { numbered: 'No. {{number}} {{name}}' } } },
+      },
+    },
+  });
+  expect(combatLogText(reordered.t, line)).toBe(
+    'Round 1: Target 2 (No. 2 Goblin): Defeated No. 2 Goblin.',
   );
 });
 

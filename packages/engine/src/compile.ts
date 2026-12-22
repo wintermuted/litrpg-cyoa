@@ -45,6 +45,12 @@ import {
   type Value,
 } from './types';
 
+/**
+ * The player's name in a book or campaign that doesn't give one. It's English content, like an
+ * authored name: the reader shows it unchanged in every language and marks it `lang="en"`.
+ */
+export const DEFAULT_PLAYER_NAME = 'Adventurer';
+
 /** A Markdown passage file of a book. */
 export interface SourceFile {
   /** The file's name, used in passage locations and error messages. */
@@ -588,7 +594,7 @@ export function compileBook(
   const bookError = (message: string) => err('book.yaml', message);
   const playerPortrait = portraitPath(playerRaw.portrait, 'player', bookError);
   const player = {
-    name: typeof playerRaw.name === 'string' ? playerRaw.name : 'Adventurer',
+    name: typeof playerRaw.name === 'string' ? playerRaw.name : DEFAULT_PLAYER_NAME,
     ...(playerPortrait ? { portrait: playerPortrait } : {}),
   };
   const parseSkillEffect = (label: string, effect: unknown): SkillEffect | undefined => {

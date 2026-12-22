@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import {
   DAMAGE_ELEMENTS,
@@ -43,15 +44,19 @@ const ABILITY_KINDS = [
   'inflict',
 ] as const satisfies readonly EnemyAbility['kind'][];
 const INFLICT_STATUSES = ['poison', 'bleed', 'stun', 'weakened'] as const;
-const BLANK_ENEMY: EnemyDef = {
+/**
+ * Returns the enemy the editor starts from, with a placeholder name in the reader's language
+ * for the author to replace.
+ */
+const blankEnemy = (t: TFunction): EnemyDef => ({
   id: 'new_enemy',
-  name: 'New enemy',
+  name: t('battler.editor.newEnemyName'),
   hp: 6,
   attack: 0,
   defense: 10,
   damage: 2,
   fleeDc: 10,
-};
+});
 const ODDS_DELAY = 250;
 /** A field of an enemy ability that the editor shows an input for. */
 type AbilityField = {
@@ -189,7 +194,7 @@ export function EnemyEditor({
     }[]
   >(
     () => [
-      { key: '', label: t('battler.editor.blankEnemy'), enemy: BLANK_ENEMY },
+      { key: '', label: t('battler.editor.blankEnemy'), enemy: blankEnemy(t) },
       ...stockEnemies.map((enemy) => ({
         key: `stock:${enemy.id}`,
         label: t('battler.editor.stockExample', { name: enemy.name }),
@@ -240,7 +245,7 @@ export function EnemyEditor({
   const [character, setCharacter] = useState(DEFAULT_PRACTICE_CHARACTER);
   const [format, setFormat] = useState<Format>('story');
   const [level, setLevel] = useState(1);
-  const [draft, setDraft] = useState(() => draftFrom(BLANK_ENEMY));
+  const [draft, setDraft] = useState(() => draftFrom(examples[0].enemy));
   const [clipboardStatus, setClipboardStatus] = useState<{ yaml: string; message: string }>();
   const heading = useRef<HTMLHeadingElement>(null);
   const player = players[playerIndex] ?? players[0];

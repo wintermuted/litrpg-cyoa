@@ -1,5 +1,6 @@
 import {
   combatAction,
+  DEFAULT_PLAYER_NAME,
   newGame,
   type BookDef,
   type EnemyDef,
@@ -14,7 +15,9 @@ export const PRACTICE_ODDS_ROUND_LIMIT = 40;
 
 /**
  * The built-in player character used for stock enemies: 10 health, 2 Strength, 3 Dexterity and
- * one of each consumable. It has no enemies or passages of its own.
+ * one of each consumable. It has no enemies or passages of its own. It stands in for a book's
+ * character, so its names are English content like a book's: the reader shows them unchanged in
+ * every language and marks them `lang="en"`.
  */
 export const STOCK_CHARACTER: BookDef = {
   slug: 'stock-practice',
@@ -24,7 +27,7 @@ export const STOCK_CHARACTER: BookDef = {
   cover: { emoji: '', color: '' },
   version: '1',
   start: 'arena',
-  player: { name: 'Adventurer' },
+  player: { name: DEFAULT_PLAYER_NAME },
   stats: [
     { id: 'hp', name: 'Health', default: 10, min: 0, max: 10 },
     { id: 'str', name: 'Strength', default: 2 },

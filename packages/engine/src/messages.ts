@@ -175,7 +175,21 @@ export type EngineMessageKey =
   | SaveMessageKey
   | AvailabilityKey
   | JournalMessageKey
+  | EnemyNameKey
   | 'check.roll';
+
+/**
+ * The key of the name the engine gives an enemy in a fight with more than one of it. Its `name`
+ * parameter is the enemy's name and `number` counts that enemy from `1`, in fight order.
+ */
+export type EnemyNameKey = 'enemy.numbered';
+
+/**
+ * The name the engine gives an enemy in a combat message: its book name, or an
+ * `enemy.numbered` message when the fight has more than one of it, so each language can place
+ * the number.
+ */
+export type EnemyName = string | EngineMessage;
 
 /**
  * A value filled into a message. Most are shown as they are; some parameter names carry ids the
@@ -188,7 +202,7 @@ export type EngineMessageKey =
  * - `count`: a number that picks the plural form.
  *
  * Other lists hold book names, such as enemy names, and are joined into one list. A nested
- * message is shown in full in its place.
+ * message, such as a numbered enemy name, is shown in full in its place.
  */
 export type EngineMessageParam = string | number | readonly string[] | EngineMessage;
 
@@ -211,8 +225,12 @@ export interface CombatLogEntry extends EngineMessage {
    * out in a one-enemy fight and for lines about the whole fight or the player.
    */
   target?: number;
-  /** The name of the enemy at `target`, numbered when the fight has more than one of it. */
-  targetName?: string;
+  /**
+   * The name of the enemy at `target`, as an `enemy.numbered` message when the fight has more
+   * than one of it. Saves made before numbered names were messages hold the numbered name as
+   * English text.
+   */
+  targetName?: EnemyName;
 }
 
 /**
@@ -306,6 +324,6 @@ export function isCombatLogLine(value: unknown): value is CombatLogLine {
   return (
     (round === undefined || (Number.isSafeInteger(round) && round >= 0)) &&
     (target === undefined || (Number.isSafeInteger(target) && target >= 0)) &&
-    (targetName === undefined || typeof targetName === 'string')
+    (targetName === undefined || typeof targetName === 'string' || isEngineMessage(targetName))
   );
 }

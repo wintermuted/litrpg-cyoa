@@ -320,6 +320,7 @@ export default {
       'Prototype an enemy, try a practice fight, and copy the YAML into your book or bestiary.',
     startFrom: 'Start from (replaces the draft)',
     blankEnemy: 'Blank enemy',
+    newEnemyName: 'New enemy',
     stockExample: 'Stock · {{name}}',
     bookExample: '{{book}} · {{name}}',
     defaultCharacter: 'Default practice character',
