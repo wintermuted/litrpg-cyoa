@@ -110,7 +110,10 @@ describe('engine', () => {
       key: 'log.playerCritical',
     });
     const olderLog = structuredClone(pairState);
-    olderLog.combat!.log[1] = { ...(olderLog.combat!.log[1] as CombatLogEntry), targetName: 'Goblin 2' };
+    olderLog.combat!.log[1] = {
+      ...(olderLog.combat!.log[1] as CombatLogEntry),
+      targetName: 'Goblin 2',
+    };
     expect(checkSave(pair, olderLog)).toMatchObject({ ok: true });
     expect(checkSave(trio, pairState)).toMatchObject({
       ok: true,

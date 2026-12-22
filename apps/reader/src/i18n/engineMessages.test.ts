@@ -71,7 +71,10 @@ it('numbers repeated enemies with the catalog pattern, so a language can reorder
     interpolation: { escapeValue: false },
     resources: {
       en: {
-        translation: { ...en, engine: { ...en.engine, enemy: { numbered: 'No. {{number}} {{name}}' } } },
+        translation: {
+          ...en,
+          engine: { ...en.engine, enemy: { numbered: 'No. {{number}} {{name}}' } },
+        },
       },
     },
   });
