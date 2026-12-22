@@ -11,19 +11,6 @@ import type {
 /** Every damage type an attack can have. */
 export const DAMAGE_ELEMENTS = ['physical', 'fire', 'frost', 'lightning', 'poison'] as const;
 
-/**
- * The English display name of each damage type.
- *
- * @deprecated Use the reader's translated damage type names instead.
- */
-export const elementNames: Record<DamageElement, string> = {
-  physical: 'Physical',
-  fire: 'Fire',
-  frost: 'Frost',
-  lightning: 'Lightning',
-  poison: 'Poison',
-};
-
 /** The ways an enemy can react to a damage type, in the order they are checked. */
 export const ELEMENT_AFFINITIES = ['weak', 'resist', 'immune'] as const;
 

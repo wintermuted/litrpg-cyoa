@@ -9,21 +9,6 @@ import type {
 } from './types';
 import { engineError, type EngineMessage } from './messages';
 
-/**
- * The English display name of each combat status.
- *
- * @deprecated Use the reader's translated status names instead.
- */
-export const statusNames: Record<CombatStatus['kind'], string> = {
-  poison: 'Poison',
-  bleed: 'Bleed',
-  stun: 'Stun',
-  weakened: 'Weakened',
-  strengthened: 'Strengthened',
-  fortified: 'Fortified',
-  regen: 'Regeneration',
-};
-
 /** Returns whether a value is a buff kind. */
 export function isBuffKind(value: unknown): value is CombatBuff['kind'] {
   return value === 'strengthened' || value === 'fortified' || value === 'regen';
