@@ -79,7 +79,7 @@ export function combatLogText(t: TFunction, line: CombatLogLine): string {
   if (line.target !== undefined)
     text = t('engine.logPrefix.target', {
       number: number(line.target + 1),
-      name: line.targetName ?? '',
+      name: line.targetName === undefined ? '' : paramText(t, 'name', line.targetName),
       text,
     });
   if (line.round !== undefined)

@@ -351,8 +351,9 @@ that calls `chooseLanguage()`. The catalog check then holds the new language to 
   name and description in the web manifest are built in English.
 - Author diagnostics stay English: book and campaign compiler errors, expression errors, and the
   enemy editor's and coverage panel's validation messages.
-- The practice character in Battler, its items and the "New enemy" default are treated as content
-  and stay English, and so is the generated text in Delve and the default player name.
+- The practice character in Battler and its items, the default player name and the rooms,
+  choices and names Delve generates are content, like a book's text: they stay English in every
+  language and are marked `lang="en"`.
 - Read-aloud speaks the story and its own prompts in English in every language.
 - Pseudo-locale checks cover only the states the tests open, in Chromium at a desktop size.
 

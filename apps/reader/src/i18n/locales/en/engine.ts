@@ -8,6 +8,9 @@ export default {
     round: 'Round {{round}}: {{text}}',
     target: 'Target {{number}} ({{name}}): {{text}}',
   },
+  enemy: {
+    numbered: '{{name}} {{number}}',
+  },
   log: {
     blocks_one: '{{names}} blocks your path.',
     blocks_other: '{{names}} block your path.',

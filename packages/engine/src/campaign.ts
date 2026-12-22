@@ -1,5 +1,6 @@
 import { parse as parseYaml } from 'yaml';
 import { compileCatalog } from './catalog';
+import { DEFAULT_PLAYER_NAME } from './compile';
 import { compileCoverArtwork } from './cover';
 import { checkSave, newGame } from './engine';
 import {
@@ -286,7 +287,7 @@ export function compileCampaign(
     name:
       typeof playerRaw.name === 'string'
         ? playerRaw.name
-        : (firstBook?.player.name ?? 'Adventurer'),
+        : (firstBook?.player.name ?? DEFAULT_PLAYER_NAME),
   };
 
   const campaignExpr = (source: unknown, label: string): CampaignCondition | undefined => {

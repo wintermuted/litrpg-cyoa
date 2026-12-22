@@ -28,6 +28,7 @@ import {
   testBook,
   thrownMessage,
 } from './testFixtures';
+import type { CombatLogEntry } from './messages';
 import type { BookDef, GameState } from './types';
 
 const book = testBook();
@@ -105,9 +106,12 @@ describe('engine', () => {
     expect(pairState.combat!.log[1]).toMatchObject({
       round: 1,
       target: 1,
-      targetName: 'Goblin 2',
+      targetName: { key: 'enemy.numbered', params: { name: 'Goblin', number: 2 } },
       key: 'log.playerCritical',
     });
+    const olderLog = structuredClone(pairState);
+    olderLog.combat!.log[1] = { ...(olderLog.combat!.log[1] as CombatLogEntry), targetName: 'Goblin 2' };
+    expect(checkSave(pair, olderLog)).toMatchObject({ ok: true });
     expect(checkSave(trio, pairState)).toMatchObject({
       ok: true,
       state: { combat: { additionalEnemies: [{ hp: damaged }, { hp: 20, statuses: [] }] } },

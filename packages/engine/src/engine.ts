@@ -32,6 +32,7 @@ import {
   isEngineMessage,
   JOURNAL_MESSAGE_KEYS,
   type CombatLogKey,
+  type EnemyName,
   type EngineMessage,
   type SaveMessageKey,
 } from './messages';
@@ -1195,11 +1196,12 @@ export function combatAction(
   const isActive = (index: number) =>
     hpAt(index) > 0 && !(index === 0 ? combat.enemyRetreated : extraAt(index)?.retreated);
   const activeIndices = () => enemyList.map((_, index) => index).filter(isActive);
-  const labelAt = (index: number) => {
+  const labelAt = (index: number): EnemyName => {
     const member = enemyList[index];
     const repeated = enemyList.filter(({ id }) => id === member.id).length > 1;
-    const ordinal = enemyList.slice(0, index + 1).filter(({ id }) => id === member.id).length;
-    return repeated ? `${member.name} ${ordinal}` : member.name;
+    if (!repeated) return member.name;
+    const number = enemyList.slice(0, index + 1).filter(({ id }) => id === member.id).length;
+    return { key: 'enemy.numbered', params: { name: member.name, number } };
   };
   const log = (key: CombatLogKey, params?: EngineMessage['params'], target?: number) =>
     combat.log.push({

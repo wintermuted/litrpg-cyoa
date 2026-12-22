@@ -97,7 +97,8 @@ const quietRooms = [
  * Builds a delve: a short generated book of {@link DELVE_FLOORS} floors using the stock character.
  * On each floor but the last the player picks a fight or a quiet room before descending, and the
  * last floor ends with a fight against a guardian. The same stock and seed always build the same
- * book.
+ * book. Its passages, choices and names are English story content, like a book's: the reader
+ * shows them unchanged in every language and marks them `lang="en"`.
  *
  * @param stock - The enemies to draw fights from. Their level is scaled to the floor.
  * @param seed - The seed that picks the enemies, rooms and choice order.
