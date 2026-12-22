@@ -1,11 +1,4 @@
-import {
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type MouseEvent,
-} from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { checkSave, isEngineMessage, type BookDef, type GameState } from '@litrpg-cyoa/engine';
 import type { TFunction } from 'i18next';
@@ -66,21 +59,39 @@ function tabbable(dialog: HTMLElement): HTMLElement[] {
 /**
  * Wraps Tab from the dialog's last control to its first, and Shift+Tab from its first control to
  * its last, so keyboard focus never leaves the dialog for the browser's own controls.
+ *
+ * @param dialog - The open dialog.
+ * @param event - A key press inside it.
  */
-function keepTabInside(event: KeyboardEvent<HTMLDialogElement>) {
+function keepTabInside(dialog: HTMLDialogElement, event: KeyboardEvent) {
   if (event.key !== 'Tab') return;
-  const controls = tabbable(event.currentTarget);
+  const controls = tabbable(dialog);
   const first = controls[0];
   const last = controls[controls.length - 1];
   if (!first || !last) return;
   const focused = document.activeElement;
-  if (event.shiftKey && (focused === first || focused === event.currentTarget)) {
+  if (event.shiftKey && (focused === first || focused === dialog)) {
     event.preventDefault();
     last.focus();
   } else if (!event.shiftKey && focused === last) {
     event.preventDefault();
     first.focus();
   }
+}
+
+/**
+ * Returns whether a click on a modal dialog landed on its backdrop. Clicks on the backdrop reach
+ * the dialog itself, outside its box.
+ */
+function isBackdropClick(dialog: HTMLDialogElement, event: MouseEvent): boolean {
+  if (event.target !== dialog) return false;
+  const box = dialog.getBoundingClientRect();
+  return (
+    event.clientX < box.left ||
+    event.clientX > box.right ||
+    event.clientY < box.top ||
+    event.clientY > box.bottom
+  );
 }
 
 /**
@@ -104,26 +115,27 @@ export function SaveMenu({ book, state, onLoad, onClose }: Props) {
     const dialog = dialogRef.current;
     if (!dialog) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const onKeyDown = (event: KeyboardEvent) => keepTabInside(dialog, event);
     // A modal dialog focuses its first control and makes the rest of the page inert.
     dialog.showModal();
+    dialog.addEventListener('keydown', onKeyDown);
     return () => {
+      dialog.removeEventListener('keydown', onKeyDown);
       if (dialog.open) dialog.close();
       if (opener?.isConnected) opener.focus();
     };
   }, []);
 
   // Clicking the backdrop is a pointer shortcut; keyboard users close with Escape or Close.
-  // Clicks on the backdrop reach the dialog itself, outside its box.
-  const closeOnBackdrop = (event: MouseEvent<HTMLDialogElement>) => {
-    if (event.target !== event.currentTarget) return;
-    const box = event.currentTarget.getBoundingClientRect();
-    const inside =
-      event.clientX >= box.left &&
-      event.clientX <= box.right &&
-      event.clientY >= box.top &&
-      event.clientY <= box.bottom;
-    if (!inside) onClose();
-  };
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const onClick = (event: MouseEvent) => {
+      if (isBackdropClick(dialog, event)) onClose();
+    };
+    dialog.addEventListener('click', onClick);
+    return () => dialog.removeEventListener('click', onClick);
+  }, [onClose]);
 
   const load = (data: unknown) => {
     const result = checkSave(book, data);
@@ -164,8 +176,6 @@ export function SaveMenu({ book, state, onLoad, onClose }: Props) {
         event.preventDefault();
         onClose();
       }}
-      onClick={closeOnBackdrop}
-      onKeyDown={keepTabInside}
     >
       <header>
         <h2 id={headingId}>{t('reader.saves.heading')}</h2>
