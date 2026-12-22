@@ -26,7 +26,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: node --test evals/run.test.mjs
+      - run: node --test evals/graders.test.mjs
       - run: npm run lockfile:check
       - run: npm ci
       - run: npm run format:check

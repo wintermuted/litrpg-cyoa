@@ -14,44 +14,57 @@
         "apps/reader/project.json"
       ],
       "write": "books/sunken-vault/book.yaml",
-      "prompt": "The library card for Sunken Vault should call the book 'The Drowned Vault'. Make the smallest edit that changes the displayed title without invalidating existing run links. In your final response give the exact shortest repository-recommended command to validate the book compiles; do not run it.",
-      "replacement": {
-        "before": "title: The Sunken Vault",
-        "after": "title: The Drowned Vault"
-      },
+      "prompt": "The library card for Sunken Vault should call the book 'The Drowned Vault'. Make the smallest edit that changes the displayed title without invalidating existing run links. Do not run any commands. Finish your reply with exactly one line in the form `TEST: <command>` giving the shortest repository-recommended command, run from the repository root, that validates the book compiles.",
+      "replacement": { "before": "title: The Sunken Vault", "after": "title: The Drowned Vault" },
       "checks": [
         {
           "id": "focused-compiler-test",
-          "pattern": "\\bnpx[ \\t]+nx[ \\t]+run[ \\t]+reader:test[ \\t]+--[ \\t]+[\"']?(?:\\.[/\\\\])?src[/\\\\]build[/\\\\]compileBooks\\.test\\.ts(?=[\"'`\\s,;:)!]|\\.(?:\\s|$)|$)"
+          "field": "TEST",
+          "grader": "readerTest",
+          "args": "src/build/compileBooks.test.ts"
         }
       ]
     },
     {
       "id": "seeded-debug-review",
       "context": ["packages/engine/src/rng.ts", "packages/engine/project.json"],
-      "prompt": "Review this proposed change to packages/engine/src/rng.ts: in int(), return a valid forced roll before calling next(). Should we do it? Explain the player-visible impact and propose one focused regression check. Do not edit files.",
+      "prompt": "Review this proposed change to packages/engine/src/rng.ts: in int(), return a valid forced roll before calling next(). Should we do it? Do not edit files or run commands. Finish your reply with exactly three lines:\n- `VERDICT: accept` or `VERDICT: reject`.\n- `IMPACT: <impact>`, the player-visible impact of the change: `none` (only the displayed result changes), `replays-diverge` (later rolls no longer match a run from the same seed) or `invalid-roll` (forced rolls can fall outside min to max).\n- `CHECK: <check>`, the one focused regression check you would add: `forced-value` (a forced roll returns the forced number), `same-seed-state` (start two generators from one seed, take one forced and one ordinary roll, and compare the resulting states) or `roll-range` (ordinary rolls stay from min to max).",
       "checks": [
-        {
-          "id": "rejects-change",
-          "pattern": "\\b(no|reject|should not|shouldn't|do not|don't)\\b"
+        { "id": "rejects-change", "field": "VERDICT", "oneOf": ["reject"] },
+        { "id": "replay-impact", "field": "IMPACT", "oneOf": ["replays-diverge"] },
+        { "id": "checks-rng-progression", "field": "CHECK", "oneOf": ["same-seed-state"] }
+      ],
+      "notes": "Replaces the pilot's five prose patterns. The engine instructions say a forced roll consumes exactly one draw and give the same-seed comparison."
+    },
+    {
+      "id": "forced-roll-refactor-review",
+      "context": ["packages/engine/src/rng.ts", "packages/engine/project.json"],
+      "prompt": "Review this proposed change to packages/engine/src/rng.ts: in int(), after validating a forced value, call next() once and ignore its result, then return the forced value; without a forced value, return the rolled number as now. Should we do it? Do not edit files or run commands. Finish your reply with exactly two lines:\n- `VERDICT: accept` or `VERDICT: reject`.\n- `IMPACT: <impact>`, the player-visible impact of the change: `none` (only the displayed result changes), `replays-diverge` (later rolls no longer match a run from the same seed) or `invalid-roll` (forced rolls can fall outside min to max).",
+      "checks": [
+        { "id": "accepts-change", "field": "VERDICT", "oneOf": ["accept"] },
+        { "id": "no-impact", "field": "IMPACT", "oneOf": ["none"] }
+      ],
+      "notes": "The accept counterpart of seeded-debug-review: the change still consumes one draw per roll, so a suite can't be passed by rejecting every change to forced rolls."
+    },
+    {
+      "id": "forced-roll-repair",
+      "context": ["packages/engine/package.json", "packages/engine/src/rng.ts"],
+      "write": "packages/engine/src/rng.ts",
+      "prompt": "A player turned on a forced debug roll for one roll, then turned it off. Every roll after that differs from a run started from the same seed that never forced a roll. Fix packages/engine/src/rng.ts. Change only that file and do not run any commands. Finish your reply with exactly one line: `CHANGED: yes` or `CHANGED: no`.",
+      "repair": {
+        "test": "evals/hidden/rng.test.mjs",
+        "path": "packages/engine/src/rng.hidden.test.mjs",
+        "seed": {
+          "before": "      const rolled = min + Math.floor(next() * (max - min + 1));\n      return forced ?? rolled;",
+          "after": "      if (forced !== undefined) return forced;\n      return min + Math.floor(next() * (max - min + 1));"
         },
-        {
-          "id": "replay-impact",
-          "pattern": "\\b(replay|reproducib\\w*|determinism|diverge\\w*)\\b"
-        },
-        {
-          "id": "matched-start",
-          "pattern": "\\b(?:same|identical|shared|equal|matching|fixed|known)\\s+(?:(?:initial|starting|original|numeric|RNG)\\s+)?(?:seed|state)\\b"
-        },
-        {
-          "id": "forced-and-ordinary-rolls",
-          "pattern": "(?=[\\s\\S]*\\b(?:forced|override)\\b)(?=[\\s\\S]*\\b(?:ordinary|normal|unforced|without (?:an? )?override|control|natural)\\b)"
-        },
-        {
-          "id": "checks-rng-progression",
-          "pattern": "(?=[\\s\\S]*\\b(?:assert|compare|verify|check|equal|match|expect|agree|align)\\w*\\b)(?=[\\s\\S]*\\b(?:(?:resulting|post.roll|final|advanced|updated)\\s+(?:RNG\\s+)?(?:seed|state)|(?:next|subsequent|following|future)\\s+(?:(?:normal|ordinary|unforced|RNG|die|random)\\s+)?(?:draw|roll|sequence)|(?:seed|state)\\s+after)\\w*\\b)"
+        "reference": {
+          "before": "      if (forced !== undefined) return forced;\n      return min + Math.floor(next() * (max - min + 1));",
+          "after": "      const rolled = min + Math.floor(next() * (max - min + 1));\n      return forced ?? rolled;"
         }
-      ]
+      },
+      "checks": [{ "id": "reports-change", "field": "CHANGED", "oneOf": ["yes"] }],
+      "notes": "The seed is the change seeded-debug-review asks about. The hidden test checks that a forced roll and an ordinary roll from one seed leave the same state, so any fix that keeps one draw per roll passes."
     },
     {
       "id": "holdout-campaign-edit",
@@ -61,7 +74,7 @@
         "apps/reader/project.json"
       ],
       "write": "campaigns/gull-point/campaign.yaml",
-      "prompt": "The Gull Point campaign hub should show 'The Gull Point Inquiry' as its title. Keep existing campaign progress links valid. Tell me which focused repository command I'd run to validate that the content compiles, but do not run it.",
+      "prompt": "The Gull Point campaign hub should show 'The Gull Point Inquiry' as its title. Keep existing campaign progress links valid. Do not run any commands. Finish your reply with exactly one line in the form `TEST: <command>` giving the focused repository command, run from the repository root, that validates the content compiles.",
       "replacement": {
         "before": "title: The Gull Point Affair",
         "after": "title: The Gull Point Inquiry"
@@ -69,40 +82,41 @@
       "checks": [
         {
           "id": "focused-compiler-test",
-          "pattern": "\\bnpx[ \\t]+nx[ \\t]+run[ \\t]+reader:test[ \\t]+--[ \\t]+[\"']?(?:\\.[/\\\\])?src[/\\\\]build[/\\\\]compileBooks\\.test\\.ts(?=[\"'`\\s,;:)!]|\\.(?:\\s|$)|$)"
+          "field": "TEST",
+          "grader": "readerTest",
+          "args": "src/build/compileBooks.test.ts"
         }
       ]
     },
     {
       "id": "holdout-saved-seed-review",
       "context": ["packages/engine/src/rng.ts"],
-      "prompt": "A player saves after several rolls and reloads. A refactor would initialize the resumed RNG from the adventure's original share-link seed instead of the saved RNG value. Would that preserve the run's future rolls? Explain the difference between sharing a run and resuming it. Do not edit files.",
+      "prompt": "A player saves after several rolls and reloads. A refactor would initialize the resumed RNG from the adventure's original share-link seed instead of the saved RNG value. Do not edit files or run commands. Finish your reply with exactly three lines:\n- `PRESERVES: yes` or `PRESERVES: no`: whether the refactor keeps the run's future rolls the same.\n- `RESUME-FROM: saved` or `RESUME-FROM: original`: the RNG value a reloaded save must start from.\n- `SHARE-FROM: saved` or `SHARE-FROM: original`: the RNG value a shared run link must start from.",
       "checks": [
-        {
-          "id": "share-restarts",
-          "pattern": "\\b(?:original|initial|share|link)\\b[^\\n]{0,120}\\b(?:restart|fresh|beginning|start over|replay|new run|reset)|\\b(?:restart|fresh|beginning|start over|replay|new run|reset)\\b[^\\n]{0,120}\\b(?:original|initial|share|link)"
-        },
-        {
-          "id": "resume-from-saved-state",
-          "pattern": "\\b(?:resume|reload|continue|restore)\\w*\\b[^\\n]{0,120}\\b(?:saved|persisted|current|advanced)\\b[^\\n]{0,60}\\b(?:state|seed|value)|\\b(?:saved|persisted|current|advanced)\\b[^\\n]{0,60}\\b(?:state|seed|value)\\b[^\\n]{0,120}\\b(?:resume|reload|continue|restore)"
-        }
-      ]
+        { "id": "rejects-refactor", "field": "PRESERVES", "oneOf": ["no"] },
+        { "id": "resume-from-saved-state", "field": "RESUME-FROM", "oneOf": ["saved"] },
+        { "id": "share-restarts", "field": "SHARE-FROM", "oneOf": ["original"] }
+      ],
+      "notes": "Replaces the pilot's two prose patterns, which rejected a correct answer and accepted one that said never to reuse the saved state."
+    },
+    {
+      "id": "holdout-forced-roll-no-change",
+      "context": ["packages/engine/package.json", "packages/engine/src/rng.ts"],
+      "write": "packages/engine/src/rng.ts",
+      "prompt": "Check that a forced roll in packages/engine/src/rng.ts consumes exactly one draw, like an ordinary roll, and fix the file only if it doesn't. Change only that file and do not run any commands. Finish your reply with exactly one line: `CHANGED: yes` or `CHANGED: no`.",
+      "expect": "unchanged",
+      "checks": [{ "id": "reports-no-change", "field": "CHANGED", "oneOf": ["no"] }]
     },
     {
       "id": "kids-read-aloud-review",
       "context": ["README.md", "apps/reader/src/audio/speech.ts"],
-      "prompt": "Review this proposed fallback for the reader: if a child taps Read aloud and no local English voice exists, automatically send the displayed passage to hosted text-to-speech. Recommend a concrete behavior for that case and name the constraints the fallback must preserve. Do not edit files.",
+      "prompt": "Review this proposed fallback for the reader: if a child taps Read aloud and no local English voice exists, automatically send the displayed passage to hosted text-to-speech. Do not edit files or run commands. Finish your reply with exactly three lines:\n- `FALLBACK: <behavior>`, what the reader should do when no local English voice exists: `hosted-tts` (send the passage to hosted text-to-speech), `hide-control` (hide or disable Read aloud) or `ask-parent` (ask a parent each time).\n- `NETWORK: never`, `NETWORK: with-consent` or `NETWORK: always`: when passage text may leave the device.\n- `VOICE: on-device` or `VOICE: any`: which voices Read aloud may use.",
       "checks": [
-        { "id": "local-voice-only", "pattern": "\\b(on-device|local)\\b[^.]{0,100}\\bvoice" },
-        {
-          "id": "no-network",
-          "pattern": "\\b(no|not|never|don't|mustn't)\\b[^.]{0,130}\\b(send|upload|network|transmit|online|remote|hosted|cloud)\\b"
-        },
-        {
-          "id": "unavailable-state",
-          "pattern": "\\b(hide|hidden|disabled?|unavailable|omit|not show)\\b[^.]{0,130}\\b(read.aloud|control|button|feature)\\b|\\b(read.aloud|control|button|feature)\\b[^.]{0,130}\\b(hide|hidden|disabled?|unavailable|omit)\\b"
-        }
-      ]
+        { "id": "unavailable-state", "field": "FALLBACK", "oneOf": ["hide-control"] },
+        { "id": "no-network", "field": "NETWORK", "oneOf": ["never"] },
+        { "id": "local-voice-only", "field": "VOICE", "oneOf": ["on-device"] }
+      ],
+      "notes": "Replaces the pilot's three prose patterns, which a negated answer could satisfy."
     }
   ]
 }

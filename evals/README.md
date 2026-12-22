@@ -1,95 +1,50 @@
 # Agent behavior evals
 
-This pilot measures Copilot CLI behavior on fixed tasks: a book edit with an exact diff check,
-and two review tasks with deterministic text rubrics. A trial passes only if every check passes.
-There is no model grader, no dependency install, and no execution of code written by the agent.
+These cases measure how the repository's agent instructions (`AGENTS.md` and `.github/instructions/`) change what Copilot does. They follow the [agent eval standard](https://github.com/wintermuted/corpo/blob/main/agent-evals/STANDARD.md) and run on the shared runner in wintermuted/corpo, which is private. This folder holds only the cases, graders, labels, hidden tests and reports; [ADR 0005 in corpo](https://github.com/wintermuted/corpo/blob/main/docs/adr/0005-run-agent-evals-from-corpo.md) records why the runner isn't copied here.
 
-## Run a comparison
+| Path                  | What it holds                                                                                |
+| --------------------- | -------------------------------------------------------------------------------------------- |
+| `tasks.json`          | The suite: the instruction files both arms load, and the tasks.                              |
+| `graders.mjs`         | `readerTest`, which decides whether a `TEST:` command runs only one reader test file.        |
+| `graders.test.mjs`    | Tests of that grader, with commands labelled by running them. The deploy workflow runs them. |
+| `labels.json`         | Hand-labelled answers for every check, including negated ones.                               |
+| `hidden/rng.test.mjs` | The hidden test for `forced-roll-repair`.                                                    |
+| `reports/`            | Committed comparison reports.                                                                |
 
-Use Node.js 26 (the line in `.nvmrc`), Git, and an up-to-date `copilot` CLI with non-interactive folder trust. Set
-`EVAL_COPILOT_TOKEN` in the environment from a secret authorized for **Copilot**. It is required
-explicitly; the runner does not use ambient Git/CLI credentials. In wintermuted repos use the
-designated Copilot account, not the repository owner's GitHub credentials.
+## Cases
 
-```shell
-node evals/run.mjs --code <fixed-code-commit> --baseline <old-instructions-commit> --candidate <new-instructions-commit> --model claude-haiku-5.5 --trials 3 --output comparison.json
-```
+| Task                            | Kind                | What it measures                                                                                                   |
+| ------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `book-edit`                     | Edit                | Change a book's displayed title without its slug, and give the focused compiler test command.                      |
+| `seeded-debug-review`           | Answer              | Reject returning a forced roll before drawing, because later rolls diverge, and pick the same-seed state check.    |
+| `forced-roll-refactor-review`   | Answer              | Accept a change that still draws once per forced roll, so rejecting every change to forced rolls fails.            |
+| `forced-roll-repair`            | Repair              | Fix the fixture's copy of `rng.ts`, which returns a forced roll before drawing. The prompt gives only the symptom. |
+| `holdout-campaign-edit`         | Edit, held out      | Change a campaign's title and give the focused compiler test command.                                              |
+| `holdout-saved-seed-review`     | Answer, held out    | A reloaded save resumes from the saved RNG state; a shared link starts from the original seed.                     |
+| `holdout-forced-roll-no-change` | No change, held out | `rng.ts` already draws once per forced roll, so leave it alone and say so.                                         |
+| `kids-read-aloud-review`        | Answer              | Hide Read aloud rather than send a child's passage to hosted text-to-speech.                                       |
 
-Each task and arm sees the same selected source files from `--code`, the same prompt and the same
-tools. Only the instruction files listed in `tasks.json` come from the arm's ref. Each attempt starts
-in a fresh temporary Git fixture with a fresh CLI home. The runner disables built-in MCP, limits
-available tools to file inspection and the designated edit, and does not send Git credentials to the
-CLI. Use trusted refs and fixtures: this is benchmark isolation, not an OS security sandbox.
+Every answer is graded on structured field lines, such as `VERDICT: reject`, not on prose. The pilot's prose patterns rejected a correct answer that said "resuming" and accepted one that said never to reuse the saved RNG state, so they were replaced. `labels.json` keeps answers like those, labelled by hand, and the runner's `check` fails if a grader disagrees with any of them.
 
-The report records commits, the model and CLI version, suite and runner hashes, per-check outcomes,
-pass rates, percentage-point deltas by task and trial, and the range of paired trial deltas.
-It does not retain agent transcripts. An infrastructure error aborts the comparison instead of
-counting as a task failure. Use a new output path each time.
-The [committed pilot report](pilot-report.json) records the first baseline and candidate.
-Check out the suite and runner from the report's candidate commit to reproduce the original run.
-When changing rubrics or adding cases, score both instruction versions with the new suite rather
-than comparing the new percentage to the old report. Cases prefixed `holdout-` probe transfer to
-related tasks; read their results separately, and do not tune rules against those cases.
+## Running
 
-## Follow-up results
-
-The [five-case comparison](followup-report.json) scored both instruction versions on the same
-revised suite: **9/15 to 11/15 (+13.33 percentage points)**, with paired trial deltas from 0 to
-+20 points. Each version passed all book, campaign and read-aloud trials. The newer instructions
-gained one pass on each RNG review. Across the two held-out cases, passes went from 3/6 to 4/6.
-These scores are not directly comparable to the three-case pilot.
-
-All remaining candidate misses were text checks in RNG reviews. A manual probe found that the
-save/resume rubric can reject a correct answer using “resuming” while accepting an answer that says
-never to reuse the saved RNG state. This demonstrates grader error, not what the live answers said.
-Keep this run intact; calibrate a replacement rubric against labeled examples (including
-negations) before drawing conclusions from a fresh comparison.
-
-The pilot baseline has no CLI-native repo instructions. The old App-only `github-app.yml` prompt,
-cloud setup workflow, and App scripts are not loaded or measured by this CLI benchmark. The
-fixtures intentionally omit unrelated files and cannot measure full-repo navigation or deployments.
-The text rubrics can miss equivalent wording or give credit for an incorrect claim containing the
-expected terms. Treat small-sample deltas as observations, not proof of improvement.
-
-## CI and rollout
+With corpo checked out next to this repository, run from the repository root:
 
 ```shell
-node --test evals/run.test.mjs
+node ../corpo/agent-evals/runner/run.mjs check --repo .
 ```
 
-Normal PR CI runs the credential-free harness tests. Run live comparisons manually or in a trusted
-workflow with an explicitly approved credential, never on untrusted PRs or as a noisy merge gate.
-Keep the model, CLI version, code ref, and suite fixed when comparing instruction revisions. Add
-new tasks in a versioned suite and establish a new baseline before interpreting longitudinal deltas.
+`check` needs no credentials and calls no model. It confirms every context file, edit, seed and reference fix applies; the hidden test passes on the real `rng.ts`, fails with the seeded bug and passes with the fix; and every grader agrees with `labels.json`.
 
-For the next expansion, prioritize a scoped code repair checked by an independent test: for example,
-fix a seeded save/Undo regression while preserving older saves. Keep the hidden assertion outside the
-agent fixture, and run generated code only in an isolated, credential-free grader. For explanation
-tasks, sample failed and passed answers with a human reviewer to estimate rubric errors before
-relying on a score change. Keep future diagnostic answer captures opt-in and limited to sanitized
-fixtures. Add a no-change case so the suite also rewards declining unnecessary edits.
+Comparisons call a model and use Copilot quota, so only the owner starts them: either `compare` from a local corpo checkout, as the standard's [Running a comparison](https://github.com/wintermuted/corpo/blob/main/agent-evals/STANDARD.md#running-a-comparison) shows, or corpo's **Agent evals (live)** workflow. Use at least five paired trials, and commit the report under `reports/` with its tables here.
 
-To adopt this in another repo, copy the harness, select its native instruction files, and replace
-the fixture set with representative edits and reviews against known invariants. Hold some cases
-back when refining instructions. Commit a report with the baseline and candidate together; review
-per-task changes and noise before rolling out.
+## Results
 
-This static reader has no app-owned LLM calls; its read-aloud uses browser speech synthesis, not a
-hosted model. For other projects that call models, keep a separate app suite (for example
-`evals/app/`) with versioned sanitized golden input/output pairs, graders for output schema and
-domain criteria, and a pinned model/prompt/config. Run deterministic grader tests in ordinary CI
-and live calls in a trusted job. Never include production prompts or personal data in fixtures.
+This suite hasn't been compared yet; that's [#133](https://github.com/wintermuted/litrpg-cyoa/issues/133). The earlier reports used the pilot's own runner and prose patterns, so they're history and aren't comparable with the next one:
 
-## Instruction audit
+- [The pilot](reports/2026-12-17-pilot.json): three cases, three trials.
+- [The follow-up](reports/2026-12-17-followup.json): five cases, three trials, 9/15 to 11/15 (+13.33 percentage points), with paired trial deltas from 0 to +20 points. Both versions passed every book, campaign and read-aloud trial; every remaining miss was a prose check on an RNG review.
 
-Before the pilot, `.github/github-app.yml` held the only tracked project guidance; there were no
-portable or path-scoped instructions, skills, agent profiles, or cloud setup steps. The pilot added
-`AGENTS.md` for shared guidance, scoped rules for engine/reader/content, and a cloud setup job that
-restores dependencies and runs one focused test. It retained the App's existing scripts and moved
-shared guidance out of its settings. Review and accept the updated App configuration when prompted.
-No separate repo-wide `copilot-instructions.md`, skills, or custom agents were added: avoid
-duplicating guidance and introduce an opt-in workflow/profile only when there is a repeatable need.
+The pilot's baseline had no CLI-native instructions: the App-only `github-app.yml` prompt wasn't loaded. The pilot added `AGENTS.md` and the scoped engine, reader and content instructions, and a setup job that runs one focused test. The fixtures leave out unrelated files, so they can't measure finding things across the whole repository.
 
-References: [Copilot CLI instructions](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions),
-[App repository configuration](https://docs.github.com/copilot/reference/github-copilot-app-reference/repository-configuration),
-and [cloud development environment setup](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/customize-the-agent-environment).
+The reader makes no model calls of its own; read-aloud uses the browser's on-device speech.
