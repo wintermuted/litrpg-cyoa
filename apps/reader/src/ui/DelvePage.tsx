@@ -13,7 +13,7 @@ import {
 } from '@litrpg-cyoa/engine';
 import { deriveCues, musicFor, type Move } from '../audio/cues';
 import type { AudioPlayer } from '../audio/player';
-import { useFormatters } from '../i18n/formatters';
+import { useFormatters, type Formatters } from '../i18n/formatters';
 import { errorText } from '../i18n/engineMessages';
 import { CombatEncounter, CombatFeedback, CombatLog, useCombatFinale } from './Combat';
 import { DiceRoll } from './DiceRoll';
@@ -39,6 +39,20 @@ import { STOCK_CHARACTER } from './practiceBattle';
 
 /** The largest seed a delve accepts, the top of the unsigned 32-bit range. */
 const MAX_SEED = 4294967295;
+
+/**
+ * Returns a Daily Delve's UTC calendar date, such as `2026-12-15`, as a localized date such as
+ * `Dec 15, 2026`. Returns the date as given if it isn't a valid date.
+ *
+ * @param date - The challenge date, as `YYYY-MM-DD` in UTC.
+ * @param formatters - The formatters for the language the reader shows.
+ */
+export function challengeDay(date: string, formatters: Formatters): string {
+  const time = Date.parse(`${date}T00:00:00Z`);
+  return Number.isFinite(time)
+    ? formatters.date(time, { dateStyle: 'medium', timeZone: 'UTC' })
+    : date;
+}
 
 /**
  * Lets the user play a delve or the Daily Delve: a seeded run through {@link DELVE_FLOORS}
@@ -68,7 +82,8 @@ export function DelvePage({
   daily?: boolean;
 }) {
   const { t } = useTranslation();
-  const { number } = useFormatters();
+  const formatters = useFormatters();
+  const { number } = formatters;
   const [session, setSession] = useState(() => loadDelve(stockEnemies, undefined, daily));
   const [today, setToday] = useState(dailyDelveDate);
   const [nextSeed] = useState(randomSeed);
@@ -174,7 +189,13 @@ export function DelvePage({
                 })
               : mode}
         </h1>
-        {daily && <p>{t('delve.challengeDate', { date: challengeDate ?? today })}</p>}
+        {daily && (
+          <p>
+            {t('delve.challengeDate', {
+              date: challengeDay(challengeDate ?? today, formatters),
+            })}
+          </p>
+        )}
         {!daily && linkSeed !== undefined && (
           <div className="toolbar-actions">
             <a href={seedLink(linkSeed)}>{t('delve.seed', { seed: linkSeed })}</a>

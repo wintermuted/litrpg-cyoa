@@ -786,7 +786,10 @@ export function CombatEncounter({
           aria-controls={logOpen ? 'combat-log-panel' : undefined}
           onClick={() => setLogOpen((open) => !open)}
         >
-          {t('combat.log.toggle', { number: format.number(combat.log.length) })}
+          {t('combat.log.toggle', {
+            count: combat.log.length,
+            number: format.number(combat.log.length),
+          })}
         </button>
       </div>
       {logOpen &&

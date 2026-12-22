@@ -186,46 +186,34 @@ export function EnemyEditor({
   stockEnemies: readonly StockEnemy[];
 }) {
   const { t } = useTranslation();
-  const { number } = useFormatters();
+  const { number, locale } = useFormatters();
   const examples = useMemo<
     {
       key: string;
-      label: string;
-      /** Whether the label is entirely book or bestiary content. */
-      content?: boolean;
       enemy: EnemyDef;
       stock?: StockEnemy;
       book?: BookDef;
     }[]
   >(
     () => [
-      { key: '', label: t('battler.editor.blankEnemy'), enemy: BLANK_ENEMY },
-      ...stockEnemies.map((enemy) => ({
-        key: `stock:${enemy.id}`,
-        label: t('battler.editor.stockExample', { name: enemy.name }),
-        enemy,
-        stock: enemy,
-      })),
+      { key: '', enemy: BLANK_ENEMY },
+      ...stockEnemies.map((enemy) => ({ key: `stock:${enemy.id}`, enemy, stock: enemy })),
       ...books.flatMap((book) =>
-        book.enemies.map((enemy) => ({
-          key: `book:${book.slug}:${enemy.id}`,
-          label: t('battler.editor.bookExample', { book: book.title, name: enemy.name }),
-          content: true,
-          enemy,
-          book,
-        })),
+        book.enemies.map((enemy) => ({ key: `book:${book.slug}:${enemy.id}`, enemy, book })),
       ),
     ],
-    [books, stockEnemies, t],
+    [books, stockEnemies],
   );
   const players = useMemo<
     {
       label: string;
-      /** Whether the label is entirely book content. */
+      /** Whether the label is book content. */
       content?: boolean;
       source: BookDef;
       origin?: string;
       custom?: boolean;
+      /** The book whose group lists the character, or none for the practice characters. */
+      book?: BookDef;
     }[]
   >(
     () => [
@@ -234,16 +222,21 @@ export function EnemyEditor({
       ...books
         .filter((book) => book.stats.some(({ id }) => id === 'hp'))
         .flatMap((source) => [
-          { label: t('battler.editor.bookDefault', { book: source.title }), source },
+          { label: t('battler.editor.bookDefault'), source, book: source },
           ...(source.origins ?? []).map((origin) => ({
-            label: t('battler.editor.bookOrigin', { book: source.title, origin: origin.name }),
+            label: origin.name,
             content: true,
             source,
             origin: origin.id,
+            book: source,
           })),
         ]),
     ],
     [books, t],
+  );
+  const playerBooks = useMemo(
+    () => [...new Set(players.flatMap(({ book }) => (book ? [book] : [])))],
+    [players],
   );
   const [example, setExample] = useState('');
   const [playerIndex, setPlayerIndex] = useState(0);
@@ -346,16 +339,27 @@ export function EnemyEditor({
         <label>
           {t('battler.editor.startFrom')}
           <select value={example} onChange={(event) => chooseExample(event.currentTarget.value)}>
-            {examples.map(({ key, label, content }) => (
-              <option
-                key={key}
-                value={key}
-                lang={content ? 'en' : undefined}
-                translate={content ? 'no' : undefined}
-              >
-                {label}
-              </option>
-            ))}
+            <option value="">{t('battler.editor.blankEnemy')}</option>
+            {stockEnemies.length > 0 && (
+              <optgroup label={t('battler.editor.stockExamples')}>
+                {stockEnemies.map((enemy) => (
+                  <option key={enemy.id} value={`stock:${enemy.id}`} lang="en" translate="no">
+                    {enemy.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {books
+              .filter((book) => book.enemies.length > 0)
+              .map((book) => (
+                <optgroup key={book.slug} label={book.title} lang="en" translate="no">
+                  {book.enemies.map((enemy) => (
+                    <option key={enemy.id} value={`book:${book.slug}:${enemy.id}`}>
+                      {enemy.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
           </select>
         </label>
       </header>
@@ -549,15 +553,31 @@ export function EnemyEditor({
               value={playerIndex}
               onChange={(event) => setPlayerIndex(Number(event.currentTarget.value))}
             >
-              {players.map(({ label, content }, index) => (
-                <option
-                  key={index}
-                  value={index}
-                  lang={content ? 'en' : undefined}
-                  translate={content ? 'no' : undefined}
-                >
-                  {label}
-                </option>
+              {players.map(
+                ({ label, book }, index) =>
+                  !book && (
+                    <option key={index} value={index}>
+                      {label}
+                    </option>
+                  ),
+              )}
+              {playerBooks.map((group) => (
+                <optgroup key={group.slug} label={group.title} lang="en" translate="no">
+                  {players.map(
+                    ({ label, content, book }, index) =>
+                      book === group && (
+                        // Inside a book's group, catalog text switches back to the reader's language.
+                        <option
+                          key={index}
+                          value={index}
+                          lang={content ? undefined : locale}
+                          translate={content ? undefined : 'yes'}
+                        >
+                          {label}
+                        </option>
+                      ),
+                  )}
+                </optgroup>
               ))}
             </select>
           </label>

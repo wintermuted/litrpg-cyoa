@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { createPortal } from 'react-dom';
 import { marked } from 'marked';
 import { Trans, useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import {
   checkSave,
   choose,
@@ -37,9 +38,9 @@ import type { AudioPlayer } from '../audio/player';
 import { deriveCues, musicFor, type Move } from '../audio/cues';
 import { scrollContentToTop } from './layout';
 import { DEFAULT_KIDS_SKILL_LEVEL, type KidsSkillLevel } from './kidsSettings';
-import i18n from '../i18n/config';
 import { useFormatters } from '../i18n/formatters';
 import { engineMessageText, errorText } from '../i18n/engineMessages';
+import { DirectionGlyph } from './DirectionGlyph';
 import {
   AUTOSAVE,
   AUTOSAVE_BACKUP,
@@ -57,10 +58,18 @@ import {
 const CAMPAIGN_ICON = '🗺️';
 /** The decorative icon on the Saves button. */
 const SAVES_ICON = '💾';
+/** The decorative arrow on the Undo button, which points back along the reading direction. */
+const UNDO_ICON = '↶';
 /** The decorative icon before a check's label. */
 const CHECK_ICON = '🎲';
 /** The decorative icon before a locked choice. */
 const LOCK_ICON = '🔒';
+
+/**
+ * A notice to show at the top of the page: text, or catalog text translated each time it renders,
+ * so it follows a language change.
+ */
+type Notice = string | { translate: (t: TFunction) => string };
 
 /**
  * Returns the game to open a book with: the save in the chosen slot or the autosave, or a new
@@ -83,7 +92,7 @@ function initialState(
   startNew = false,
 ): {
   state: GameState | null;
-  notice?: string;
+  notice?: Notice;
   preserveAutosave?: boolean;
   choosingOrigin?: boolean;
   history?: GameState[];
@@ -102,30 +111,36 @@ function initialState(
         : {
             ...start(),
             preserveAutosave: true,
-            notice: i18n.t('reader.notices.slotUnavailable'),
+            notice: { translate: (t) => t('reader.notices.slotUnavailable') },
           };
     }
     const result = checkSave(book, saved.state);
-    if (result.ok)
+    if (result.ok) {
+      const { warning } = result;
       return {
         state: result.state,
-        notice: result.warning && engineMessageText(i18n.t, result.warning),
+        notice: warning && { translate: (t) => engineMessageText(t, warning) },
         history: slot === AUTOSAVE ? restoreUndo(book, saved.undo) : [],
       };
+    }
     if (!kids) writeSave(book.slug, AUTOSAVE_BACKUP, saved.state);
+    const { reason } = result;
     return {
       ...start(),
       preserveAutosave: true,
-      notice: i18n.t('engine.notices.restoreFailed', {
-        reason: engineMessageText(i18n.t, result.reason),
-      }),
+      notice: {
+        translate: (t) =>
+          t('engine.notices.restoreFailed', { reason: engineMessageText(t, reason) }),
+      },
     };
   } catch (error) {
     if (saved && !kids) writeSave(book.slug, AUTOSAVE_BACKUP, saved.state);
     return {
       state: null,
       preserveAutosave: true,
-      notice: i18n.t('engine.notices.startFailed', { reason: errorText(i18n.t, error) }),
+      notice: {
+        translate: (t) => t('engine.notices.startFailed', { reason: errorText(t, error) }),
+      },
     };
   }
 }
@@ -223,7 +238,8 @@ export function Reader({
   const [resumed] = useState(() => (initial.state?.journal.length ?? 0) > 0);
   const [state, setState] = useState<GameState | null>(initial.state);
   const [history, setHistory] = useState<GameState[]>(debug ? [] : (initial.history ?? []));
-  const [notice, setNotice] = useState(initial.notice);
+  const [notice, setNotice] = useState<Notice | undefined>(initial.notice);
+  const noticeText = typeof notice === 'object' ? notice.translate(t) : notice;
   const [showSaves, setShowSaves] = useState(false);
   const [showFlags, setShowFlags] = useState(false);
   const [choosingOrigin, setChoosingOrigin] = useState(!!initial.choosingOrigin);
@@ -413,7 +429,7 @@ export function Reader({
         <h1 lang="en" translate="no">
           {book.title}
         </h1>
-        {notice && <p role="alert">{notice}</p>}
+        {noticeText && <p role="alert">{noticeText}</p>}
         <SeededRunForm
           book={book}
           input={linkedRun}
@@ -447,9 +463,9 @@ export function Reader({
             </button>
           )}
         </div>
-        {notice && (
+        {noticeText && (
           <p className="notice" role="status">
-            {notice}
+            {noticeText}
           </p>
         )}
         <h2 tabIndex={-1} ref={originHeading}>
@@ -534,7 +550,7 @@ export function Reader({
           />
         </h1>
         <p className="notice" role="alert">
-          {notice}
+          {noticeText}
         </p>
         <p>
           {campaign ? t('reader.failed.campaignUnchanged') : t('reader.failed.autosaveUnchanged')}
@@ -564,7 +580,7 @@ export function Reader({
               disabled={!history.length}
               title={t('reader.toolbar.undoTitle')}
             >
-              {t('reader.toolbar.undo')}
+              <DirectionGlyph glyph={UNDO_ICON} /> {t('reader.toolbar.undo')}
             </button>
             {campaign ? (
               <a className="button ghost" href={campaign.hubHref}>
@@ -594,9 +610,9 @@ export function Reader({
           </div>
         </div>
 
-        {notice && (
+        {noticeText && (
           <p className="notice" role="status">
-            {notice}
+            {noticeText}
           </p>
         )}
         {storageNotice && (

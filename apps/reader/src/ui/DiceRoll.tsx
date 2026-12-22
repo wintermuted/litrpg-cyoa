@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { RollResult } from '@litrpg-cyoa/engine';
 import { useFormatters } from '../i18n/formatters';
+import { DirectionGlyph } from './DirectionGlyph';
 
 /** The decorative die shown before a check's label. */
 const DICE_ICON = '🎲';
@@ -40,7 +41,7 @@ export function DiceRoll({ roll }: { roll: RollResult }) {
         <code>{roll.source}</code>
         {roll.left !== undefined && (
           <span>
-            {' '}
+            <DirectionGlyph />{' '}
             {t('character.dice.comparison', {
               left: number(roll.left),
               op: roll.op ?? '',

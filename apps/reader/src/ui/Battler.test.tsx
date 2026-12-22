@@ -1145,7 +1145,7 @@ enemies:
       /class="combat-field"[\s\S]*forest-clearing\.webp[\s\S]*class="combat-hud"[\s\S]*Battle commands/,
     );
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain('Combat log (1)');
+    expect(html).toContain('Combat log (1 entry)');
     expect(plainText(html)).toContain('Wren · Fighter');
     expect(html).toContain('Potion (2)');
     expect(html).toContain('href="#/battler"');
@@ -1190,6 +1190,20 @@ enemies:
     expect(
       renderToStaticMarkup(<CombatEncounter book={book} state={ended} onAction={() => {}} />),
     ).toBe('');
+  });
+
+  it('counts combat log entries with a plural message', () => {
+    const book = practiceBook(source, 'rat');
+    const start = newGame(book, 1);
+    const toggle = (state: GameState) =>
+      plainText(
+        renderToStaticMarkup(<CombatEncounter book={book} state={state} onAction={() => {}} />),
+      ).match(/Combat log \([^)]*\)/)?.[0];
+    expect(toggle(start)).toBe('Combat log (1 entry)');
+    const next = combatAction(book, start, { kind: 'attack' }, 'min');
+    const entries = next.combat?.log.length ?? 0;
+    expect(entries).toBeGreaterThan(1);
+    expect(toggle(next)).toBe(`Combat log (${entries} entries)`);
   });
 
   it('steps the health bar through a heal then a hit, and locks commands during the finale', () => {
