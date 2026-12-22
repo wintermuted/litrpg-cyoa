@@ -41,3 +41,48 @@ for (const theme of THEMES) {
     }
   });
 }
+
+// WCAG 2.4.3 Focus Order and 2.1.2 No Keyboard Trap: a modal takes focus, keeps it, and gives it
+// back to the control that opened it.
+test('the saves dialog keeps keyboard focus while it is open', async ({ page }) => {
+  const t = catalogText('en');
+  await page.goto('./#/book/sunken-vault?new');
+  await page.locator('.origin-options li button').first().click();
+  await expect(page.locator('main.story')).toBeVisible();
+  // The button's name starts with an icon.
+  const opener = page.getByRole('button', { name: t('reader.toolbar.saves') });
+  const dialog = page.getByRole('dialog', { name: t('reader.saves.heading') });
+  const close = dialog.getByRole('button', { name: t('reader.saves.close') });
+  const focusInDialog = () =>
+    dialog.evaluate((element) => element.contains(document.activeElement));
+
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeVisible();
+  await expect(close).toBeFocused();
+
+  // Tab goes through every control and wraps from the last back to the first.
+  const controls = await dialog.locator('button:enabled').count();
+  expect(controls).toBeGreaterThan(2);
+  for (let press = 1; press < controls; press++) {
+    await page.keyboard.press('Tab');
+    expect(await focusInDialog()).toBe(true);
+    await expect(close).not.toBeFocused();
+  }
+  await page.keyboard.press('Tab');
+  await expect(close).toBeFocused();
+  // Shift+Tab wraps from the first control to the last.
+  await page.keyboard.press('Shift+Tab');
+  await expect(dialog.getByRole('button', { name: t('reader.saves.importFile') })).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+
+  // Closing with the Close button returns focus too.
+  await page.keyboard.press('Enter');
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+});

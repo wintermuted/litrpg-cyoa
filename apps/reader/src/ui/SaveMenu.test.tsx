@@ -3,7 +3,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { compileBook, newGame } from '@litrpg-cyoa/engine';
-import { expect, it, vi } from 'vitest';
+import { beforeAll, expect, it, vi } from 'vitest';
 import { SaveMenu } from './SaveMenu';
 
 const result = compileBook('saves', 'title: Saves\nstart: start\n', [
@@ -11,6 +11,17 @@ const result = compileBook('saves', 'title: Saves\nstart: start\n', [
 ]);
 if (!result.book) throw new Error(result.errors.join('\n'));
 const book = result.book;
+
+// jsdom has no modal dialogs, so these stand in for the browser's. The page checks in e2e/ cover
+// the real focus behavior.
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.open = false;
+  };
+});
 
 it('closes on a backdrop click but not on a click inside the dialog', () => {
   const node = document.createElement('div');
@@ -21,9 +32,18 @@ it('closes on a backdrop click but not on a click inside the dialog', () => {
     act(() =>
       root.render(<SaveMenu book={book} state={null} onLoad={() => {}} onClose={onClose} />),
     );
-    act(() => node.querySelector<HTMLElement>('[role="dialog"] h2')!.click());
+    const dialog = node.querySelector('dialog')!;
+    dialog.getBoundingClientRect = () =>
+      ({ left: 100, top: 100, right: 400, bottom: 300 }) as DOMRect;
+    const click = (target: Element, clientX: number, clientY: number) =>
+      act(() => {
+        target.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX, clientY }));
+      });
+    click(dialog.querySelector('h2')!, 150, 150);
+    // The dialog's own padding is inside its box.
+    click(dialog, 105, 105);
     expect(onClose).not.toHaveBeenCalled();
-    act(() => node.querySelector<HTMLElement>('.modal-backdrop')!.click());
+    click(dialog, 20, 20);
     expect(onClose).toHaveBeenCalledOnce();
   } finally {
     act(() => root.unmount());

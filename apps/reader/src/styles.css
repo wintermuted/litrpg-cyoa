@@ -2811,22 +2811,18 @@ button.ghost,
 }
 
 /* Saves */
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgb(0 0 0 / 0.6);
-  display: grid;
-  place-items: center;
-  padding: 1rem;
-  z-index: 10;
-}
-
 .modal {
   background: var(--wm-color-surface-solid);
+  color: var(--wm-color-text);
   border: 1px solid var(--wm-color-border);
   border-radius: var(--wm-radius-sm);
   padding: 1.25rem;
   width: min(560px, 100%);
+  overscroll-behavior: contain;
+}
+
+.modal::backdrop {
+  background: rgb(0 0 0 / 0.6);
 }
 
 .modal header {

@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+} from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { checkSave, isEngineMessage, type BookDef, type GameState } from '@litrpg-cyoa/engine';
 import type { TFunction } from 'i18next';
@@ -45,9 +52,43 @@ function lastMove(state: GameState, t: TFunction): { text: string; content: bool
 /** The symbol on the button that closes the dialog. */
 const CLOSE_ICON = '✕';
 
+/** Matches the elements that can take keyboard focus, apart from disabled and hidden ones. */
+const FOCUSABLE =
+  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
+/** Returns the controls in a dialog that Tab reaches, in order, leaving out hidden ones. */
+function tabbable(dialog: HTMLElement): HTMLElement[] {
+  return [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (element) => !element.closest('[hidden]'),
+  );
+}
+
 /**
- * Shows a dialog that lets the user save to, load from and delete the book's save slots, and
- * export or import a save as a JSON file. Saving writes to local storage.
+ * Wraps Tab from the dialog's last control to its first, and Shift+Tab from its first control to
+ * its last, so keyboard focus never leaves the dialog for the browser's own controls.
+ */
+function keepTabInside(event: KeyboardEvent<HTMLDialogElement>) {
+  if (event.key !== 'Tab') return;
+  const controls = tabbable(event.currentTarget);
+  const first = controls[0];
+  const last = controls[controls.length - 1];
+  if (!first || !last) return;
+  const focused = document.activeElement;
+  if (event.shiftKey && (focused === first || focused === event.currentTarget)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && focused === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+/**
+ * Shows a modal dialog that lets the user save to, load from and delete the book's save slots,
+ * and export or import a save as a JSON file. Saving writes to local storage.
+ *
+ * Opening it moves focus to its first control and makes the page behind it inert. Tab and
+ * Shift+Tab stay inside it, and closing it returns focus to the control that opened it.
  */
 export function SaveMenu({ book, state, onLoad, onClose }: Props) {
   const { t } = useTranslation();
@@ -55,13 +96,34 @@ export function SaveMenu({ book, state, onLoad, onClose }: Props) {
   const [, setRevision] = useState(0);
   const [message, setMessage] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const headingId = useId();
   const refresh = () => setRevision((r) => r + 1);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // A modal dialog focuses its first control and makes the rest of the page inert.
+    dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+      if (opener?.isConnected) opener.focus();
+    };
+  }, []);
+
+  // Clicking the backdrop is a pointer shortcut; keyboard users close with Escape or Close.
+  // Clicks on the backdrop reach the dialog itself, outside its box.
+  const closeOnBackdrop = (event: MouseEvent<HTMLDialogElement>) => {
+    if (event.target !== event.currentTarget) return;
+    const box = event.currentTarget.getBoundingClientRect();
+    const inside =
+      event.clientX >= box.left &&
+      event.clientX <= box.right &&
+      event.clientY >= box.top &&
+      event.clientY <= box.bottom;
+    if (!inside) onClose();
+  };
 
   const load = (data: unknown) => {
     const result = checkSave(book, data);
@@ -93,106 +155,110 @@ export function SaveMenu({ book, state, onLoad, onClose }: Props) {
   };
 
   return (
-    // Clicking the backdrop is a pointer shortcut; keyboard users close with Escape or Close.
-    <div
-      className="modal-backdrop"
-      role="presentation"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
+    <dialog
+      ref={dialogRef}
+      className="modal"
+      aria-labelledby={headingId}
+      onCancel={(event) => {
+        // Escape closes through onClose, so the menu's owner stays in charge of whether it shows.
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={closeOnBackdrop}
+      onKeyDown={keepTabInside}
     >
-      <div className="modal" role="dialog" aria-modal="true" aria-label={t('reader.saves.heading')}>
-        <header>
-          <h2>{t('reader.saves.heading')}</h2>
-          <button className="ghost" onClick={onClose} aria-label={t('reader.saves.close')}>
-            {CLOSE_ICON}
-          </button>
-        </header>
-        <ul className="slots">
-          {SLOTS.map((slot) => {
-            const save = readSave(book.slug, slot);
-            return (
-              <li key={slot}>
-                <div>
-                  <strong>{t('reader.saves.slot', { slot })}</strong>
+      <header>
+        <h2 id={headingId}>{t('reader.saves.heading')}</h2>
+        <button className="ghost" onClick={onClose} aria-label={t('reader.saves.close')}>
+          {CLOSE_ICON}
+        </button>
+      </header>
+      <ul className="slots">
+        {SLOTS.map((slot) => {
+          const save = readSave(book.slug, slot);
+          return (
+            <li key={slot}>
+              <div>
+                <strong>{t('reader.saves.slot', { slot })}</strong>
+                <span className="muted">
+                  {save
+                    ? Number.isFinite(new Date(save.savedAt).getTime())
+                      ? t('reader.saves.savedAt', {
+                          turn: formatters.number(save.state.turn),
+                          date: formatters.dateTime(new Date(save.savedAt)),
+                        })
+                      : t('reader.saves.savedAtTurn', {
+                          turn: formatters.number(save.state.turn),
+                        })
+                    : t('reader.saves.empty')}
+                </span>
+                {save && lastMove(save.state, t) && (
                   <span className="muted">
-                    {save
-                      ? Number.isFinite(new Date(save.savedAt).getTime())
-                        ? t('reader.saves.savedAt', {
-                            turn: formatters.number(save.state.turn),
-                            date: formatters.dateTime(new Date(save.savedAt)),
-                          })
-                        : t('reader.saves.savedAtTurn', {
-                            turn: formatters.number(save.state.turn),
-                          })
-                      : t('reader.saves.empty')}
+                    <Trans
+                      i18nKey="reader.saves.lastMove"
+                      values={{ move: lastMove(save.state, t)?.text ?? '' }}
+                      components={{
+                        content: lastMove(save.state, t)?.content ? (
+                          <span lang="en" translate="no" />
+                        ) : (
+                          <span />
+                        ),
+                      }}
+                    />
                   </span>
-                  {save && lastMove(save.state, t) && (
-                    <span className="muted">
-                      <Trans
-                        i18nKey="reader.saves.lastMove"
-                        values={{ move: lastMove(save.state, t)?.text ?? '' }}
-                        components={{
-                          content: lastMove(save.state, t)?.content ? (
-                            <span lang="en" translate="no" />
-                          ) : (
-                            <span />
-                          ),
-                        }}
-                      />
-                    </span>
-                  )}
-                </div>
-                <div className="toolbar-actions">
-                  <button
-                    disabled={!state}
-                    onClick={() => {
-                      if (!state) return;
-                      setMessage(
-                        writeSave(book.slug, slot, state)
-                          ? t('reader.saves.saved', { slot })
-                          : t('reader.saves.storageUnavailable'),
-                      );
-                      refresh();
-                    }}
-                  >
-                    {t('reader.saves.save')}
-                  </button>
-                  <button disabled={!save} onClick={() => save && load(save.state)}>
-                    {t('reader.saves.load')}
-                  </button>
-                  <button
-                    className="ghost"
-                    disabled={!save}
-                    onClick={() => {
-                      deleteSave(book.slug, slot);
-                      refresh();
-                    }}
-                  >
-                    {t('reader.saves.delete')}
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-        <div className="toolbar-actions">
-          <button disabled={!state} onClick={exportSave}>
-            {t('reader.saves.exportFile')}
-          </button>
-          <button onClick={() => fileRef.current?.click()}>{t('reader.saves.importFile')}</button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="application/json,.json"
-            hidden
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) void importSave(file);
-              e.target.value = '';
-            }}
-          />
-        </div>
-        {message && <p className="muted">{message}</p>}
+                )}
+              </div>
+              <div className="toolbar-actions">
+                <button
+                  disabled={!state}
+                  onClick={() => {
+                    if (!state) return;
+                    setMessage(
+                      writeSave(book.slug, slot, state)
+                        ? t('reader.saves.saved', { slot })
+                        : t('reader.saves.storageUnavailable'),
+                    );
+                    refresh();
+                  }}
+                >
+                  {t('reader.saves.save')}
+                </button>
+                <button disabled={!save} onClick={() => save && load(save.state)}>
+                  {t('reader.saves.load')}
+                </button>
+                <button
+                  className="ghost"
+                  disabled={!save}
+                  onClick={() => {
+                    deleteSave(book.slug, slot);
+                    refresh();
+                  }}
+                >
+                  {t('reader.saves.delete')}
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="toolbar-actions">
+        <button disabled={!state} onClick={exportSave}>
+          {t('reader.saves.exportFile')}
+        </button>
+        <button onClick={() => fileRef.current?.click()}>{t('reader.saves.importFile')}</button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void importSave(file);
+            e.target.value = '';
+          }}
+        />
       </div>
-    </div>
+      {message && <p className="muted">{message}</p>}
+    </dialog>
   );
 }
