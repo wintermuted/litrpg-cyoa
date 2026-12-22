@@ -142,9 +142,15 @@
     .lucide-log-in,
     .lucide-log-out,
     .lucide-corner-down-left,
-    .lucide-corner-down-right
+    .lucide-corner-down-right,
+    .direction-glyph
   ) {
   transform: scaleX(-1);
+}
+
+/* An inline box, so the transform above can mirror it. */
+.direction-glyph {
+  display: inline-block;
 }
 
 body {

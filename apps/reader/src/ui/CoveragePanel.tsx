@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useFormatters } from '../i18n/formatters';
 import { engineErrorText } from '../i18n/engineMessages';
+import { DirectionGlyph } from './DirectionGlyph';
 import { coverageSteps, type BookDef, type CoverageReport } from '@litrpg-cyoa/engine';
 
 /**
@@ -51,7 +52,10 @@ export function CoveragePanel({ book }: { book: BookDef }) {
     const passage = book.passages[id];
     return `${id} (${passage.file}:${passage.line})`;
   };
-  const content = <span lang="en" translate="no" />;
+  // English content is isolated as left-to-right text, so in a right-to-left language it keeps its
+  // own order and the parts around it follow the reader's direction.
+  const content = <span lang="en" dir="ltr" translate="no" />;
+  const arrow = <DirectionGlyph label={t('battler.coverage.leadsTo')} />;
   return (
     <details>
       <summary>{t('battler.coverage.title')}</summary>
@@ -120,7 +124,7 @@ export function CoveragePanel({ book }: { book: BookDef }) {
                     text: choice.text,
                     target: choice.target,
                   }}
-                  components={{ content }}
+                  components={{ content, arrow }}
                 />
               </li>
             ))}

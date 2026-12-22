@@ -41,7 +41,7 @@ export default {
   },
   dice: {
     die: 'd{{sides}}',
-    comparison: '→ {{left}} {{op}} {{right}}',
+    comparison: '{{left}} {{op}} {{right}}',
     success: 'Success',
     failure: 'Failure',
   },

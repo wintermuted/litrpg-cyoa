@@ -58,7 +58,8 @@ export default {
   },
   log: {
     title: 'Combat log',
-    toggle: 'Combat log ({{number}})',
+    toggle_one: 'Combat log ({{number}} entry)',
+    toggle_other: 'Combat log ({{number}} entries)',
     close: 'Close',
     messages: 'Combat messages',
   },

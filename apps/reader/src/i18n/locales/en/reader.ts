@@ -10,7 +10,7 @@ export default {
     slotUnavailable: 'That save slot is no longer available.',
   },
   toolbar: {
-    undo: '↶ Undo',
+    undo: 'Undo',
     undoTitle: 'Undo your last move',
     restart: '⟲ Restart',
     restartTitle: 'Start over (clears undo history)',
@@ -92,8 +92,8 @@ export default {
     intro_other:
       '{{count}} passages, read left to right from the start. Select a passage to jump there with the normal playtest rules.',
     graph: 'Passage graph',
-    link: '{{from}} → {{to}}',
-    outcome: '{{label}} → {{to}}',
+    link: 'From {{from}} to {{to}}',
+    outcome: '{{label}} (leads to {{to}})',
     location: '{{id}} ({{file}}:{{line}})',
     jumpTo: 'Jump to {{id}} ({{details}})',
     details: {

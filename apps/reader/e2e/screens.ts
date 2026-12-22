@@ -79,6 +79,14 @@ const startSpelling = async (page: Page, t: TFunction) => {
  */
 const PUZZLE_LETTER = /(?<![A-Za-z])[a-z](?![A-Za-z])/;
 
+/**
+ * A medium date as `Intl` formats it in English, such as `Dec 22, 2026`. The pseudo-locales
+ * format dates exactly as English does, so the month name stays English in them until
+ * https://github.com/wintermuted/corpo/issues/273 is fixed. A unit test checks the date in a real
+ * second locale instead.
+ */
+const INTL_MEDIUM_DATE = /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}, \d{4}\b/;
+
 /** Every screen of the reader. The reader has no accounts, so every screen is public. */
 export const SCREENS: Screen[] = [
   { name: 'library', path: './#/' },
@@ -97,6 +105,8 @@ export const SCREENS: Screen[] = [
     },
   },
   { name: 'book not found', path: './#/book/missing' },
+  // The slot is empty in a new browser, so the reader shows a notice above the origin choice.
+  { name: 'missing save slot', path: './#/book/sunken-vault?slot=2' },
   { name: 'campaign', path: './#/campaign/tidewardens' },
   { name: 'campaign adventure', path: './#/campaign/tidewardens/play' },
   { name: 'battler', path: './#/battler' },
@@ -107,14 +117,14 @@ export const SCREENS: Screen[] = [
     path: './#/battler/fight?stock=goblin&level=1&seed=1',
     open: async (page, t) => {
       await page.getByRole('button', { name: startsWith(t('combat.commands.attack')) }).click();
-      // The toggle's name ends with the number of log lines, which grows as the fight goes on.
-      const [logPrefix] = t('combat.log.toggle', { number: '#' }).split('#');
+      // The toggle's name ends with the number of log entries, which grows as the fight goes on.
+      const [logPrefix] = t('combat.log.toggle', { count: 2, number: '#' }).split('#');
       await page.getByRole('button', { name: startsWith(logPrefix) }).click();
       await expect(page.locator('#combat-log-panel')).toBeVisible();
     },
   },
   { name: 'delve', path: './#/delve' },
-  { name: 'daily delve', path: './#/delve/daily' },
+  { name: 'daily delve', path: './#/delve/daily', allow: [INTL_MEDIUM_DATE] },
   { name: 'balance lab', path: './?debug#/battler/lab' },
   { name: 'enemy editor', path: './?debug#/battler/editor' },
   { name: 'kids library', path: './#/kids' },
