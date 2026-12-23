@@ -173,8 +173,18 @@ export function CharacterSheet({
           <ul className="flags">
             {Object.entries(state.flags).map(([k, v]) => (
               <li key={k}>
-                <code>{k}</code>
-                <span>{String(v)}</span>
+                <code translate="no">{k}</code>
+                {typeof v === 'string' ? (
+                  <span lang="en" translate="no">
+                    {v}
+                  </span>
+                ) : (
+                  <span>
+                    {typeof v === 'number'
+                      ? number(v)
+                      : t(v ? 'character.sheet.flags.true' : 'character.sheet.flags.false')}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -182,7 +192,7 @@ export function CharacterSheet({
             <Trans
               i18nKey="character.sheet.flags.position"
               values={{ turn: number(state.turn), passage: state.scene.passageId }}
-              components={{ code: <code /> }}
+              components={{ code: <code translate="no" /> }}
             />
           </p>
         </section>
