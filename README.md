@@ -258,8 +258,9 @@ equipped gear and Saves dialog, a missing book, a campaign and its adventure, Ba
 fight and its log, Delve and Daily Delve, the `?debug` Balance lab and enemy editor, and the credits
 page. Kids'
 Adventures is checked too: its shelf, a kids' book, and its spelling and counting puzzles. Each
-screen is checked in the light, dark and sepia themes, with reduced motion on. To run the checks
-locally:
+screen is checked in the light, dark and sepia themes, with reduced motion on. Two keyboard checks
+run too: the Saves dialog keeps focus while it's open, and the combat log closes when focus leaves
+it, so it never covers the focused control. To run the checks locally:
 
 ```
 npx playwright install chromium
