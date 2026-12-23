@@ -251,9 +251,10 @@ reader.
 **Pages.** `npm run test:a11y` builds the reader, serves the build with `vite preview` and runs
 [axe](https://github.com/dequelabs/axe-core) through Playwright in Chromium, with the WCAG 2.0,
 2.1 and 2.2 A and AA rules. Any violation fails. The reader has no accounts, so every screen is
-public; the checks cover the library, Reading and Sound settings, a book's origin picker, story
-and Saves dialog, a missing book, a campaign and its adventure, Battler, a practice fight and its
-log, Delve and Daily Delve, the `?debug` Balance lab and enemy editor, and the credits page. Kids'
+public; the checks cover the library, Reading and Sound settings, a book's origin picker, story,
+equipped gear and Saves dialog, a missing book, a campaign and its adventure, Battler, a practice
+fight and its log, Delve and Daily Delve, the `?debug` Balance lab and enemy editor, and the credits
+page. Kids'
 Adventures is checked too: its shelf, a kids' book, and its spelling and counting puzzles. Each
 screen is checked in the light, dark and sepia themes, with reduced motion on. To run the checks
 locally:

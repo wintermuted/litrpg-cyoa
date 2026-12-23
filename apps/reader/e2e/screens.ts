@@ -100,6 +100,19 @@ export const SCREENS: Screen[] = [
   { name: 'sound settings', path: './#/', open: openFooterPopover('app.sound.title') },
   { name: 'book origins', path: './#/book/sunken-vault?new' },
   { name: 'book story', path: './#/book/sunken-vault?new', open: beginFirstOrigin },
+  {
+    name: 'book equipped gear',
+    path: './#/book/sunken-vault?new',
+    open: async (page, t) => {
+      await beginFirstOrigin(page);
+      // Every run starts with a torch to equip. An equipped card is tinted, so check its text.
+      await page
+        .locator('.item-card .item-action', { hasText: t('character.inventory.equip') })
+        .first()
+        .click();
+      await expect(page.locator('.item-card.equipped .item-description')).toBeVisible();
+    },
+  },
   { name: 'book check', path: './#/book/sunken-vault?new', open: approachGuard },
   { name: 'book check result', path: './#/book/sunken-vault?new', open: rollGuardCheck },
   {
