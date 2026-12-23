@@ -193,12 +193,13 @@ npm run dev
 | `npm run build`                           | Type-checks and builds the static site into `dist/apps/reader/`.                    |
 | `npm run preview`                         | Serves the built reader locally.                                                    |
 | `npm run lint` / `npm run typecheck`      | Oxlint / TypeScript.                                                                |
+| `npm run lint:css`                        | Stylelint: flags physical CSS. See Internationalization.                            |
 | `npm run test:a11y`                       | Axe checks of the built reader's screens in every theme. See Accessibility.         |
 | `npm run test:pseudo-locale`              | Checks every screen in the pseudo-locales. See Internationalization.                |
 | `npm run format` / `npm run format:check` | Apply / check Oxfmt formatting. Book sources in `books/` are excluded.              |
 
 The npm commands run Nx targets. To run one project, use `npx nx run engine:test` or `npx nx run reader:test`.
-Every pull request and every push to `main` checks formatting, then runs lint, type-check, tests, the build, the accessibility checks and the pseudo-locale checks (see `.github/workflows/deploy.yml`). Pushes to `main` then deploy the reader to GitHub Pages.
+Every pull request and every push to `main` checks formatting, then runs lint (Oxlint and Stylelint), type-check, tests, the build, the accessibility checks and the pseudo-locale checks (see `.github/workflows/deploy.yml`). Pushes to `main` then deploy the reader to GitHub Pages.
 
 CI follows the wintermuted [green builds standard](https://github.com/wintermuted/corpo/blob/main/docs/adr/0003-keep-pull-requests-and-default-branches-green.md). Its last job, `CI`, needs every other job and fails unless each one succeeded or was skipped, so it's the one check the default branch requires. Keep it running on every pull request: don't add a workflow-level `paths` filter, and add every new job to its `needs`.
 
@@ -299,7 +300,8 @@ fails the type check. Counts use `_one` and `_other` plurals, values go in as `{
 interpolation rather than string concatenation, and a sentence with markup uses `<Trans>`. Numbers,
 dates, durations and lists go through `Intl` with the active language (`useFormatters()` in
 `apps/reader/src/i18n/formatters.ts`). Layout uses logical CSS properties (`margin-inline-start`,
-`inset-inline-end` and so on), and arrows and bars mirror in right-to-left languages.
+`inset-inline-end` and so on), so it mirrors in right-to-left languages without `[dir='rtl']`
+rules: bars fill from the inline-start edge, and arrows flip.
 
 The engine doesn't produce display text. Combat log lines, journal entries, save and skill
 messages and errors are message keys with parameters (`EngineMessage` in
@@ -326,7 +328,18 @@ and `en-Arab` lays the page out right to left. To look at them, run `npm run dev
 **Checks.** CI runs all of these:
 
 - **Lint.** `npm run lint` includes `.oxlintrc.i18n.json`, which flags text written directly in JSX
-  and in user-facing attributes such as `aria-label`, `title`, `alt` and `placeholder`.
+  and in user-facing attributes such as `aria-label`, `title`, `alt` and `placeholder`. Its
+  `wintermuted-i18n/active-locale` rule, from `tools/i18n-plugin.mjs`, flags dates and numbers
+  formatted without the active locale: `toLocaleString()`, `toLocaleDateString()`,
+  `toLocaleTimeString()` or an `Intl` constructor with no locale, `undefined` or `[]`, or with a
+  hard-coded `en` or `en-US`. Pass `i18n.language`, or use `useFormatters()`. It checks the reader
+  and the engine; tests and `e2e/` are exempt. It can't see a locale held in a variable.
+- **CSS.** `npm run lint:css` checks every stylesheet with
+  Stylelint and `.stylelintrc.i18n.json`. It flags physical properties, such as `left`,
+  `margin-right` and `border-top-left-radius`, and physical values, such as `text-align: left`,
+  `transform-origin: right` or a four-value `margin` whose left and right differ. Use the logical
+  property or value instead, such as `inset-inline-start` or `text-align: start`. It doesn't check
+  `style` props set from components, so review those.
 - **Catalogs.** `apps/reader/src/i18n/catalogs.test.ts` checks that every language has the same
   keys and plurals as English, that interpolations match, and that every key used in `src/` exists.
 - **Pages.** `npm run test:pseudo-locale` builds the reader with `--mode e2e` and opens every
@@ -336,10 +349,15 @@ and `en-Arab` lays the page out right to left. To look at them, run `npm run dev
   `translate="no"` marking, and book names that appear inside interface text are listed in
   `apps/reader/e2e/bookContent.ts`.
 
-`.oxlintrc.i18n.json`, `apps/reader/src/i18n/pseudo-locale.ts`,
-`apps/reader/src/i18n/catalog-check.ts` and `apps/reader/e2e/pseudo-locale-page.ts` are copies from
-corpo. Keep them identical, and don't format them: `.oxfmtrc.json` ignores them. A rule exception
-needs a reason next to it and a link to an issue labelled `i18n`.
+`.oxlintrc.i18n.json`, `.stylelintrc.i18n.json`, `tools/i18n-plugin.mjs`,
+`apps/reader/src/i18n/pseudo-locale.ts`, `apps/reader/src/i18n/catalog-check.ts` and
+`apps/reader/e2e/pseudo-locale-page.ts` are copies from corpo. Keep them identical, and don't
+format them: `.oxfmtrc.json` ignores them. Put repo-specific Stylelint settings in
+`.stylelintrc.json`, but not `property-disallowed-list` or
+`declaration-property-value-disallowed-list`, which would replace the shared rules. A rule
+exception is one line, with a reason next to it and a link to an issue labelled `i18n`. Physical
+CSS for layout that mustn't mirror needs no issue, only the reason:
+`/* stylelint-disable-next-line property-disallowed-list -- <reason> */`.
 
 **Adding a language.** Add a catalog that satisfies `Translation<typeof en>` under
 `apps/reader/src/i18n/locales/`, add it to `resources` in `config.ts`, and add a language picker

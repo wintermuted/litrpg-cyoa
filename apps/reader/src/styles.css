@@ -1398,20 +1398,19 @@ button.ghost,
   margin-top: 0.35rem;
 }
 
-/* Physical centering: left 50% with translateX(-50%) stays centered in either direction. */
+/* Centered with logical insets and auto margins, so it stays centered in either direction. */
 .combat-toasts {
   position: fixed;
   top: 0.75rem;
-  left: 50%;
+  inset-inline: 0;
   z-index: 1000;
   display: grid;
   justify-items: center;
   gap: 0.4rem;
   width: min(32rem, calc(100vw - 1.5rem));
-  margin: 0;
+  margin: 0 auto;
   padding: 0;
   list-style: none;
-  transform: translateX(-50%);
   pointer-events: none;
 }
 
@@ -1728,16 +1727,12 @@ button.ghost,
   box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.5);
 }
 
+/* Anchored at the inline start, so the bar drains toward the start edge in either direction. */
 .health-bar-trail,
 .health-bar-fill {
   position: absolute;
-  inset: 0;
-  transform-origin: left center;
-}
-
-:where([dir='rtl']) .health-bar-trail,
-:where([dir='rtl']) .health-bar-fill {
-  transform-origin: right center;
+  inset-block: 0;
+  inset-inline-start: 0;
 }
 
 .health-bar-fill {
@@ -1756,7 +1751,7 @@ button.ghost,
 /* Damage: the fill drops at once while a bright trail lingers, then drains to match. */
 .health-bar[data-change='damage'] .health-bar-trail {
   background: #ffe08a;
-  transition: transform 650ms cubic-bezier(0.25, 1, 0.5, 1) 450ms;
+  transition: inline-size 650ms cubic-bezier(0.25, 1, 0.5, 1) 450ms;
 }
 
 /* Healing: the gain appears in a light tint first, then the fill rises into it. */
@@ -1765,7 +1760,7 @@ button.ghost,
 }
 
 .health-bar[data-change='heal'] .health-bar-fill {
-  transition: transform 650ms cubic-bezier(0.25, 1, 0.5, 1) 450ms;
+  transition: inline-size 650ms cubic-bezier(0.25, 1, 0.5, 1) 450ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2645,12 +2640,7 @@ button.ghost,
 .bar > div {
   height: 100%;
   background: var(--wm-color-accent);
-  transform-origin: left;
-  transition: transform 0.3s ease;
-}
-
-:where([dir='rtl']) .bar > div {
-  transform-origin: right;
+  transition: inline-size 0.3s ease;
 }
 
 .inventory,
