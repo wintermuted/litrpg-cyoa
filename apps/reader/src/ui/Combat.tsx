@@ -395,7 +395,7 @@ export function HealthBar({
     return () => window.clearTimeout(timer);
   }, [queue, shown]);
   const fraction = Math.min(Math.max(shown, 0), max) / Math.max(max, 1);
-  const scale = { transform: `scaleX(${fraction})` };
+  const size = { inlineSize: `${fraction * 100}%` };
   return (
     <div
       className={`health-bar health-bar-${tone}`}
@@ -406,8 +406,8 @@ export function HealthBar({
       aria-valuemax={max}
       aria-valuenow={value}
     >
-      <span className="health-bar-trail" style={scale} />
-      <span className="health-bar-fill" style={scale} />
+      <span className="health-bar-trail" style={size} />
+      <span className="health-bar-fill" style={size} />
     </div>
   );
 }

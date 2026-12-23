@@ -23,9 +23,9 @@ for (const screen of SCREENS) {
   }
 }
 
-// The health bar drains toward the inline start, so it scales from the inline-start edge: the
-// left in en-XA and the right in en-Arab. This catches direction rules the CSS minifier drops,
-// as it did when it rewrote :dir(rtl) as a :lang() list without en-Arab.
+// The health bar drains toward the inline start, so its fill is anchored at the inline-start
+// edge: the left in en-XA and the right in en-Arab. The test halves the fill, then checks which
+// edge of the bar it still touches.
 for (const [locale, edge] of [
   ['en-XA', 'left'],
   ['en-Arab', 'right'],
@@ -34,10 +34,16 @@ for (const [locale, edge] of [
     await page.goto(`./?lng=${locale}#/battler/fight?stock=goblin&level=1`);
     const fill = page.locator('.health-bar-fill').first();
     await fill.waitFor();
-    const { originX, width } = await fill.evaluate((element) => ({
-      originX: parseFloat(getComputedStyle(element).transformOrigin),
-      width: (element as HTMLElement).offsetWidth,
-    }));
-    expect(originX).toBeCloseTo(edge === 'left' ? 0 : width, 0);
+    const { bar, half } = await fill.evaluate((element) => {
+      const span = element as HTMLElement;
+      span.style.transition = 'none';
+      span.style.inlineSize = '50%';
+      return {
+        bar: span.parentElement!.getBoundingClientRect().toJSON(),
+        half: span.getBoundingClientRect().toJSON(),
+      };
+    });
+    expect(half.width).toBeCloseTo(bar.width / 2 - 1, 0);
+    expect(half[edge]).toBeCloseTo(bar[edge] + (edge === 'left' ? 1 : -1), 0);
   });
 }

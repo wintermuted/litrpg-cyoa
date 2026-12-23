@@ -28,9 +28,14 @@ jobs:
           cache: npm
       - run: node --test evals/run.test.mjs
       - run: npm run lockfile:check
-      - run: npm ci
+      - id: install
+        run: npm ci
       - run: npm run format:check
       - run: npm run lint
+      # Runs even when oxlint fails, so one check doesn't hide the other.
+      - name: Check stylesheets for physical CSS with Stylelint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run lint:css
       - run: npm run typecheck
       - run: npm test
       - run: npm run build

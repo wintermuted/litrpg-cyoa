@@ -121,7 +121,7 @@ export function CharacterSheet({
                 <div className="bar" aria-hidden="true">
                   <div
                     style={{
-                      transform: `scaleX(${Math.max(0, Math.min(100, pct)) / 100})`,
+                      inlineSize: `${Math.max(0, Math.min(100, pct))}%`,
                     }}
                   />
                 </div>

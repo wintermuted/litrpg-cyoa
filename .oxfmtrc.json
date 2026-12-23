@@ -15,6 +15,8 @@
     "tools/jsdoc-scope-plugin.mjs",
     ".oxlintrc.a11y.json",
     ".oxlintrc.i18n.json",
+    ".stylelintrc.i18n.json",
+    "tools/i18n-plugin.mjs",
     "apps/reader/src/i18n/pseudo-locale.ts",
     "apps/reader/src/i18n/catalog-check.ts",
     "apps/reader/e2e/pseudo-locale-page.ts"
