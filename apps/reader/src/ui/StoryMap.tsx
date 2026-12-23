@@ -161,7 +161,9 @@ export function StoryMap({
     <details className="playtest story-map" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>{t('reader.storyMap.summary')}</summary>
       <p className="muted">{t('reader.storyMap.intro', { count: layout.map.nodes.length })}</p>
-      <div className="story-map-scroll" ref={scroller}>
+      {/* The layout and the scroll position are computed left to right, so the map keeps that
+          direction in right-to-left languages. */}
+      <div className="story-map-scroll" ref={scroller} dir="ltr">
         <svg
           width={layout.width}
           height={layout.height}
@@ -233,13 +235,14 @@ export function StoryMap({
             ]
               .filter(Boolean)
               .join(' ');
-            const subtitle =
+            const contentSubtitle =
               node.endingTitle ??
+              (node.start || node.terminal ? undefined : `${node.file}:${node.line}`);
+            const subtitle =
+              contentSubtitle ??
               (node.start
                 ? t('reader.storyMap.subtitle.start')
-                : node.terminal
-                  ? t('reader.storyMap.subtitle.ending')
-                  : `${node.file}:${node.line}`);
+                : t('reader.storyMap.subtitle.ending'));
             return (
               <g key={node.id} transform={`translate(${point.x},${point.y})`}>
                 <g
@@ -277,13 +280,8 @@ export function StoryMap({
                     {clip(node.id, 21)}
                     {node.triggerTarget ? ` ${TRIGGER_ICON}` : ''}
                   </text>
-                  <text
-                    x={10}
-                    y={36}
-                    className="node-sub"
-                    {...(node.endingTitle ? CONTENT_TEXT : {})}
-                  >
-                    {clip(subtitle, 24)}
+                  <text x={10} y={36} className="node-sub">
+                    <tspan {...(contentSubtitle ? CONTENT_TEXT : {})}>{clip(subtitle, 24)}</tspan>
                     {visits > 0
                       ? ` · ${t('reader.storyMap.visits', { number: formatters.number(visits) })}`
                       : ''}
