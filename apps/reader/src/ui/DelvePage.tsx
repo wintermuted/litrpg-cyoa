@@ -16,6 +16,7 @@ import type { AudioPlayer } from '../audio/player';
 import { useFormatters, type Formatters } from '../i18n/formatters';
 import { errorText } from '../i18n/engineMessages';
 import { CombatEncounter, CombatFeedback, CombatLog, useCombatFinale } from './Combat';
+import { CheckLabel } from './CheckLabel';
 import { DiceRoll } from './DiceRoll';
 import { Shop } from './Shop';
 import {
@@ -328,7 +329,7 @@ export function DelvePage({
                             move(() => rollCheck(book, state, check.id), { kind: 'check' })
                           }
                         >
-                          {check.label ?? t('engine.check.roll', { source: check.source })}
+                          <CheckLabel label={check.label} source={check.source} />
                         </button>
                       </li>
                     ))}

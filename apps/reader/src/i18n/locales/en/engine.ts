@@ -76,8 +76,8 @@ export default {
       'Status: {{name}} inflicted {{status}} on you ({{count, number}} rounds remaining).',
   },
   journal: {
-    checkSucceeded: '{{label}}: succeeded',
-    checkFailed: '{{label}}: failed',
+    checkSucceeded: '<content>{{label}}</content>: succeeded',
+    checkFailed: '<content>{{label}}</content>: failed',
     defeatedEnemy: 'Defeated {{name}}',
     enemyFled: '{{name}} fled',
     allDefeated: 'All enemies defeated',
@@ -86,7 +86,7 @@ export default {
     fledFrom: 'Fled from {{names}}',
   },
   check: {
-    roll: 'Roll {{source}}',
+    roll: 'Roll <content>{{source}}</content>',
   },
   damageType: {
     physical: 'physical',

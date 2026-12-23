@@ -1,8 +1,7 @@
 import { Trans, useTranslation } from 'react-i18next';
 import { journalView, type BookDef, type GameState, type JournalEntry } from '@litrpg-cyoa/engine';
-import type { TFunction } from 'i18next';
-import { engineMessageText } from '../i18n/engineMessages';
 import { useFormatters } from '../i18n/formatters';
+import { EngineMessageText } from './EngineMessageText';
 
 const RECENT = 8;
 
@@ -10,9 +9,11 @@ const RECENT = 8;
  * Shows one move in the journal's path: a choice's text, or a check or fight and its outcome.
  * Book text, and the English descriptions in older saves, are marked as English.
  */
-function PathEntry({ entry, t }: { entry: JournalEntry; t: TFunction }) {
+function PathEntry({ entry }: { entry: JournalEntry }) {
   return entry.message ? (
-    <li className={`path-${entry.kind}`}>{engineMessageText(t, entry.message)}</li>
+    <li className={`path-${entry.kind}`}>
+      <EngineMessageText message={entry.message} />
+    </li>
   ) : (
     <li className={`path-${entry.kind}`} lang="en" translate="no">
       {entry.text}
@@ -131,7 +132,7 @@ export function Journal({
           <h3>{t('reader.journal.path')}</h3>
           <ol className="journal-path" reversed start={view.path.length}>
             {recent.map((entry, index) => (
-              <PathEntry key={`${entry.turn}-${index}`} entry={entry} t={t} />
+              <PathEntry key={`${entry.turn}-${index}`} entry={entry} />
             ))}
           </ol>
           {older.length > 0 && (
@@ -141,7 +142,7 @@ export function Journal({
               </summary>
               <ol className="journal-path" reversed start={older.length}>
                 {older.map((entry, index) => (
-                  <PathEntry key={`${entry.turn}-${index}`} entry={entry} t={t} />
+                  <PathEntry key={`${entry.turn}-${index}`} entry={entry} />
                 ))}
               </ol>
             </details>

@@ -1,9 +1,15 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { checkSave, isEngineMessage, type BookDef, type GameState } from '@litrpg-cyoa/engine';
-import type { TFunction } from 'i18next';
+import {
+  checkSave,
+  isEngineMessage,
+  type BookDef,
+  type EngineMessage,
+  type GameState,
+} from '@litrpg-cyoa/engine';
 import { engineMessageText } from '../i18n/engineMessages';
 import { useFormatters } from '../i18n/formatters';
+import { EngineMessageText } from './EngineMessageText';
 import { SLOTS, deleteSave, readSave, writeSave } from './storage';
 
 /** Props for {@link SaveMenu}. */
@@ -23,23 +29,50 @@ interface Props {
 }
 
 /**
- * Returns the last journal entry in a saved game as display text, with whether it is book content
- * (choice text, or an older save's English description) rather than a message in the reader's
- * language. Returns `undefined` if there is none.
+ * Returns the last journal entry in a saved game: book text, such as a choice's text or an older
+ * save's English description, or a message for a check or fight outcome. Returns `undefined` if
+ * there is none.
  *
  * Slot data is unvalidated, so this only returns the entry if it looks like a journal entry.
- *
- * @param state - The saved game.
- * @param t - The translation function, for check and fight outcomes.
  */
-function lastMove(state: GameState, t: TFunction): { text: string; content: boolean } | undefined {
+function lastMove(state: GameState): { text: string } | { message: EngineMessage } | undefined {
   const journal: unknown = state.journal;
   if (!Array.isArray(journal)) return undefined;
   const entry: unknown = journal[journal.length - 1];
   if (!entry || typeof entry !== 'object') return undefined;
   const { text, message } = entry as { text?: unknown; message?: unknown };
-  if (isEngineMessage(message)) return { text: engineMessageText(t, message), content: false };
-  return typeof text === 'string' ? { text, content: true } : undefined;
+  if (isEngineMessage(message)) return { message };
+  return typeof text === 'string' ? { text } : undefined;
+}
+
+/**
+ * Shows a saved game's last move. Book text in it, such as a check's label, is marked as English.
+ */
+function LastMove({
+  state,
+}: {
+  /** The saved game. */
+  state: GameState;
+}) {
+  const move = lastMove(state);
+  if (!move) return null;
+  return (
+    <span className="muted">
+      <Trans
+        i18nKey="reader.saves.lastMove"
+        values={{ move: 'text' in move ? move.text : '' }}
+        components={{
+          // A message fills the slot itself, in place of the empty `move`.
+          content:
+            'text' in move ? (
+              <span lang="en" translate="no" />
+            ) : (
+              <EngineMessageText message={move.message} />
+            ),
+        }}
+      />
+    </span>
+  );
 }
 
 /** The symbol on the button that closes the dialog. */
@@ -202,21 +235,7 @@ export function SaveMenu({ book, state, onLoad, onClose }: Props) {
                         })
                     : t('reader.saves.empty')}
                 </span>
-                {save && lastMove(save.state, t) && (
-                  <span className="muted">
-                    <Trans
-                      i18nKey="reader.saves.lastMove"
-                      values={{ move: lastMove(save.state, t)?.text ?? '' }}
-                      components={{
-                        content: lastMove(save.state, t)?.content ? (
-                          <span lang="en" translate="no" />
-                        ) : (
-                          <span />
-                        ),
-                      }}
-                    />
-                  </span>
-                )}
+                {save && <LastMove state={save.state} />}
               </div>
               <div className="toolbar-actions">
                 <button
