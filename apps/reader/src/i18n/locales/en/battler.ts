@@ -127,6 +127,11 @@ export default {
     editHelp:
       'XP and level stay aligned. Stats are clamped; flags accept text, numbers or booleans. Choices refresh without replaying text or effects.',
     apply: 'Apply state edits',
+    errors: {
+      empty: '{{field}} is empty. Enter a JSON object in braces.',
+      invalid: "{{field}} isn't valid JSON. Check its quotes, commas and braces.",
+      notObject: '{{field}} must be a JSON object in braces, not a list or a single value.',
+    },
   },
   record: {
     notFought: 'Not yet fought',

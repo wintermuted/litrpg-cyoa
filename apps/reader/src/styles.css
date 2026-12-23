@@ -772,6 +772,15 @@ button.ghost,
   gap: 0.75rem;
 }
 
+.playtest [aria-invalid='true'],
+.playtest .playtest-error {
+  border-color: var(--wm-color-danger);
+}
+
+.playtest .playtest-error {
+  margin-block: 0.5rem 0;
+}
+
 .topbar-links {
   display: flex;
   flex-wrap: wrap;
