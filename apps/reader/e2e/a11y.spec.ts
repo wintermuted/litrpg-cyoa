@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { catalogText, SCREENS } from './screens';
+import { catalogText, escapeRegExp, SCREENS } from './screens';
 
 // WCAG 2.2 Level AA, as the wintermuted accessibility standard requires.
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
@@ -85,4 +85,47 @@ test('the saves dialog keeps keyboard focus while it is open', async ({ page }) 
   await page.keyboard.press('Enter');
   await expect(dialog).toBeHidden();
   await expect(opener).toBeFocused();
+});
+
+// WCAG 2.4.3 Focus Order and 2.4.11 Focus Not Obscured: the combat log covers part of the page, so
+// it follows its toggle in the Tab order and closes when focus moves anywhere else.
+test('the combat log closes when keyboard focus leaves it', async ({ page }) => {
+  const t = catalogText('en');
+  // The author tools jump straight to the vault's fight, so no roll decides whether it happens.
+  await page.goto('./?debug#/book/sunken-vault?new');
+  await page.locator('.origin-options li button').first().click();
+  await page.getByLabel(t('battler.playtest.passage'), { exact: true }).selectOption('vault');
+  await page.getByRole('button', { name: t('battler.playtest.jump') }).click();
+  // The toggle's name ends with the number of log entries.
+  const [logPrefix] = t('combat.log.toggle', { count: 2, number: '#' }).split('#');
+  const toggle = page.getByRole('button', { name: new RegExp(`^${escapeRegExp(logPrefix)}`) });
+  const log = page.getByRole('dialog', { name: t('combat.log.title') });
+  const close = log.getByRole('button', { name: t('combat.log.close') });
+
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(close).toBeFocused();
+
+  // Shift+Tab from the panel's first control goes back to the toggle and keeps the panel open.
+  await page.keyboard.press('Shift+Tab');
+  await expect(toggle).toBeFocused();
+  await expect(log).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(close).toBeFocused();
+
+  // Tab past the panel's last stop moves on to what follows the toggle, and the panel closes.
+  const stops = await log.locator('button, [tabindex="0"]').count();
+  for (let press = 0; press < stops; press++) await page.keyboard.press('Tab');
+  await expect(log).toBeHidden();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(
+    await toggle.evaluate((element) => {
+      const focused = document.activeElement;
+      return (
+        !!focused &&
+        focused !== document.body &&
+        !!(element.compareDocumentPosition(focused) & Node.DOCUMENT_POSITION_FOLLOWING)
+      );
+    }),
+  ).toBe(true);
 });

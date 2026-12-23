@@ -465,17 +465,21 @@ export function CombatEncounter({
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') closeLog();
     };
-    const onPointer = (event: PointerEvent) => {
+    // The panel covers part of the page, so it closes when a pointer press or keyboard focus
+    // moves anywhere but the panel and its toggle.
+    const closeIfOutside = (event: Event) => {
       const target = event.target as Node;
       if (!logPanel.current?.contains(target) && !logToggle.current?.contains(target)) {
         setLogOpen(false);
       }
     };
     document.addEventListener('keydown', onKey);
-    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('pointerdown', closeIfOutside);
+    document.addEventListener('focusin', closeIfOutside);
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('pointerdown', closeIfOutside);
+      document.removeEventListener('focusin', closeIfOutside);
     };
   }, [logOpen]);
 
@@ -527,7 +531,7 @@ export function CombatEncounter({
     onAction(action);
   };
 
-  return (
+  const arena = (
     <section
       className="combat combat-arena"
       aria-label={t('combat.encounter')}
@@ -791,26 +795,32 @@ export function CombatEncounter({
           })}
         </button>
       </div>
-      {logOpen &&
-        createPortal(
-          <aside
-            ref={logPanel}
-            id="combat-log-panel"
-            className="combat-log-panel"
-            role="dialog"
-            aria-labelledby="combat-log-panel-title"
-          >
-            <header>
-              <h2 id="combat-log-panel-title">{t('combat.log.title')}</h2>
-              <button ref={logClose} className="ghost" onClick={closeLog}>
-                {t('combat.log.close')}
-              </button>
-            </header>
-            <CombatLog state={state} compact />
-          </aside>,
-          document.body,
-        )}
     </section>
+  );
+
+  // The panel goes after the arena, not inside it: it follows its toggle in the Tab order, and
+  // the arena's shake transform would otherwise move this fixed panel with it.
+  return (
+    <>
+      {arena}
+      {logOpen && (
+        <aside
+          ref={logPanel}
+          id="combat-log-panel"
+          className="combat-log-panel"
+          role="dialog"
+          aria-labelledby="combat-log-panel-title"
+        >
+          <header>
+            <h2 id="combat-log-panel-title">{t('combat.log.title')}</h2>
+            <button ref={logClose} className="ghost" onClick={closeLog}>
+              {t('combat.log.close')}
+            </button>
+          </header>
+          <CombatLog state={state} compact />
+        </aside>
+      )}
+    </>
   );
 }
 
