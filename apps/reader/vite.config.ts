@@ -2,7 +2,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { booksPlugin } from './src/build/booksPlugin';
-import { webManifest } from './src/build/webManifest';
+import { localizedMetadata, sourcePage } from './src/build/localizedMetadata';
 
 export default defineConfig({
   // Relative base so the site works from any GitHub Pages sub-path.
@@ -10,10 +10,11 @@ export default defineConfig({
   plugins: [
     react(),
     booksPlugin('../../books'),
+    localizedMetadata(),
     VitePWA({
       registerType: 'prompt',
       injectRegister: null,
-      manifest: webManifest,
+      manifest: sourcePage().manifest,
       workbox: {
         // Books are compiled into the JS bundle; portraits and icons are public assets.
         globPatterns: ['**/*.{html,js,css,json,webmanifest,png,svg,webp,woff,woff2}'],

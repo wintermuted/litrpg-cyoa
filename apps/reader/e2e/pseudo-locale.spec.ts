@@ -48,6 +48,34 @@ for (const screen of SCREENS) {
   }
 }
 
+// The build writes English metadata into index.html and a manifest for each pseudo-locale; the
+// reader swaps them for the language it shows. Each must be that language's catalog text.
+for (const locale of LOCALES) {
+  test(`the page metadata and installed-app manifest are in ${locale}`, async ({ page }) => {
+    const t = catalogText(locale);
+    const english = catalogText('en');
+    await page.goto(`./?lng=${locale}`);
+    await page.locator('h1').first().waitFor();
+    const content = (selector: string) =>
+      page.locator(`head meta[${selector}]`).getAttribute('content');
+    expect(await content('name="description"')).toBe(t('app.description'));
+    expect(await content('property="og:site_name"')).toBe(t('app.name'));
+    expect(await content('property="og:title"')).toBe(t('app.title.library'));
+    expect(await content('name="twitter:description"')).toBe(t('app.description'));
+    expect(t('app.description')).not.toBe(english('app.description'));
+    const href = await page.locator('head link[rel="manifest"]').getAttribute('href');
+    const response = await page.request.get(new URL(href!, page.url()).href);
+    expect(response.ok()).toBe(true);
+    expect(await response.json()).toMatchObject({
+      name: t('app.name'),
+      short_name: t('app.shortName'),
+      description: t('app.description'),
+      lang: locale,
+      dir: locale === 'en-Arab' ? 'rtl' : 'ltr',
+    });
+  });
+}
+
 // The health bar drains toward the inline start, so its fill is anchored at the inline-start
 // edge: the left in en-XA and the right in en-Arab. The test halves the fill, then checks which
 // edge of the bar it still touches.
