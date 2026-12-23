@@ -787,7 +787,9 @@ button.ghost,
   padding: 2.5rem 1.5rem;
 }
 
+/* Positioned, so the visually hidden labels in its cells stay inside it and don't widen the page. */
 .balance-grid {
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--wm-color-border);
   border-radius: var(--wm-radius-sm);

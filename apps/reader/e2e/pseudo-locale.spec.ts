@@ -72,3 +72,23 @@ for (const [locale, edge] of [
     expect(half[edge]).toBeCloseTo(bar[edge] + (edge === 'left' ? 1 : -1), 0);
   });
 }
+
+// On a phone the balance lab's table scrolls inside its own frame. If anything in it escapes the
+// frame, the page grows wider than the screen, and in right to left opens scrolled away from its
+// content.
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+
+  for (const locale of ['en', ...LOCALES] as const) {
+    test(`the balance lab keeps to the screen's width in ${locale}`, async ({ page }) => {
+      await page.goto(`./?debug&lng=${locale}#/battler/lab`);
+      await page.locator('.balance-grid table').first().waitFor();
+      const { scrollWidth, scrollX } = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        scrollX: window.scrollX,
+      }));
+      expect(scrollWidth).toBe(360);
+      expect(scrollX).toBe(0);
+    });
+  }
+});
