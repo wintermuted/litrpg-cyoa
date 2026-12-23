@@ -49,3 +49,18 @@ test('formats with the language it is given', () => {
   expect(de.number(1234.5)).toBe('1.234,5');
   expect(createFormatters('en').list(['a', 'b', 'c'])).toBe('a, b, and c');
 });
+
+test('formats dates and numbers in the pseudo-locales unlike US English', () => {
+  const day = new Date(Date.UTC(2026, 11, 20, 12));
+  const options = { timeZone: 'UTC' } as const;
+  for (const locale of ['en-XA', 'en-Arab']) {
+    const { number, date } = createFormatters(locale);
+    expect(number(1234.5)).toBe('1’234.5');
+    expect(date(day, options)).toBe('20.12.2026');
+    expect((1234.5).toLocaleString(locale)).toBe('1’234.5');
+    expect(day.toLocaleDateString(locale, options)).toBe('20.12.2026');
+  }
+  const { number, date } = createFormatters('en');
+  expect(number(1234.5)).toBe('1,234.5');
+  expect(date(day, options)).toBe('12/20/2026');
+});
