@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useFormatters } from '../i18n/formatters';
-import { engineErrorText } from '../i18n/engineMessages';
+import { errorText } from '../i18n/engineMessages';
 import { DirectionGlyph } from './DirectionGlyph';
 import { coverageSteps, type BookDef, type CoverageReport } from '@litrpg-cyoa/engine';
 
@@ -40,10 +40,7 @@ export function CoveragePanel({ book }: { book: BookDef }) {
       }
       if (generation.current === current) setReport(step.value);
     } catch (cause) {
-      if (generation.current === current)
-        setError(
-          engineErrorText(t, cause) ?? (cause instanceof Error ? cause.message : String(cause)),
-        );
+      if (generation.current === current) setError(errorText(t, cause));
     } finally {
       if (generation.current === current) setProgress(undefined);
     }

@@ -150,6 +150,26 @@ export type AvailabilityKey =
   | 'item.noStatusToCure'
   | 'item.unknown';
 
+/**
+ * The keys of problems in a book expression. The syntax problems, from `parseExpr`, are wrapped
+ * in an `expr.at` message that adds the expression and column. The others come from evaluating
+ * an expression.
+ */
+export type ExprErrorKey =
+  | 'expr.at'
+  | 'expr.invalidDice'
+  | 'expr.unterminatedString'
+  | 'expr.singleEquals'
+  | 'expr.unexpectedCharacter'
+  | 'expr.expected'
+  | 'expr.unknownFunction'
+  | 'expr.unexpectedEnd'
+  | 'expr.unexpectedToken'
+  | 'expr.empty'
+  | 'expr.unknownReference'
+  | 'expr.diceNotAllowed'
+  | 'expr.unknownOperator';
+
 /** The keys of journal entries the engine writes for checks and fights. */
 export const JOURNAL_MESSAGE_KEYS = [
   'journal.checkSucceeded',
@@ -174,6 +194,7 @@ export type EngineMessageKey =
   | EngineErrorKey
   | SaveMessageKey
   | AvailabilityKey
+  | ExprErrorKey
   | JournalMessageKey
   | EnemyNameKey
   | 'check.roll';
