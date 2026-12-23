@@ -2808,6 +2808,15 @@ button.ghost,
   color: var(--wm-color-danger);
 }
 
+/* The equipped card's tint lowers contrast, so its secondary text and penalties use stronger shades. */
+.item-card.equipped :is(.item-count, .item-description) {
+  color: var(--wm-color-text-secondary);
+}
+
+.item-card.equipped .item-effects .negative {
+  color: color-mix(in srgb, var(--wm-color-danger) 75%, var(--wm-color-text));
+}
+
 .item-action {
   font-size: 0.85rem;
   padding: 0.2rem 0.6rem;
