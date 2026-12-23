@@ -3058,7 +3058,9 @@ button.ghost,
 
 @media (max-width: 800px) {
   .reader {
-    grid-template-columns: 1fr;
+    /* A minimum of 0, as in the wide layout, keeps content wider than the screen, such as the
+       story map, scrolling inside its own frame instead of widening the column. */
+    grid-template-columns: minmax(0, 1fr);
   }
   .sheet {
     position: static;
