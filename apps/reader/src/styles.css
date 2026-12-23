@@ -3,6 +3,8 @@
   --wm-color-surface-solid: #1e2029;
   --wm-color-surface-strong: #272a36;
   --wm-color-border: #353949;
+  /* A field's border is its only edge, so it needs 3:1 against the page and surfaces (1.4.11). */
+  --wm-color-field-border: #74757b;
   --wm-color-text: #e8e4d8;
   --wm-color-text-muted: #9a9888;
   --wm-color-accent: #d9a650;
@@ -22,6 +24,7 @@
   --wm-color-surface-solid: #ffffff;
   --wm-color-surface-strong: #eeece4;
   --wm-color-border: #77776d;
+  --wm-color-field-border: var(--wm-color-border);
   --wm-color-text: #252820;
   --wm-color-text-muted: #585b50;
   --wm-color-accent: #79500b;
@@ -36,6 +39,7 @@
   --wm-color-surface-solid: #f9efd8;
   --wm-color-surface-strong: #e6d9bb;
   --wm-color-border: #83704c;
+  --wm-color-field-border: var(--wm-color-border);
   --wm-color-text: #342b1e;
   --wm-color-text-muted: #645338;
   --wm-color-accent: #754511;
@@ -405,7 +409,7 @@ button.ghost,
   font: inherit;
   width: 100%;
   padding: 0.5rem;
-  border: 1px solid var(--wm-color-border);
+  border: 1px solid var(--wm-color-field-border);
   border-radius: 6px;
   color: var(--wm-color-text);
   background: var(--wm-color-bg);
@@ -718,7 +722,7 @@ button.ghost,
   width: 100%;
   min-width: 0;
   padding: 0.5rem;
-  border: 1px solid var(--wm-color-border);
+  border: 1px solid var(--wm-color-field-border);
   border-radius: 6px;
   background: var(--wm-color-bg);
   color: var(--wm-color-text);
@@ -750,7 +754,7 @@ button.ghost,
   width: 100%;
   min-width: 0;
   padding: 0.5rem;
-  border: 1px solid var(--wm-color-border);
+  border: 1px solid var(--wm-color-field-border);
   border-radius: 6px;
   background: var(--wm-color-bg);
   color: var(--wm-color-text);
@@ -985,7 +989,7 @@ button.ghost,
   font: inherit;
   color: var(--wm-color-text);
   background: var(--wm-color-surface-solid);
-  border: 1px solid var(--wm-color-border);
+  border: 1px solid var(--wm-color-field-border);
   border-radius: 6px;
   padding: 0.5rem;
 }

@@ -7,6 +7,56 @@ const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const THEMES = ['light', 'dark', 'sepia'] as const;
 const SETTINGS_KEY = 'litrpg-cyoa:reading-settings';
 
+/**
+ * Lists the visible text fields, selects and text areas whose border has less than 3:1 contrast
+ * with the colour behind the field, which WCAG 1.4.11 Non-text Contrast requires and axe doesn't
+ * check. Runs in the page, through `page.evaluate`. Each entry names the field and gives its ratio.
+ */
+function faintFieldBorders(): string[] {
+  // A canvas reads any CSS colour, including color-mix() results, as sRGB bytes.
+  const context = document.createElement('canvas').getContext('2d', {
+    willReadFrequently: true,
+  })!;
+  const rgba = (color: string) => {
+    context.clearRect(0, 0, 1, 1);
+    context.fillStyle = color;
+    context.fillRect(0, 0, 1, 1);
+    return [...context.getImageData(0, 0, 1, 1).data];
+  };
+  const luminance = ([r, g, b]: number[]) => {
+    const [lr, lg, lb] = [r, g, b].map((value) => {
+      const channel = value / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
+  };
+  const ratio = (a: number[], b: number[]) => {
+    const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (light + 0.05) / (dark + 0.05);
+  };
+  const behind = (field: Element) => {
+    for (let node = field.parentElement; node; node = node.parentElement) {
+      const color = rgba(getComputedStyle(node).backgroundColor);
+      if (color[3] > 0) return color;
+    }
+    return rgba(getComputedStyle(document.documentElement).getPropertyValue('--wm-color-bg'));
+  };
+  const fields = document.querySelectorAll(
+    'input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"]), select, textarea',
+  );
+  return [...fields]
+    .filter((field) => field.checkVisibility())
+    .flatMap((field) => {
+      const style = getComputedStyle(field);
+      if (style.borderTopStyle === 'none' || parseFloat(style.borderTopWidth) === 0) return [];
+      const contrast = ratio(rgba(style.borderTopColor), behind(field));
+      const classes = [...field.classList].map((entry) => `.${entry}`).join('');
+      const name = `${field.tagName.toLowerCase()}${field.id ? `#${field.id}` : ''}${classes}`;
+      const container = field.parentElement?.closest('[class]')?.classList[0] ?? 'body';
+      return contrast < 3 ? [`.${container} ${name}: ${contrast.toFixed(2)}:1`] : [];
+    });
+}
+
 for (const theme of THEMES) {
   test.describe(`${theme} theme`, () => {
     test.beforeEach(async ({ page }) => {
@@ -26,7 +76,7 @@ for (const theme of THEMES) {
     });
 
     for (const screen of SCREENS) {
-      test(`${screen.name} has no axe violations`, async ({ page }) => {
+      test(`${screen.name} has no axe violations or faint field borders`, async ({ page }) => {
         await page.goto(screen.path);
         await expect(page.locator('h1').first()).toBeVisible();
         await screen.open?.(page, catalogText('en'));
@@ -37,6 +87,7 @@ for (const theme of THEMES) {
               `${id} (${impact}): ${help}: ${nodes.map(({ target }) => target.join(' ')).join(', ')}`,
           ),
         ).toEqual([]);
+        expect(await page.evaluate(faintFieldBorders)).toEqual([]);
       });
     }
   });
