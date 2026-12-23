@@ -1,6 +1,12 @@
-import type { CombatStatus, DamageElement, ElementAffinity, EnemyDef } from '@litrpg-cyoa/engine';
+import type {
+  CombatStatus,
+  DamageElement,
+  ElementAffinity,
+  EnemyDamage,
+  EnemyDef,
+} from '@litrpg-cyoa/engine';
 import type { TFunction } from 'i18next';
-import { createFormatters } from './formatters';
+import { createFormatters, type Formatters } from './formatters';
 
 /** The element affinities, in the order they are described. */
 const AFFINITIES = ['weak', 'resist', 'immune'] as const satisfies readonly ElementAffinity[];
@@ -8,6 +14,27 @@ const AFFINITIES = ['weak', 'resist', 'immune'] as const satisfies readonly Elem
 /** Returns the display name of a damage type, such as "Fire". */
 export function elementName(t: TFunction, element: DamageElement): string {
   return t(`terms.element.${element}`);
+}
+
+/**
+ * Returns an enemy's damage as text in the reader's language: the flat number, or dice such as
+ * `1d6+2` in the catalog's dice notation, with the numbers formatted for the locale. Author
+ * notation, as typed in the enemy editor, comes from the engine's `formatEnemyDamage` instead.
+ *
+ * @param t - The translation function.
+ * @param format - The formatters for the reader's language.
+ * @param damage - The flat damage or dice.
+ */
+export function enemyDamageText(
+  t: TFunction,
+  format: Pick<Formatters, 'number' | 'signed'>,
+  damage: EnemyDamage,
+): string {
+  if (typeof damage === 'number') return format.number(damage);
+  const dice = { number: format.number(damage.count), sides: format.number(damage.sides) };
+  return damage.modifier
+    ? t('terms.diceModifier', { ...dice, modifier: format.signed(damage.modifier) })
+    : t('terms.dice', dice);
 }
 
 /** Returns the display name of a combat status, such as "Poison". */

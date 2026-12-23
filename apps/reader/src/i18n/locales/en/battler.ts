@@ -219,7 +219,7 @@ export default {
     ready: 'Ready to face <content>{{name}}</content>?',
     enemyLevel: 'Level {{level}}',
     enemyStats:
-      '{{hp}} HP · Attack +{{attack}} · Defense {{defense}} · Damage {{damage}} · Escape difficulty {{fleeDc}}',
+      '{{hp}} HP · Attack {{attack}} · Defense {{defense}} · Damage {{damage}} · Escape difficulty {{fleeDc}}',
     abilities: 'Abilities: {{abilities}}',
     affinities: 'Elements: {{affinities}}',
     battle: 'Battle <content>{{name}}</content>',

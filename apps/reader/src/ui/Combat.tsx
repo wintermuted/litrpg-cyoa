@@ -5,7 +5,6 @@ import {
   attackElement,
   combatItemUnavailableReason,
   combatSkillAvailability,
-  formatEnemyDamage,
   isBuffKind,
   isCombatItem,
   learnedSkills,
@@ -24,7 +23,7 @@ import type { TFunction } from 'i18next';
 import { Trans, useTranslation } from 'react-i18next';
 import { combatLogText, engineMessageText } from '../i18n/engineMessages';
 import { useFormatters, type Formatters } from '../i18n/formatters';
-import { elementName, statusName } from '../i18n/gameTerms';
+import { elementName, enemyDamageText, statusName } from '../i18n/gameTerms';
 import {
   centerOf,
   combatEvents,
@@ -592,7 +591,7 @@ export function CombatEncounter({
                           }),
                           t('combat.enemy.round', { round: format.number(combat.round + 1) }),
                           t('combat.enemy.damage', {
-                            damage: formatEnemyDamage(definition.damage),
+                            damage: enemyDamageText(t, format, definition.damage),
                           }),
                           ...(retreated ? [t('combat.enemy.retreated')] : []),
                         ].join(PART_SEPARATOR)}

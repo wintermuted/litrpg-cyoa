@@ -5,7 +5,6 @@ import {
   combatAction,
   DAMAGE_ELEMENTS,
   effectiveStat,
-  formatEnemyDamage,
   isDamageElement,
   isEnemyLevel,
   learnedSkills,
@@ -22,8 +21,8 @@ import {
   type StockEnemy,
 } from '@litrpg-cyoa/engine';
 import type { AudioPlayer } from '../audio/player';
-import { useFormatters } from '../i18n/formatters';
-import { describeAffinities, elementName } from '../i18n/gameTerms';
+import { useFormatters, type Formatters } from '../i18n/formatters';
+import { describeAffinities, elementName, enemyDamageText } from '../i18n/gameTerms';
 import { errorText } from '../i18n/engineMessages';
 import { deriveCues, musicFor } from '../audio/cues';
 import { decodeGroupFight, stockFightHref, storyFightHref, storyLevelOverride } from './fightLinks';
@@ -136,13 +135,13 @@ function practiceSummary(t: TFunction, record?: PracticeRecord) {
   });
 }
 
-/** Returns the stats shown for a story enemy in the bestiary list. */
-function enemyStats(enemy: EnemyDef) {
+/** Returns the stats shown for a story enemy in the bestiary list, formatted for the locale. */
+function enemyStats(t: TFunction, format: Formatters, enemy: EnemyDef) {
   return {
-    hp: enemy.hp,
-    attack: enemy.attack,
-    defense: enemy.defense,
-    damage: formatEnemyDamage(enemy.damage),
+    hp: format.number(enemy.hp),
+    attack: format.number(enemy.attack),
+    defense: format.number(enemy.defense),
+    damage: enemyDamageText(t, format, enemy.damage),
   };
 }
 
@@ -190,7 +189,8 @@ export function BattlerPage({
   showBalanceLab?: boolean;
 }) {
   const { t } = useTranslation();
-  const { locale, list } = useFormatters();
+  const format = useFormatters();
+  const { locale, list } = format;
   const entries = useMemo<Opponent[]>(() => {
     const templates = new Map(stockEnemies.map((stock) => [stock.id, stock]));
     return [
@@ -597,10 +597,10 @@ export function BattlerPage({
                                     ? t('battler.bestiary.levels', { max: MAX_ENEMY_LEVEL })
                                     : enemy.level
                                       ? t('battler.bestiary.statsLevel', {
-                                          level: enemy.level,
-                                          ...enemyStats(enemy),
+                                          level: format.number(enemy.level),
+                                          ...enemyStats(t, format, enemy),
                                         })
-                                      : t('battler.bestiary.stats', enemyStats(enemy))}
+                                      : t('battler.bestiary.stats', enemyStats(t, format, enemy))}
                                 </span>
                                 {enemy.abilities?.some(({ kind }) => kind === 'inflict') && (
                                   <span>
@@ -932,7 +932,7 @@ export function BattleSetup({
   record?: PracticeRecord;
 }) {
   const { t } = useTranslation();
-  const { locale, date, list, number } = useFormatters();
+  const { locale, date, list, number, signed } = useFormatters();
   const book = useMemo(
     () => practiceBook(character ? practiceCharacterBook(character) : source, enemy.id, enemy),
     [source, enemy, character],
@@ -960,13 +960,13 @@ export function BattleSetup({
     );
   const affinities = describeAffinities(t, enemy, locale);
   const enemyStats = [
-    enemy.level !== undefined && t('battler.setup.enemyLevel', { level: enemy.level }),
+    enemy.level !== undefined && t('battler.setup.enemyLevel', { level: number(enemy.level) }),
     t('battler.setup.enemyStats', {
-      hp: enemy.hp,
-      attack: enemy.attack,
-      defense: enemy.defense,
-      damage: formatEnemyDamage(enemy.damage),
-      fleeDc: enemy.fleeDc,
+      hp: number(enemy.hp),
+      attack: signed(enemy.attack),
+      defense: number(enemy.defense),
+      damage: enemyDamageText(t, { number, signed }, enemy.damage),
+      fleeDc: number(enemy.fleeDc),
     }),
     !!enemy.abilities?.length &&
       t('battler.setup.abilities', {

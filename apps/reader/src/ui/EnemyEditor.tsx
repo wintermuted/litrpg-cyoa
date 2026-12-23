@@ -17,7 +17,7 @@ import {
   type EnemyDef,
   type StockEnemy,
 } from '@litrpg-cyoa/engine';
-import { elementName, statusName } from '../i18n/gameTerms';
+import { elementName, enemyDamageText, statusName } from '../i18n/gameTerms';
 import { useFormatters } from '../i18n/formatters';
 import { BattleOdds, PracticeCharacterEditor } from './BattlerPage';
 import { editedFightHref } from './editedEnemy';
@@ -186,7 +186,7 @@ export function EnemyEditor({
   stockEnemies: readonly StockEnemy[];
 }) {
   const { t } = useTranslation();
-  const { number, locale } = useFormatters();
+  const { number, signed, locale } = useFormatters();
   const examples = useMemo<
     {
       key: string;
@@ -618,7 +618,7 @@ export function EnemyEditor({
                 hp: number(enemy.hp),
                 attack: number(enemy.attack),
                 defense: number(enemy.defense),
-                damage: formatEnemyDamage(enemy.damage),
+                damage: enemyDamageText(t, { number, signed }, enemy.damage),
                 fleeDc: number(enemy.fleeDc),
               })}
             </p>
