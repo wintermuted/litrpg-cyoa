@@ -203,6 +203,8 @@ Every pull request and every push to `main` checks formatting, then runs lint (O
 
 CI follows the wintermuted [green builds standard](https://github.com/wintermuted/corpo/blob/main/docs/adr/0003-keep-pull-requests-and-default-branches-green.md). Its last job, `CI`, needs every other job and fails unless each one succeeded or was skipped, so it's the one check the default branch requires. Keep it running on every pull request: don't add a workflow-level `paths` filter, and add every new job to its `needs`.
 
+The `build` and `pseudo-locales` jobs start Chromium, so they run in the `mcr.microsoft.com/playwright` image that matches the lockfile's Playwright version. It already has Chromium and its system libraries, so CI never installs them through apt, which has stalled on slow mirrors. Each job has a `timeout-minutes` and checks that its image has the lockfile's Chromium before using it. A pull request that updates Playwright in `package-lock.json` must update the image tag in `.github/workflows/deploy.yml` too; `tools/playwright-image.test.mjs` fails until they match.
+
 The production build generates a manifest and a prompt-based Workbox service worker with
 `vite-plugin-pwa`. Relative manifest URLs and worker scope support the GitHub Pages subpath
 and other Vite base paths. Books live in the precached JS bundle; public portraits, icons
