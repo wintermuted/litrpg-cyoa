@@ -63,6 +63,14 @@ function bookText(element: Element | null | undefined) {
   );
 }
 
+/**
+ * Returns a value as a catalog entry fills it in: the pseudo-locales wrap each value in isolates,
+ * U+2068 and U+2069.
+ */
+function filledIn(locale: string, value: string) {
+  return locale === 'en' ? value : `\u2068${value}\u2069`;
+}
+
 describe('check content', () => {
   it.each(['en', 'en-XA', 'en-Arab'])(
     "marks a check's label and expression as book text in %s",
@@ -75,7 +83,7 @@ describe('check content', () => {
 
       const journal = render(<Journal book={book} state={rolled} defaultOpen />);
       const entry = journal.querySelector('.journal-path .path-check');
-      expect(bookText(entry)).toEqual([LABEL]);
+      expect(bookText(entry)).toEqual([filledIn(locale, LABEL)]);
       expect(translatable(entry!)).not.toContain('Talk');
       expect(translatable(entry!)).toMatch(/\S/);
     },
@@ -94,7 +102,7 @@ describe('check content', () => {
         success: true,
       };
       const label = render(<DiceRoll roll={roll} />).querySelector('.roll-label')!;
-      expect(bookText(label)).toEqual(['wits<5']);
+      expect(bookText(label)).toEqual([filledIn(locale, 'wits<5')]);
       expect(translatable(label)).not.toContain('wits');
       expect(translatable(label)).toMatch(/\p{L}/u);
     },
@@ -117,13 +125,15 @@ describe('check content', () => {
       const state = rollCheck(unlabeled, newGame(unlabeled, 1), 0);
       const journal = render(<Journal book={unlabeled} state={state} defaultOpen />);
       const entry = journal.querySelector('.journal-path .path-check')!;
-      expect(bookText(entry)).toEqual([state.scene.lastRoll!.source]);
+      expect(bookText(entry)).toEqual([filledIn(locale, state.scene.lastRoll!.source)]);
       expect(translatable(entry)).not.toContain('wits');
       expect(translatable(entry)).toContain(
         engineMessageText(i18n.t, {
           key: 'check.roll',
           params: { source: '' },
-        }).trim(),
+        })
+          .replace(filledIn(locale, ''), '')
+          .trim(),
       );
     },
   );
@@ -141,7 +151,7 @@ describe('check content', () => {
           root.render(<SaveMenu book={book} state={null} onLoad={() => {}} onClose={() => {}} />),
         );
         const move = node.querySelectorAll('.slots li .muted')[1];
-        expect(bookText(move)).toEqual([LABEL]);
+        expect(bookText(move)).toEqual([filledIn(locale, LABEL)]);
         expect(translatable(move!)).not.toContain('Talk');
         expect(move?.textContent).not.toContain('<content>');
       } finally {

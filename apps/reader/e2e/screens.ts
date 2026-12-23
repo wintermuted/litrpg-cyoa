@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { createInstance, type TFunction } from 'i18next';
 import en from '../src/i18n/locales/en';
-import { addPseudoLocales } from '../src/i18n/pseudo-locale';
+import { addPseudoLocales, installPseudoFormats } from '../src/i18n/pseudo-locale';
 
 /** The languages the page checks run in: English, and the two pseudo-locales. */
 export type ScreenLanguage = 'en' | 'en-XA' | 'en-Arab';
@@ -20,6 +20,9 @@ export interface Screen {
   /** English content the pseudo-locale check accepts on this screen, beyond book names. */
   allow?: RegExp[];
 }
+
+// Formats values in the pseudo-locales as the page does, so looked-up text matches it.
+installPseudoFormats();
 
 /** An i18next instance with the reader's catalogs, used only to look up the text a page shows. */
 const instance = createInstance();
@@ -90,20 +93,6 @@ const startSpelling = async (page: Page, t: TFunction) => {
   await expect(page.getByRole('list', { name: t('reader.spell.tiles') })).toBeVisible();
 };
 
-/**
- * A single lowercase letter on its own. The spelling puzzle's tiles are the letters of an English
- * word, so their labels, such as "Letter h", interpolate an English letter in every language.
- */
-const PUZZLE_LETTER = /(?<![A-Za-z])[a-z](?![A-Za-z])/;
-
-/**
- * A medium date as `Intl` formats it in English, such as `Dec 22, 2026`. The pseudo-locales
- * format dates exactly as English does, so the month name stays English in them until
- * https://github.com/wintermuted/corpo/issues/273 is fixed. A unit test checks the date in a real
- * second locale instead.
- */
-const INTL_MEDIUM_DATE = /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}, \d{4}\b/;
-
 /** Every screen of the reader. The reader has no accounts, so every screen is public. */
 export const SCREENS: Screen[] = [
   { name: 'library', path: './#/' },
@@ -143,7 +132,7 @@ export const SCREENS: Screen[] = [
     },
   },
   { name: 'delve', path: './#/delve' },
-  { name: 'daily delve', path: './#/delve/daily', allow: [INTL_MEDIUM_DATE] },
+  { name: 'daily delve', path: './#/delve/daily' },
   { name: 'balance lab', path: './?debug#/battler/lab' },
   { name: 'enemy editor', path: './?debug#/battler/editor' },
   { name: 'kids library', path: './#/kids' },
@@ -152,7 +141,6 @@ export const SCREENS: Screen[] = [
     name: 'kids spelling puzzle',
     path: './#/book/lantern-library?new',
     open: startSpelling,
-    allow: [PUZZLE_LETTER],
   },
   {
     name: 'kids counting puzzle',

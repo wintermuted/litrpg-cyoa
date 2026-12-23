@@ -52,7 +52,10 @@ describe('story flags', () => {
       for (const code of root.querySelectorAll('.flags code, .muted code')) {
         expect(code.getAttribute('translate')).toBe('no');
       }
-      expect(root.querySelector('.muted code')?.textContent).toBe('start');
+      expect(root.querySelector('.muted code')?.textContent).toBe(
+        // The pseudo-locales wrap each interpolated value in isolates, U+2068 and U+2069.
+        locale === 'en' ? 'start' : '\u2068start\u2069',
+      );
       expect(values.bribed?.textContent).toBe(i18n.t('character.sheet.flags.true'));
       expect(values.soaked?.textContent).toBe(i18n.t('character.sheet.flags.false'));
       expect(values.coins?.textContent).toBe(currentFormatters().number(1234));

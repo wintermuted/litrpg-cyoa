@@ -3,16 +3,22 @@ import LanguageDetector from 'i18next-browser-languagedetector';
 import { initReactI18next } from 'react-i18next';
 import { resources, sourceLanguage, type SupportedLanguage } from './resources';
 import { manifestFileName, pageMetadata, showPageMetadata } from './pageMetadata';
-import { addPseudoLocales } from './pseudo-locale';
+import { addPseudoLocales, installPseudoFormats } from './pseudo-locale';
 
 export { resources, sourceLanguage, type SupportedLanguage } from './resources';
+
+/** Whether this build includes the pseudo-locales: development, test and `--mode e2e` builds. */
+const pseudoLocales = import.meta.env.MODE !== 'production';
+
+// The pseudo-locales format dates and numbers unlike US English, such as `20.12.2026` and
+// `1’234.5`, so a value hard-coded to `en-US` stands out. Installed before anything formats.
+if (pseudoLocales) installPseudoFormats();
 
 /**
  * The catalogs i18next loads. Development, test and `--mode e2e` builds also get the `en-XA` and
  * `en-Arab` pseudo-locales, generated from English; production builds leave them out.
  */
-const loadedResources =
-  import.meta.env.MODE === 'production' ? resources : addPseudoLocales(resources, sourceLanguage);
+const loadedResources = pseudoLocales ? addPseudoLocales(resources, sourceLanguage) : resources;
 
 /** The localStorage key that holds the language the reader picked. */
 export const languageStorageKey = 'litrpg-cyoa:language';

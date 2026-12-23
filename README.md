@@ -332,7 +332,10 @@ pseudo-locale page check fail if any of them stays English in a pseudo-locale.
 
 **Pseudo-locales.** Development, test and `--mode e2e` builds include two generated pseudo-locales;
 production builds don't. `en-XA` accents and pads every string to show hard-coded and clipped text,
-and `en-Arab` lays the page out right to left. To look at them, run `npm run dev` and open
+and `en-Arab` lays the page out right to left. Both format dates and numbers like Swiss English
+with accented letters, such as `20.12.2026` and `1’234.5` (`installPseudoFormats()` in
+`apps/reader/src/i18n/config.ts`), so a value formatted for US English stands out. To look at
+them, run `npm run dev` and open
 `http://localhost:5173/?lng=en-XA` or `?lng=en-Arab` (put `?lng=` before any `#/` route).
 
 **Checks.** CI runs all of these:
@@ -355,7 +358,9 @@ and `en-Arab` lays the page out right to left. To look at them, run `npm run dev
 - **Pages.** `npm run test:pseudo-locale` builds the reader with `--mode e2e` and opens every
   screen in `apps/reader/e2e/screens.ts` in both pseudo-locales. It fails on visible text, a
   document title or a user-facing attribute that isn't pseudo-localized, on a page that scrolls
-  sideways, and on the wrong `<html lang>` or `dir`. Story text is excluded by its
+  sideways, and on the wrong `<html lang>` or `dir`. It also fails on a date or number formatted
+  for `en-US`, such as `12/20/2026` or `1,234.5`. Values interpolated into attributes and the
+  title are marked, so user data there needs no exception. Story text is excluded by its
   `translate="no"` marking, and book names that appear inside interface text are listed in
   `apps/reader/e2e/bookContent.ts`.
 

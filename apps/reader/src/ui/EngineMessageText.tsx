@@ -11,7 +11,8 @@ function isMessage(value: EngineMessageParam): value is EngineMessage {
 /**
  * Shows the book text an engine message marks, such as a check's label, marked as English. A
  * message nested in it is in the reader's language, so it's shown as a message of its own, with
- * only its book text marked.
+ * only its book text marked. Anything else in the marked text, such as the isolates the
+ * pseudo-locales put around a value, stays as it is.
  */
 function ContentMark({
   nested,
@@ -23,10 +24,19 @@ function ContentMark({
   children?: ReactNode;
 }) {
   const parts = Children.toArray(children);
-  const message = parts.every((part) => typeof part === 'string')
-    ? nested.get(parts.join(''))
-    : undefined;
-  if (message) return <EngineMessageText message={message} />;
+  const text = parts.every((part) => typeof part === 'string') ? parts.join('') : '';
+  const match = [...nested].find(([nestedText]) => nestedText !== '' && text.includes(nestedText));
+  if (match) {
+    const [value, message] = match;
+    const at = text.indexOf(value);
+    return (
+      <>
+        {text.slice(0, at)}
+        <EngineMessageText message={message} />
+        {text.slice(at + value.length)}
+      </>
+    );
+  }
   return (
     <span lang="en" translate="no">
       {children}
