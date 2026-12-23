@@ -23,6 +23,10 @@ export default {
     flags: {
       toggle: 'Show story flags',
       heading: 'Flags',
+      /** The value of a story flag that is set. */
+      true: 'true',
+      /** The value of a story flag that is cleared. */
+      false: 'false',
       position: 'Turn {{turn}} · passage <code>{{passage}}</code>',
     },
   },
