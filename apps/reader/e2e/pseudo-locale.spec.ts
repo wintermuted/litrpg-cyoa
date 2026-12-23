@@ -157,4 +157,34 @@ test.describe('on a phone', () => {
       expect(scrollX).toBe(0);
     });
   }
+
+  // The story map in author playtest mode is wider than a phone. It scrolls inside its own frame,
+  // so the passage and the playtest tools still fit the screen. The reader scrolls in
+  // `.app-content`, not the document, so that's where sideways scrolling would show.
+  const story = SCREENS.find(({ name }) => name === 'book story')!;
+
+  for (const locale of ['en', ...LOCALES] as const) {
+    test(`the story keeps to the screen's width with the story map open in ${locale}`, async ({
+      page,
+    }) => {
+      const t = catalogText(locale);
+      await page.goto(`./?debug&lng=${locale}#/book/sunken-vault?new`);
+      await page.locator('h1').first().waitFor();
+      await story.open!(page, t);
+      await page
+        .locator('summary')
+        .filter({ hasText: t('reader.storyMap.summary') })
+        .click();
+      await page.locator('.story-map svg').waitFor();
+      const overflow = await page.evaluate(() => {
+        const sideways = (element: Element) => element.scrollWidth - element.clientWidth;
+        return {
+          content: sideways(document.querySelector('.app-content')!),
+          page: sideways(document.documentElement),
+          mapScrolls: sideways(document.querySelector('.story-map-scroll')!) > 0,
+        };
+      });
+      expect(overflow).toEqual({ content: 0, page: 0, mapScrolls: true });
+    });
+  }
 });
