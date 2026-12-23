@@ -263,9 +263,10 @@ npx playwright install chromium
 npm run test:a11y
 ```
 
-Each failure lists the axe rule, its impact and the selectors of the failing elements. To add a
-screen, add it to `SCREENS` in `apps/reader/e2e/screens.ts`; the pseudo-locale checks use the
-same list.
+Each failure lists the axe rule, its impact and the selectors of the failing elements. Each screen
+also checks that every text field, select and text area has a border with at least 3:1 contrast
+against what's behind it (WCAG 1.4.11), which axe doesn't check. To add a screen, add it to
+`SCREENS` in `apps/reader/e2e/screens.ts`; the pseudo-locale checks use the same list.
 
 **Built in.** Kids' Adventures was designed for screen readers, keyboards, reduced motion and
 contrast ([#99](https://github.com/wintermuted/litrpg-cyoa/issues/99)): its letter tiles and
