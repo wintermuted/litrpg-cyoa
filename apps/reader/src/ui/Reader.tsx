@@ -23,6 +23,7 @@ import {
 import { CharacterSheet } from './CharacterSheet';
 import { CombatEncounter, CombatLog, CombatFeedback, useCombatFinale } from './Combat';
 import { DiceRoll } from './DiceRoll';
+import { CheckLabel } from './CheckLabel';
 import { SaveMenu } from './SaveMenu';
 import { LevelUp } from './LevelUp';
 import { PlaytestPanel } from './PlaytestPanel';
@@ -762,9 +763,11 @@ export function Reader({
                         }
                       >
                         <span>
-                          {CHECK_ICON} {c.label ?? t('engine.check.roll', { source: c.source })}
+                          {CHECK_ICON} <CheckLabel label={c.label} source={c.source} />
                         </span>
-                        <span className="hint">{c.source}</span>
+                        <span className="hint" translate="no">
+                          {c.source}
+                        </span>
                       </button>
                     </li>
                   ))}

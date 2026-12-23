@@ -58,6 +58,23 @@ const beginFirstOrigin = async (page: Page) => {
   await expect(page.locator('main.story')).toBeVisible();
 };
 
+/** Starts Sunken Vault and goes to the chapel guard, whose passage has a check. */
+const approachGuard = async (page: Page) => {
+  await beginFirstOrigin(page);
+  // Choices are book content, so pick "Approach the guard" by position: it's the chapel's first.
+  await page.locator('.choices button.choice').first().click();
+  await expect(page.locator('.choices button.check')).toBeVisible();
+};
+
+/** Rolls the chapel guard's check, then opens the journal to show the outcome in its path. */
+const rollGuardCheck = async (page: Page) => {
+  await approachGuard(page);
+  await page.locator('.choices button.check').click();
+  await expect(page.locator('.roll')).toBeVisible();
+  await page.locator('details.journal > summary').click();
+  await expect(page.locator('.journal-path .path-check')).toBeVisible();
+};
+
 /** Returns steps that open the footer settings popover with the given title. */
 const openFooterPopover =
   (title: 'app.readingSettings.title' | 'app.sound.title') => async (page: Page, t: TFunction) => {
@@ -94,6 +111,8 @@ export const SCREENS: Screen[] = [
   { name: 'sound settings', path: './#/', open: openFooterPopover('app.sound.title') },
   { name: 'book origins', path: './#/book/sunken-vault?new' },
   { name: 'book story', path: './#/book/sunken-vault?new', open: beginFirstOrigin },
+  { name: 'book check', path: './#/book/sunken-vault?new', open: approachGuard },
+  { name: 'book check result', path: './#/book/sunken-vault?new', open: rollGuardCheck },
   {
     name: 'book saves',
     path: './#/book/sunken-vault?new',

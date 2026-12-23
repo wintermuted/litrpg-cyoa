@@ -52,17 +52,36 @@ function paramText(t: TFunction, name: string, value: EngineMessageParam): strin
 }
 
 /**
+ * Returns a message's parameters as display text, ready to fill in its catalog entry.
+ *
+ * @param t - The translation function.
+ * @param message - The message's key and parameters.
+ */
+export function engineMessageParams(
+  t: TFunction,
+  message: EngineMessage,
+): Record<string, string | number> {
+  return Object.fromEntries(
+    Object.entries(message.params ?? {}).map(([name, value]) => [name, paramText(t, name, value)]),
+  );
+}
+
+/** Matches the tags that mark book text in a catalog entry, which plain text leaves out. */
+const CONTENT_TAGS = /<\/?content>/g;
+
+/**
  * Returns the text of a message from the engine, such as a save problem or the reason a skill
- * can't be used, in the reader's language.
+ * can't be used, in the reader's language. To mark the book text in it, such as a check's label,
+ * render the message with `EngineMessageText` instead.
  *
  * @param t - The translation function.
  * @param message - The message's key and parameters.
  */
 export function engineMessageText(t: TFunction, message: EngineMessage): string {
-  const params = Object.fromEntries(
-    Object.entries(message.params ?? {}).map(([name, value]) => [name, paramText(t, name, value)]),
+  return (t as EngineT)(`engine.${message.key}`, engineMessageParams(t, message)).replace(
+    CONTENT_TAGS,
+    '',
   );
-  return (t as EngineT)(`engine.${message.key}`, params);
 }
 
 /**

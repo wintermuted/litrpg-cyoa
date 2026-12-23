@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { RollResult } from '@litrpg-cyoa/engine';
 import { useFormatters } from '../i18n/formatters';
+import { CheckLabel } from './CheckLabel';
 import { DirectionGlyph } from './DirectionGlyph';
 
 /** The decorative die shown before a check's label. */
@@ -14,14 +15,7 @@ export function DiceRoll({ roll }: { roll: RollResult }) {
   return (
     <div className={`roll ${roll.success ? 'success' : 'failure'}`} role="status">
       <div className="roll-label">
-        {DICE_ICON}{' '}
-        {roll.label === undefined ? (
-          t('engine.check.roll', { source: roll.source })
-        ) : (
-          <span lang="en" translate="no">
-            {roll.label}
-          </span>
-        )}
+        {DICE_ICON} <CheckLabel label={roll.label} source={roll.source} />
       </div>
       {dice.length > 0 && (
         <div className="dice">
@@ -38,7 +32,7 @@ export function DiceRoll({ roll }: { roll: RollResult }) {
         </div>
       )}
       <div className="roll-math">
-        <code>{roll.source}</code>
+        <code translate="no">{roll.source}</code>
         {roll.left !== undefined && (
           <span>
             <DirectionGlyph />{' '}
