@@ -2,6 +2,7 @@ import type { BookDef, GameState, ItemDef } from '@litrpg-cyoa/engine';
 import { useTranslation } from 'react-i18next';
 import { useFormatters } from '../i18n/formatters';
 import { elementName } from '../i18n/gameTerms';
+import { CONTENT_ATTRIBUTES } from './content';
 
 /** Props for {@link Inventory}. */
 interface Props {
@@ -74,7 +75,7 @@ export function Inventory({ book, state, onEquipmentChange, onUseItem }: Props) 
       {currencies.length > 0 && (
         <ul className="purse" aria-label={t('character.inventory.currency')}>
           {currencies.map((item) => (
-            <li key={item.id} title={item.description} lang="en" translate="no">
+            <li key={item.id} title={item.description} {...CONTENT_ATTRIBUTES}>
               <span aria-hidden="true">{COIN_ICON}</span>
               <strong>{number(state.inventory[item.id] ?? 0)}</strong> {item.name}
             </li>
@@ -130,7 +131,7 @@ export function Inventory({ book, state, onEquipmentChange, onUseItem }: Props) 
                     </span>
                     <div className="item-body">
                       <div className="item-title">
-                        <span className="item-name" lang="en" translate="no">
+                        <span className="item-name" {...CONTENT_ATTRIBUTES}>
                           {item.name}
                         </span>
                         {count > 1 && (
@@ -145,7 +146,7 @@ export function Inventory({ book, state, onEquipmentChange, onUseItem }: Props) 
                         )}
                       </div>
                       {item.description && (
-                        <p className="item-description" lang="en" translate="no">
+                        <p className="item-description" {...CONTENT_ATTRIBUTES}>
                           {item.description}
                         </p>
                       )}

@@ -20,9 +20,7 @@ import { errorText } from '../i18n/engineMessages';
 import { BookCover } from './BookCover';
 import { Reader } from './Reader';
 import { deleteCampaign, readCampaign, writeCampaign } from './storage';
-
-/** Marks author-written text placed inside a catalog message as English book content. */
-const CONTENT = <span lang="en" translate="no" />;
+import { CONTENT, CONTENT_ATTRIBUTES } from './content';
 
 /**
  * Returns an adventure of a campaign and the book it plays. Either is `undefined` when it
@@ -89,9 +87,7 @@ export function CampaignHub({
     <header className="campaign-header">
       <BookCover entry={campaign} eager />
       <div>
-        <h1 lang="en" translate="no">
-          {campaign.title}
-        </h1>
+        <h1 {...CONTENT_ATTRIBUTES}>{campaign.title}</h1>
         {campaign.author && (
           <p className="byline">
             <Trans
@@ -101,11 +97,7 @@ export function CampaignHub({
             />
           </p>
         )}
-        {campaign.description && (
-          <p lang="en" translate="no">
-            {campaign.description}
-          </p>
-        )}
+        {campaign.description && <p {...CONTENT_ATTRIBUTES}>{campaign.description}</p>}
       </div>
     </header>
   );
@@ -127,7 +119,7 @@ export function CampaignHub({
             <ul className="origin-options">
               {origins.map((origin) => (
                 <li key={origin.id}>
-                  <div lang="en" translate="no">
+                  <div {...CONTENT_ATTRIBUTES}>
                     <h3>{origin.name}</h3>
                     <p>{origin.description}</p>
                   </div>
@@ -244,17 +236,9 @@ export function CampaignHub({
               <div className={`card adventure-${status}`} data-status={status}>
                 <BookCover entry={book} locked={status === 'locked'} />
                 <div className="card-body">
-                  <h3 lang="en" translate="no">
-                    {book.title}
-                  </h3>
+                  <h3 {...CONTENT_ATTRIBUTES}>{book.title}</h3>
                   <p className="status-badge">{t(`campaign.status.${status}`)}</p>
-                  {authored ? (
-                    <p lang="en" translate="no">
-                      {authored}
-                    </p>
-                  ) : (
-                    detail && <p>{detail}</p>
-                  )}
+                  {authored ? <p {...CONTENT_ATTRIBUTES}>{authored}</p> : detail && <p>{detail}</p>}
                   {status === 'available' && save.current?.adventure !== adventure.id && (
                     <button disabled={!!save.current} onClick={() => onPlay(adventure.id)}>
                       {t('campaign.adventures.play')}
@@ -268,11 +252,9 @@ export function CampaignHub({
       </ul>
 
       <section className="campaign-character" aria-label={t('campaign.character.label')}>
-        <h2 lang="en" translate="no">
-          {character.name}
-        </h2>
+        <h2 {...CONTENT_ATTRIBUTES}>{character.name}</h2>
         {originName && (
-          <p className="muted" lang="en" translate="no">
+          <p className="muted" {...CONTENT_ATTRIBUTES}>
             {originName}
           </p>
         )}
@@ -316,8 +298,8 @@ export function CampaignHub({
           <h2>{t('campaign.consequences.heading')}</h2>
           <ul>
             {consequences.map((line, index) => (
-              <li key={index} lang="en" translate="no">
-                {line}
+              <li key={index}>
+                <span {...CONTENT_ATTRIBUTES}>{line}</span>
               </li>
             ))}
           </ul>
@@ -329,15 +311,15 @@ export function CampaignHub({
         {completed.length === 0 && <p>{t('campaign.codex.empty')}</p>}
         {completed.map(({ id, title, ending, lore, npcs }) => (
           <div key={id}>
-            <h3 lang="en" translate="no">
-              {title}
-            </h3>
+            <h3 {...CONTENT_ATTRIBUTES}>{title}</h3>
             {lore && lore.length > 0 && (
               <>
                 <h4>{t('campaign.codex.lore')}</h4>
-                <ul lang="en" translate="no">
+                <ul>
                   {lore.map((text, index) => (
-                    <li key={index}>{text}</li>
+                    <li key={index}>
+                      <span {...CONTENT_ATTRIBUTES}>{text}</span>
+                    </li>
                   ))}
                 </ul>
               </>
@@ -416,8 +398,8 @@ export function CampaignHub({
                       aria-label={t('campaign.consequences.ofAdventure')}
                     >
                       {changes.map((line, lineIndex) => (
-                        <li key={lineIndex} lang="en" translate="no">
-                          {line}
+                        <li key={lineIndex}>
+                          <span {...CONTENT_ATTRIBUTES}>{line}</span>
                         </li>
                       ))}
                     </ul>

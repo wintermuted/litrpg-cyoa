@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ReadAloudButton, isReadAloud, useReadAloud } from './ReadAloud';
 import { useFormatters } from '../i18n/formatters';
+import { CONTENT_ATTRIBUTES } from './content';
 
 /** Props for {@link SpellTiles}. */
 export interface SpellTilesProps {
@@ -121,7 +122,8 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
           {t('reader.spell.instructions')}
         </p>
       )}
-      <ol className="spell-slots" aria-label={t('reader.spell.yourWord')}>
+      {/* The slots spell an English word, so they stay left to right in a right-to-left page. */}
+      <ol className="spell-slots" dir="ltr" aria-label={t('reader.spell.yourWord')}>
         {letters.map((letter, index) => {
           const position = formatters.number(index + 1);
           return (
@@ -144,15 +146,13 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
                   aria-label={t('reader.spell.takeBack', { position, letter })}
                   onClick={() => remove(index)}
                 >
-                  <span lang="en" translate="no">
-                    {letter}
-                  </span>
+                  <span {...CONTENT_ATTRIBUTES}>{letter}</span>
                 </button>
               ) : (
                 <span className={`spell-slot ${shown ? 'filled shown' : 'vacant'}`}>
                   {letter ? (
                     <>
-                      <span aria-hidden="true" lang="en" translate="no">
+                      <span aria-hidden="true" {...CONTENT_ATTRIBUTES}>
                         {letter}
                       </span>
                       <span className="visually-hidden">
@@ -200,9 +200,7 @@ export function SpellTiles({ tiles, length, solution, onSubmit }: SpellTilesProp
                   }}
                   onDragEnd={() => setDragged(null)}
                 >
-                  <span lang="en" translate="no">
-                    {letter}
-                  </span>
+                  <span {...CONTENT_ATTRIBUTES}>{letter}</span>
                 </button>
               </li>
             ))}

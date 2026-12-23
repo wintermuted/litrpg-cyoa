@@ -11,6 +11,7 @@ import { engineMessageText } from '../i18n/engineMessages';
 import { useFormatters } from '../i18n/formatters';
 import { EngineMessageText } from './EngineMessageText';
 import { SLOTS, deleteSave, readSave, writeSave } from './storage';
+import { CONTENT } from './content';
 
 /** Props for {@link SaveMenu}. */
 interface Props {
@@ -63,12 +64,7 @@ function LastMove({
         values={{ move: 'text' in move ? move.text : '' }}
         components={{
           // A message fills the slot itself, in place of the empty `move`.
-          content:
-            'text' in move ? (
-              <span lang="en" translate="no" />
-            ) : (
-              <EngineMessageText message={move.message} />
-            ),
+          content: 'text' in move ? CONTENT : <EngineMessageText message={move.message} />,
         }}
       />
     </span>

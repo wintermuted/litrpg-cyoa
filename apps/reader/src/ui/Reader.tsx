@@ -54,6 +54,7 @@ import {
   restoreUndo,
   writeSave,
 } from './storage';
+import { CONTENT, CONTENT_ATTRIBUTES } from './content';
 
 /** The decorative icon on the link back to the campaign hub. */
 const CAMPAIGN_ICON = '🗺️';
@@ -407,9 +408,11 @@ export function Reader({
           </span>
         </summary>
         {discovered.length > 0 ? (
-          <ul lang="en" translate="no">
+          <ul>
             {discovered.map((entry) => (
-              <li key={entry.passage}>{entry.title}</li>
+              <li key={entry.passage}>
+                <span {...CONTENT_ATTRIBUTES}>{entry.title}</span>
+              </li>
             ))}
           </ul>
         ) : (
@@ -427,9 +430,7 @@ export function Reader({
   if (showSeededRun) {
     return (
       <main className="empty">
-        <h1 lang="en" translate="no">
-          {book.title}
-        </h1>
+        <h1 {...CONTENT_ATTRIBUTES}>{book.title}</h1>
         {noticeText && <p role="alert">{noticeText}</p>}
         <SeededRunForm
           book={book}
@@ -455,9 +456,7 @@ export function Reader({
     return (
       <main className="empty origins">
         <div className="toolbar">
-          <h1 lang="en" translate="no">
-            {book.title}
-          </h1>
+          <h1 {...CONTENT_ATTRIBUTES}>{book.title}</h1>
           {!kids && (
             <button className="ghost" onClick={() => setShowSaves(true)}>
               {t('reader.toolbar.saves')}
@@ -502,12 +501,8 @@ export function Reader({
             return (
               <li key={origin.id}>
                 <div>
-                  <h3 lang="en" translate="no">
-                    {origin.name}
-                  </h3>
-                  <p lang="en" translate="no">
-                    {origin.description}
-                  </p>
+                  <h3 {...CONTENT_ATTRIBUTES}>{origin.name}</h3>
+                  <p {...CONTENT_ATTRIBUTES}>{origin.description}</p>
                   {!kids && changes && <p className="muted">{changes}</p>}
                 </div>
                 <button
@@ -547,7 +542,7 @@ export function Reader({
           <Trans
             i18nKey="reader.failed.heading"
             values={{ title: book.title }}
-            components={{ content: <span lang="en" translate="no" /> }}
+            components={{ content: CONTENT }}
           />
         </h1>
         <p className="notice" role="alert">
@@ -571,9 +566,7 @@ export function Reader({
     >
       <main className="story">
         <div className="toolbar">
-          <h1 lang="en" translate="no">
-            {book.title}
-          </h1>
+          <h1 {...CONTENT_ATTRIBUTES}>{book.title}</h1>
           <div className="toolbar-actions">
             <button
               className="ghost"
@@ -585,10 +578,7 @@ export function Reader({
             </button>
             {campaign ? (
               <a className="button ghost" href={campaign.hubHref}>
-                {CAMPAIGN_ICON}{' '}
-                <span lang="en" translate="no">
-                  {campaign.title}
-                </span>
+                {CAMPAIGN_ICON} <span {...CONTENT_ATTRIBUTES}>{campaign.title}</span>
               </a>
             ) : kids ? (
               <a className="button ghost" href={exitHref}>
@@ -689,8 +679,7 @@ export function Reader({
             )}
             <article
               className="passage"
-              lang="en"
-              translate="no"
+              {...CONTENT_ATTRIBUTES}
               dangerouslySetInnerHTML={{ __html: html }}
             />
           </>
@@ -784,9 +773,7 @@ export function Reader({
                           {c.locked && (
                             <span aria-label={t('reader.choices.locked')}>{LOCK_ICON} </span>
                           )}
-                          <span lang="en" translate="no">
-                            {c.text}
-                          </span>
+                          <span {...CONTENT_ATTRIBUTES}>{c.text}</span>
                         </span>
                         {c.locked && c.requirement && (
                           <span className="hint">
@@ -802,9 +789,7 @@ export function Reader({
             {!showLevelUp && scene.ending && (
               <div className="ending">
                 {ending?.title ? (
-                  <h2 lang="en" translate="no">
-                    {ending.title}
-                  </h2>
+                  <h2 {...CONTENT_ATTRIBUTES}>{ending.title}</h2>
                 ) : (
                   <h2>{t('reader.endings.theEnd')}</h2>
                 )}

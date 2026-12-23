@@ -27,6 +27,7 @@ import {
   practiceCharacterBook,
 } from './practiceCharacter';
 import { estimatePracticeOdds, practiceBook, STOCK_CHARACTER } from './practiceBattle';
+import { CONTENT_ATTRIBUTES } from './content';
 
 const AFFINITIES = ['weak', 'resist', 'immune'] as const;
 const ABILITIES = {
@@ -185,7 +186,7 @@ export function EnemyEditor({
   /** The stock enemies that can be used as a starting point. */
   stockEnemies: readonly StockEnemy[];
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { number, signed, locale } = useFormatters();
   const examples = useMemo<
     {
@@ -343,7 +344,7 @@ export function EnemyEditor({
             {stockEnemies.length > 0 && (
               <optgroup label={t('battler.editor.stockExamples')}>
                 {stockEnemies.map((enemy) => (
-                  <option key={enemy.id} value={`stock:${enemy.id}`} lang="en" translate="no">
+                  <option key={enemy.id} value={`stock:${enemy.id}`} {...CONTENT_ATTRIBUTES}>
                     {enemy.name}
                   </option>
                 ))}
@@ -352,7 +353,7 @@ export function EnemyEditor({
             {books
               .filter((book) => book.enemies.length > 0)
               .map((book) => (
-                <optgroup key={book.slug} label={book.title} lang="en" translate="no">
+                <optgroup key={book.slug} label={book.title} {...CONTENT_ATTRIBUTES}>
                   {book.enemies.map((enemy) => (
                     <option key={enemy.id} value={`book:${book.slug}:${enemy.id}`}>
                       {enemy.name}
@@ -562,7 +563,7 @@ export function EnemyEditor({
                   ),
               )}
               {playerBooks.map((group) => (
-                <optgroup key={group.slug} label={group.title} lang="en" translate="no">
+                <optgroup key={group.slug} label={group.title} {...CONTENT_ATTRIBUTES}>
                   {players.map(
                     ({ label, content, book }, index) =>
                       book === group && (
@@ -571,6 +572,7 @@ export function EnemyEditor({
                           key={index}
                           value={index}
                           lang={content ? undefined : locale}
+                          dir={content ? undefined : i18n.dir(locale)}
                           translate={content ? undefined : 'yes'}
                         >
                           {label}
@@ -601,9 +603,11 @@ export function EnemyEditor({
             {errors.length ? (
               <>
                 <p>{t('battler.editor.fixErrors')}</p>
-                <ul className="notice" lang="en" translate="no">
+                <ul className="notice">
                   {errors.map((error, index) => (
-                    <li key={index}>{error}</li>
+                    <li key={index}>
+                      <span {...CONTENT_ATTRIBUTES}>{error}</span>
+                    </li>
                   ))}
                 </ul>
               </>
@@ -643,7 +647,7 @@ export function EnemyEditor({
           {yaml && (
             <label>
               {t('battler.editor.yaml')}
-              <textarea readOnly rows={10} value={yaml} lang="en" translate="no" />
+              <textarea readOnly rows={10} value={yaml} {...CONTENT_ATTRIBUTES} />
             </label>
           )}
         </section>

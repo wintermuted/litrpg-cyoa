@@ -2,6 +2,7 @@ import { Children, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import type { EngineMessage, EngineMessageParam } from '@litrpg-cyoa/engine';
 import { engineMessageParams } from '../i18n/engineMessages';
+import { CONTENT_ATTRIBUTES } from './content';
 
 /** Whether a message parameter is a message of its own, such as the roll an unlabeled check shows. */
 function isMessage(value: EngineMessageParam): value is EngineMessage {
@@ -37,11 +38,7 @@ function ContentMark({
       </>
     );
   }
-  return (
-    <span lang="en" translate="no">
-      {children}
-    </span>
-  );
+  return <span {...CONTENT_ATTRIBUTES}>{children}</span>;
 }
 
 /**

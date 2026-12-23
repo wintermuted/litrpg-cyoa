@@ -3,6 +3,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import type { BookDef, GameState } from '@litrpg-cyoa/engine';
 import { runLink, validateSeededRun, type SeededRunInput } from './seededRuns';
 import { FooterPopover } from './FooterPopover';
+import { CONTENT, CONTENT_ATTRIBUTES } from './content';
 
 /**
  * Shows the run's seed and origin in a footer popover, and lets the user copy a link that starts
@@ -52,7 +53,7 @@ export function RunIdentity({
             seed: state.runSeed ?? t('battler.seededRun.seedUnavailable'),
             origin: originName,
           }}
-          components={{ strong: <strong />, content: <span lang="en" translate="no" /> }}
+          components={{ strong: <strong />, content: CONTENT }}
         />
       </p>
       <div className="toolbar-actions">
@@ -144,7 +145,7 @@ export function SeededRunForm({
           <select value={origin} onChange={(event) => setOrigin(event.target.value)}>
             <option value="">{t('battler.seededRun.noOrigin')}</option>
             {book.origins.map((entry) => (
-              <option key={entry.id} lang="en" translate="no" value={entry.id}>
+              <option key={entry.id} {...CONTENT_ATTRIBUTES} value={entry.id}>
                 {entry.name}
               </option>
             ))}
