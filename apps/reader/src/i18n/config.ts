@@ -1,23 +1,11 @@
 import i18n from 'i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
 import { initReactI18next } from 'react-i18next';
-import en from './locales/en';
+import { resources, sourceLanguage, type SupportedLanguage } from './resources';
+import { manifestFileName, pageMetadata, showPageMetadata } from './pageMetadata';
 import { addPseudoLocales } from './pseudo-locale';
 
-/** The language the reader is written in. Text missing from another catalog falls back to it. */
-export const sourceLanguage = 'en';
-
-/**
- * The catalogs for every language the reader ships, keyed by BCP 47 language tag. To add a
- * language, add its catalog here. Stories in `books/` and read-aloud stay English in every
- * language.
- */
-export const resources = {
-  en: { translation: en },
-};
-
-/** A language the reader ships a catalog for. */
-export type SupportedLanguage = keyof typeof resources;
+export { resources, sourceLanguage, type SupportedLanguage } from './resources';
 
 /**
  * The catalogs i18next loads. Development, test and `--mode e2e` builds also get the `en-XA` and
@@ -41,6 +29,23 @@ export function syncDocumentLanguage(): void {
 }
 
 i18n.on('languageChanged', syncDocumentLanguage);
+
+/**
+ * Shows the page's description, link-preview text and installed-app manifest in the language the
+ * reader shows, so a browser that installs the app or shares the page uses that language. Does
+ * nothing outside a browser.
+ */
+export function syncPageMetadata(): void {
+  if (typeof document === 'undefined') return;
+  const language = i18n.resolvedLanguage ?? i18n.language;
+  showPageMetadata(
+    document,
+    pageMetadata((key) => i18n.t(key, { lng: language })),
+    language === sourceLanguage ? undefined : manifestFileName(language),
+  );
+}
+
+i18n.on('languageChanged', syncPageMetadata);
 
 void i18n
   .use(LanguageDetector)

@@ -1,6 +1,11 @@
 /** English text for the top bar, navigation, page titles, not-found pages and footer settings. */
 export default {
   name: 'Lit RPG Adventures',
+  /** The installed app's name where the full name doesn't fit, such as under its icon. */
+  shortName: 'Lit RPG',
+  /** The description in search results, link previews and the installed app's details. */
+  description:
+    'Choose a character, face dice checks and explore different endings. Share a fresh start with a friend.',
   title: {
     library: 'Lit RPG Adventures | Play a branching gamebook',
     kids: "Kids' Adventures · Lit RPG Adventures",

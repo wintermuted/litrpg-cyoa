@@ -320,6 +320,16 @@ language.
 `litrpg-cyoa:language` localStorage key, then the browser's languages, and falls back to English.
 Only `chooseLanguage()` saves a choice. `<html lang>` and `dir` follow the language shown.
 
+**Page metadata.** The page title, description and link-preview tags, and the installed app's
+name, short name and description, come from the catalog: `app.title.library`, `app.description`,
+`app.name` and `app.shortName`. At build time, `localizedMetadata()` in
+`apps/reader/src/build/localizedMetadata.ts` writes the tags into `index.html` in English and
+writes a web manifest for every other language the build loads, `manifest.<language>.webmanifest`,
+with that language's `lang` and `dir`. The build fails if a catalog has no text for one of the
+keys. When the language changes, `syncPageMetadata()` in `config.ts` switches the tags and the
+manifest link to it, so installing the app uses the language shown. The unit tests and the
+pseudo-locale page check fail if any of them stays English in a pseudo-locale.
+
 **Pseudo-locales.** Development, test and `--mode e2e` builds include two generated pseudo-locales;
 production builds don't. `en-XA` accents and pads every string to show hard-coded and clipped text,
 and `en-Arab` lays the page out right to left. To look at them, run `npm run dev` and open
@@ -360,13 +370,15 @@ CSS for layout that mustn't mirror needs no issue, only the reason:
 `/* stylelint-disable-next-line property-disallowed-list -- <reason> */`.
 
 **Adding a language.** Add a catalog that satisfies `Translation<typeof en>` under
-`apps/reader/src/i18n/locales/`, add it to `resources` in `config.ts`, and add a language picker
-that calls `chooseLanguage()`. The catalog check then holds the new language to the same keys.
+`apps/reader/src/i18n/locales/`, add it to `resources` in `resources.ts`, and add a language
+picker that calls `chooseLanguage()`. The catalog check then holds the new language to the same
+keys, and the build writes its page metadata and web manifest.
 
 **Not covered.**
 
-- The page title, description and social cards in `apps/reader/index.html` and the installed app's
-  name and description in the web manifest are built in English.
+- Link previews, search engines and anything else that reads the page without running it get the
+  English title, description and web manifest. The site has one URL for every language, and the
+  reader picks the language in the browser.
 - Author diagnostics stay English: book and campaign compiler errors, expression errors, and the
   enemy editor's and coverage panel's validation messages.
 - The practice character in Battler and its items, the default player name and the rooms,
