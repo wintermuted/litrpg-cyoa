@@ -1,5 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { EngineError, type CombatLogLine, type EngineMessage } from '@litrpg-cyoa/engine';
+import {
+  EngineError,
+  evaluate,
+  parseExpr,
+  type CombatLogLine,
+  type EngineMessage,
+} from '@litrpg-cyoa/engine';
 import i18n from './config';
 import en from './locales/en';
 import {
@@ -122,4 +128,38 @@ it('formats numbers in engine messages for the reader’s language', () => {
       params: { item: 'Battle tonic', status: 'strengthened', count: 1500 },
     }),
   ).toMatch(/^Round 1,200: .*1,500 rounds remaining/);
+});
+
+it('shows every expression error from the catalog, with the expression and column', () => {
+  const sources = ['3d1', '"open', 'hp = 3', 'dex # 2', '(dex', 'launch(x)', 'dex >=', ')', ' '];
+  const state = { stats: {}, flags: {}, inventory: {}, visited: {}, player: { name: 'Wren' } };
+  const thunks = [
+    ...sources.map((source) => () => parseExpr(source)),
+    () => evaluate(parseExpr('1d6'), { book: { items: [] }, state }),
+    () => evaluate(parseExpr('player.age'), { book: { items: [] }, state }),
+    () => evaluate({ kind: 'call', name: 'launch', args: [] }, { book: { items: [] }, state }),
+    () =>
+      evaluate(
+        {
+          kind: 'binary',
+          op: '^' as never,
+          left: { kind: 'num', value: 1 },
+          right: { kind: 'num', value: 2 },
+        },
+        { book: { items: [] }, state },
+      ),
+  ];
+  const pseudo = i18n.getFixedT('en-XA');
+  for (const thunk of thunks) {
+    let error: unknown;
+    try {
+      thunk();
+    } catch (cause) {
+      error = cause;
+    }
+    expect(error).toBeInstanceOf(EngineError);
+    // The English catalog text matches the English message the engine keeps for logs.
+    expect(errorText(t, error)).toBe((error as Error).message);
+    expect(errorText(pseudo, error)).not.toBe((error as Error).message);
+  }
 });

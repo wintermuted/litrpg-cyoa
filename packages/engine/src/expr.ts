@@ -1,3 +1,4 @@
+import { engineError, EngineError, type EngineMessage } from './messages';
 import { createRng, type Rng } from './rng';
 import { npcStanding } from './standing';
 import {
@@ -15,18 +16,36 @@ import {
  * evaluated against game state; nothing is ever passed to `eval`.
  */
 
-/** A syntax error in an expression, with the expression text and column in its message. */
-export class ExprError extends Error {
+/**
+ * A syntax error in an expression. Its key names the problem, and its {@link
+ * ExprError.engineMessage} wraps that in an `expr.at` message with the expression and column, so
+ * the reader can show it in the author's language. `message` is English, for developers and logs.
+ */
+export class ExprError extends EngineError {
+  /** The full expression text. */
+  readonly source: string;
+  /** The 1-based column of the problem. */
+  readonly column: number;
+
   /**
    * Creates an error for a problem at a position in an expression.
    *
-   * @param message - What went wrong, without the location.
+   * @param problem - The key and values of the problem, without the location.
+   * @param english - What went wrong in English, without the location.
    * @param source - The full expression text, quoted in the message.
    * @param pos - The 0-based character offset of the problem. The message shows it 1-based.
    */
-  constructor(message: string, source: string, pos: number) {
-    super(`${message} in "${source}" (column ${pos + 1})`);
+  constructor(problem: EngineMessage, english: string, source: string, pos: number) {
+    super(problem, `${english} in "${source}" (column ${pos + 1})`);
     this.name = 'ExprError';
+    this.source = source;
+    this.column = pos + 1;
+  }
+
+  /** The problem wrapped in an `expr.at` message with the expression and column. */
+  override get engineMessage(): EngineMessage {
+    const problem = this.params ? { key: this.key, params: this.params } : { key: this.key };
+    return { key: 'expr.at', params: { problem, source: this.source, column: this.column } };
   }
 }
 
@@ -86,7 +105,12 @@ function tokenize(src: string): Tok[] {
       const count = m[1] ? parseInt(m[1], 10) : 1;
       const sides = parseInt(m[2], 10);
       if (count < 1 || count > 100 || sides < 2 || sides > 1000)
-        throw new ExprError(`Invalid dice '${m[0]}'`, src, i);
+        throw new ExprError(
+          { key: 'expr.invalidDice', params: { dice: m[0] } },
+          `Invalid dice '${m[0]}'`,
+          src,
+          i,
+        );
       toks.push({ t: 'dice', count, sides, p: i });
       i += m[0].length;
       continue;
@@ -107,7 +131,8 @@ function tokenize(src: string): Tok[] {
     }
     if (c === '"' || c === "'") {
       const end = src.indexOf(c, i + 1);
-      if (end < 0) throw new ExprError('Unterminated string', src, i);
+      if (end < 0)
+        throw new ExprError({ key: 'expr.unterminatedString' }, 'Unterminated string', src, i);
       toks.push({ t: 'str', v: src.slice(i + 1, end), p: i });
       i = end + 1;
       continue;
@@ -118,8 +143,19 @@ function tokenize(src: string): Tok[] {
       i += op.length;
       continue;
     }
-    if (c === '=') throw new ExprError("Unexpected '=' (use '==' to compare)", src, i);
-    throw new ExprError(`Unexpected character '${c}'`, src, i);
+    if (c === '=')
+      throw new ExprError(
+        { key: 'expr.singleEquals' },
+        "Unexpected '=' (use '==' to compare)",
+        src,
+        i,
+      );
+    throw new ExprError(
+      { key: 'expr.unexpectedCharacter', params: { character: c } },
+      `Unexpected character '${c}'`,
+      src,
+      i,
+    );
   }
   toks.push({ t: 'eof', p: src.length });
   return toks;
@@ -154,7 +190,13 @@ export function parseExpr(src: string, functions: readonly string[] = FUNCTIONS)
     return t.t === 'op' && t.v === v;
   };
   const expectOp = (v: string) => {
-    if (!isOp(v)) throw new ExprError(`Expected '${v}'`, src, toks[pos].p);
+    if (!isOp(v))
+      throw new ExprError(
+        { key: 'expr.expected', params: { token: v } },
+        `Expected '${v}'`,
+        src,
+        toks[pos].p,
+      );
     pos++;
   };
 
@@ -207,7 +249,13 @@ export function parseExpr(src: string, functions: readonly string[] = FUNCTIONS)
           }
         }
         expectOp(')');
-        if (!functions.includes(t.v)) throw new ExprError(`Unknown function '${t.v}'`, src, t.p);
+        if (!functions.includes(t.v))
+          throw new ExprError(
+            { key: 'expr.unknownFunction', params: { name: t.v } },
+            `Unknown function '${t.v}'`,
+            src,
+            t.p,
+          );
         return { kind: 'call', name: t.v, args };
       }
       case 'op':
@@ -219,14 +267,20 @@ export function parseExpr(src: string, functions: readonly string[] = FUNCTIONS)
         }
         break;
       case 'eof':
-        throw new ExprError('Unexpected end of expression', src, t.p);
+        throw new ExprError(
+          { key: 'expr.unexpectedEnd' },
+          'Unexpected end of expression',
+          src,
+          t.p,
+        );
     }
-    throw new ExprError('Unexpected token', src, t.p);
+    throw new ExprError({ key: 'expr.unexpectedToken' }, 'Unexpected token', src, t.p);
   }
 
-  if (!src.trim()) throw new ExprError('Empty expression', src, 0);
+  if (!src.trim()) throw new ExprError({ key: 'expr.empty' }, 'Empty expression', src, 0);
   const expr = parseLevel(0);
-  if (toks[pos].t !== 'eof') throw new ExprError('Unexpected token', src, toks[pos].p);
+  if (toks[pos].t !== 'eof')
+    throw new ExprError({ key: 'expr.unexpectedToken' }, 'Unexpected token', src, toks[pos].p);
   return expr;
 }
 
@@ -328,7 +382,7 @@ export function effectiveStat(
  * A bare name is looked up as `xp`, `level`, a stat, a flag and then an item, and is `false` if
  * it is none of these.
  *
- * @throws `Error` if a namespaced name refers to nothing the namespace supports.
+ * @throws `EngineError` if a namespaced name refers to nothing the namespace supports.
  */
 function resolveIdent(name: string, ctx: EvalContext): Value {
   const { state, book } = ctx;
@@ -358,7 +412,7 @@ function resolveIdent(name: string, ctx: EvalContext): Value {
       if (key === 'name') return state.player.name;
       if (key === 'origin') return state.player.origin ?? '';
   }
-  throw new Error(`Unknown reference '${name}'`);
+  throw engineError('expr.unknownReference', `Unknown reference '${name}'`, { name });
 }
 
 /**
@@ -367,7 +421,7 @@ function resolveIdent(name: string, ctx: EvalContext): Value {
  * @param e - The call to evaluate.
  * @param ctx - The context to evaluate the arguments against.
  * @param path - The position of the call in the expression, used to key its arguments' dice.
- * @throws `Error` if the function is neither a custom function nor a built-in.
+ * @throws `EngineError` if the function is neither a custom function nor a built-in.
  */
 function callFn(e: Extract<Expr, { kind: 'call' }>, ctx: EvalContext, path: string): Value {
   const num = (i: number) => toNum(evaluate(e.args[i], ctx, `${path}.a${i}`));
@@ -389,7 +443,7 @@ function callFn(e: Extract<Expr, { kind: 'call' }>, ctx: EvalContext, path: stri
     case 'abs':
       return Math.abs(num(0));
   }
-  throw new Error(`Unknown function '${e.name}'`);
+  throw engineError('expr.unknownFunction', `Unknown function '${e.name}'`, { name: e.name });
 }
 
 /** Derives an unsigned 32-bit seed for one die expression from a base seed and a key. */
@@ -414,9 +468,9 @@ function diceSeed(seed: number, key: string): number {
  *   appended to its `rolls`.
  * @param path - The position of `e` in the whole expression, used to key dice results. Defaults
  *   to `'root'`.
- * @throws `Error` if the expression rolls uncached dice and `ctx` has neither `rng` nor
+ * @throws `EngineError` if the expression rolls uncached dice and `ctx` has neither `rng` nor
  *   `diceSeed`.
- * @throws `Error` if a binary operator isn't supported.
+ * @throws `EngineError` if a binary operator isn't supported.
  */
 export function evaluate(e: Expr, ctx: EvalContext, path = 'root'): Value {
   switch (e.kind) {
@@ -432,7 +486,7 @@ export function evaluate(e: Expr, ctx: EvalContext, path = 'root'): Value {
       if (!values) {
         const rng =
           ctx.diceSeed === undefined ? ctx.rng : createRng(diceSeed(ctx.diceSeed, key ?? path));
-        if (!rng) throw new Error('Dice cannot be rolled here');
+        if (!rng) throw engineError('expr.diceNotAllowed', 'Dice cannot be rolled here');
         values = Array.from({ length: e.count }, () => rng.int(1, e.sides));
         if (key !== undefined && ctx.state.sceneDice) ctx.state.sceneDice[key] = values;
       }
@@ -479,7 +533,7 @@ export function evaluate(e: Expr, ctx: EvalContext, path = 'root'): Value {
         case '>=':
           return toNum(l) >= toNum(r);
       }
-      throw new Error(`Unknown operator '${e.op}'`);
+      throw engineError('expr.unknownOperator', `Unknown operator '${e.op}'`, { operator: e.op });
     }
     case 'call':
       return callFn(e, ctx, path);

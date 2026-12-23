@@ -46,6 +46,7 @@ export {
   type EngineMessage,
   type EngineMessageKey,
   type EngineMessageParam,
+  type ExprErrorKey,
   type JournalMessageKey,
   type SaveMessageKey,
 } from './messages';
