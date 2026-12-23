@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import { CONTENT_ATTRIBUTES } from './content';
 
 /** The speed at which {@link Typewriter} reveals text, in characters per second. */
 export const CHARS_PER_SECOND = 80;
@@ -107,15 +108,13 @@ export function Typewriter({
     <>
       <div
         className="visually-hidden"
-        lang="en"
-        translate="no"
+        {...CONTENT_ATTRIBUTES}
         dangerouslySetInnerHTML={{ __html: html }}
       />
       <article
         ref={ref}
         className="passage"
-        lang="en"
-        translate="no"
+        {...CONTENT_ATTRIBUTES}
         aria-hidden="true"
         onClick={() => finishRef.current()}
         dangerouslySetInnerHTML={{ __html: html }}

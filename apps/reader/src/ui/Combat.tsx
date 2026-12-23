@@ -34,6 +34,7 @@ import {
   sameCombatLogLine,
   type CombatEvent,
 } from './combatEffects';
+import { CONTENT_ATTRIBUTES } from './content';
 
 /** Time for one health-bar step: the change preview, then the bar settling into it. */
 const BAR_STEP_MS = 1200;
@@ -314,8 +315,7 @@ export function PlayerAvatar({ portrait, name }: { portrait?: string; name: stri
     <span
       className="portrait combat-player-portrait combat-player-initial"
       aria-hidden="true"
-      lang="en"
-      translate="no"
+      {...CONTENT_ATTRIBUTES}
     >
       {name.charAt(0)}
     </span>
@@ -577,13 +577,7 @@ export function CombatEncounter({
                       </svg>
                     )}
                     <div>
-                      {numbered ? (
-                        <h2>{name}</h2>
-                      ) : (
-                        <h2 lang="en" translate="no">
-                          {name}
-                        </h2>
-                      )}
+                      {numbered ? <h2>{name}</h2> : <h2 {...CONTENT_ATTRIBUTES}>{name}</h2>}
                       <p>
                         {[
                           ...(definition.level !== undefined
@@ -644,9 +638,7 @@ export function CombatEncounter({
           <PlayerAvatar portrait={book.player.portrait} name={state.player.name} />
           <div className="combat-player-status">
             <div className="combat-player-health">
-              <span lang="en" translate="no">
-                {state.player.name}
-              </span>
+              <span {...CONTENT_ATTRIBUTES}>{state.player.name}</span>
               <span>
                 {t('combat.player.health', {
                   hp: format.number(state.stats.hp),
@@ -727,12 +719,8 @@ export function CombatEncounter({
                     disabled={ended || !!reason}
                     onClick={() => sendAction({ kind: 'skill', skill: skill.id })}
                   >
-                    <span lang="en" translate="no">
-                      {skill.name}
-                    </span>
-                    <small lang="en" translate="no">
-                      {skill.description}
-                    </small>
+                    <span {...CONTENT_ATTRIBUTES}>{skill.name}</span>
+                    <small {...CONTENT_ATTRIBUTES}>{skill.description}</small>
                     <small>
                       {[
                         describeSkill(t, format, book, state, skill),
@@ -915,7 +903,7 @@ export function CombatFeedback({
           <li
             key={toast.id}
             className={`combat-toast${combatLogTone(toast.line)}`}
-            {...(typeof toast.line === 'string' ? { lang: 'en', translate: 'no' as const } : {})}
+            {...(typeof toast.line === 'string' ? CONTENT_ATTRIBUTES : {})}
           >
             {combatLogText(t, toast.line)}
           </li>
@@ -952,8 +940,8 @@ export function CombatLog({ state, compact = false }: { state: GameState; compac
       >
         {log.map((line, index) =>
           typeof line === 'string' ? (
-            <li key={index} lang="en" translate="no">
-              {line}
+            <li key={index}>
+              <span {...CONTENT_ATTRIBUTES}>{line}</span>
             </li>
           ) : (
             <li key={index}>{combatLogText(t, line)}</li>

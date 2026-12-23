@@ -2,6 +2,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { journalView, type BookDef, type GameState, type JournalEntry } from '@litrpg-cyoa/engine';
 import { useFormatters } from '../i18n/formatters';
 import { EngineMessageText } from './EngineMessageText';
+import { CONTENT, CONTENT_ATTRIBUTES } from './content';
 
 const RECENT = 8;
 
@@ -15,8 +16,8 @@ function PathEntry({ entry }: { entry: JournalEntry }) {
       <EngineMessageText message={entry.message} />
     </li>
   ) : (
-    <li className={`path-${entry.kind}`} lang="en" translate="no">
-      {entry.text}
+    <li className={`path-${entry.kind}`}>
+      <span {...CONTENT_ATTRIBUTES}>{entry.text}</span>
     </li>
   );
 }
@@ -79,7 +80,7 @@ export function Journal({
                     label: npc.label,
                     standing: formatters.number(npc.standing),
                   }}
-                  components={{ content: <span lang="en" translate="no" /> }}
+                  components={{ content: CONTENT }}
                 />
               </li>
             ))}
@@ -92,16 +93,14 @@ export function Journal({
           {open.length === 0 && <p className="muted">{t('reader.journal.noOpenLeads')}</p>}
           <ul>
             {open.map((lead) => (
-              <li key={lead.id} lang="en" translate="no">
-                {lead.text}
+              <li key={lead.id}>
+                <span {...CONTENT_ATTRIBUTES}>{lead.text}</span>
               </li>
             ))}
             {resolved.map((lead) => (
               <li key={lead.id} className="resolved">
                 <span className="visually-hidden">{t('reader.journal.resolved')} </span>
-                <s lang="en" translate="no">
-                  {lead.text}
-                </s>
+                <s {...CONTENT_ATTRIBUTES}>{lead.text}</s>
               </li>
             ))}
           </ul>
@@ -110,9 +109,11 @@ export function Journal({
       {view.discoveries.length > 0 && (
         <section aria-label={t('reader.journal.discoveriesHeading')}>
           <h3>{t('reader.journal.discoveriesHeading')}</h3>
-          <ul lang="en" translate="no">
+          <ul>
             {view.discoveries.map((note) => (
-              <li key={note.id}>{note.text}</li>
+              <li key={note.id}>
+                <span {...CONTENT_ATTRIBUTES}>{note.text}</span>
+              </li>
             ))}
           </ul>
         </section>
@@ -120,9 +121,11 @@ export function Journal({
       {view.decisions.length > 0 && (
         <section aria-label={t('reader.journal.decisions')}>
           <h3>{t('reader.journal.decisions')}</h3>
-          <ul lang="en" translate="no">
+          <ul>
             {view.decisions.map((note) => (
-              <li key={note.id}>{note.text}</li>
+              <li key={note.id}>
+                <span {...CONTENT_ATTRIBUTES}>{note.text}</span>
+              </li>
             ))}
           </ul>
         </section>

@@ -1,5 +1,6 @@
 import { useEffect, type ReactElement, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import { CONTENT, CONTENT_ATTRIBUTES } from './content';
 
 /** A credited work: who made it, what it's called and where it's published. */
 interface Work {
@@ -115,7 +116,7 @@ interface CreditLinkProps {
 /** Shows a link to a credited work or license, whose name stays in English. */
 function CreditLink({ href, children }: CreditLinkProps) {
   return (
-    <a href={href} lang="en" translate="no">
+    <a href={href} {...CONTENT_ATTRIBUTES}>
       {children}
     </a>
   );
@@ -123,7 +124,7 @@ function CreditLink({ href, children }: CreditLinkProps) {
 
 /** Returns `<Trans>` components that keep a credit's names and titles in English. */
 function creditParts(href?: string): Record<string, ReactElement> {
-  const name = <span lang="en" translate="no" />;
+  const name = CONTENT;
   return {
     artist: name,
     subject: name,
@@ -175,9 +176,7 @@ export function Credits() {
           </li>
         ))}
       </ul>
-      <h2 lang="en" translate="no">
-        {PORTRAIT_BOOK}
-      </h2>
+      <h2 {...CONTENT_ATTRIBUTES}>{PORTRAIT_BOOK}</h2>
       <ul>
         {PORTRAITS.map(({ subject, artist, work, href }) => (
           <li key={href}>
@@ -240,10 +239,12 @@ export function Credits() {
           components={{ license: licenseLink(CC0) }}
         />
       </p>
-      <ul lang="en" translate="no">
+      <ul>
         {SOUND_PACKS.map(({ work, href }) => (
           <li key={href}>
-            <a href={href}>{work}</a>
+            <a href={href} {...CONTENT_ATTRIBUTES}>
+              {work}
+            </a>
           </li>
         ))}
       </ul>

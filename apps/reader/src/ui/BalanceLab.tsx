@@ -13,6 +13,7 @@ import {
   measureMatchup,
 } from './balanceMatchups';
 import { PRACTICE_ODDS_ROUND_LIMIT } from './practiceBattle';
+import { CONTENT, CONTENT_ATTRIBUTES } from './content';
 
 /**
  * Shows the estimated win rate of every practice matchup: each stock enemy at every level and
@@ -75,7 +76,6 @@ export function BalanceLab({
     return () => clearTimeout(timer);
   }, [groups]);
 
-  const content = <span lang="en" translate="no" />;
   return (
     <main className="battler">
       <header className="hero">
@@ -117,7 +117,7 @@ export function BalanceLab({
               <small className="muted">{t('battler.lab.inlineNote')}</small>
             </label>
           )}
-          <h2 {...(group.contentTitle && { lang: 'en', translate: 'no' })}>{group.title}</h2>
+          <h2 {...(group.contentTitle && CONTENT_ATTRIBUTES)}>{group.title}</h2>
           {group.rows.length ? (
             <div
               className="balance-grid"
@@ -130,11 +130,7 @@ export function BalanceLab({
                   <tr>
                     <th scope="col">{t('battler.lab.opponent')}</th>
                     {group.columns.map((column, i) => (
-                      <th
-                        key={i}
-                        scope="col"
-                        {...(group.contentColumns && { lang: 'en', translate: 'no' })}
-                      >
+                      <th key={i} scope="col" {...(group.contentColumns && CONTENT_ATTRIBUTES)}>
                         {column}
                       </th>
                     ))}
@@ -151,12 +147,10 @@ export function BalanceLab({
                             <Trans
                               i18nKey="battler.lab.rowLevel"
                               values={{ name: row.name, level: number(enemy.level ?? 1) }}
-                              components={{ content }}
+                              components={{ content: CONTENT }}
                             />
                           ) : (
-                            <span lang="en" translate="no">
-                              {row.name}
-                            </span>
+                            <span {...CONTENT_ATTRIBUTES}>{row.name}</span>
                           )}
                           {affinities && (
                             <small className="muted balance-affinities">{affinities}</small>

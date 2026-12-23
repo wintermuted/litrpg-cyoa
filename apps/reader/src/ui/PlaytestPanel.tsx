@@ -11,6 +11,7 @@ import {
   type GameState,
   type PlaytestEdits,
 } from '@litrpg-cyoa/engine';
+import { CONTENT_ATTRIBUTES } from './content';
 
 /**
  * Lets an author playtest a book: jump to any passage, force dice rolls, edit stats, inventory,
@@ -109,8 +110,7 @@ export function PlaytestPanel({
           id="playtest-passage"
           value={passage}
           onChange={(event) => setPassage(event.target.value)}
-          lang="en"
-          translate="no"
+          {...CONTENT_ATTRIBUTES}
         >
           {Object.keys(book.passages).map((id) => (
             <option key={id}>{id}</option>
@@ -192,8 +192,7 @@ export function PlaytestPanel({
         <label htmlFor="playtest-stats">{t('battler.playtest.stats')}</label>
         <textarea
           id="playtest-stats"
-          lang="en"
-          translate="no"
+          {...CONTENT_ATTRIBUTES}
           rows={5}
           value={stats}
           onChange={(event) => editJson('stats', event.target.value)}
@@ -203,8 +202,7 @@ export function PlaytestPanel({
         <label htmlFor="playtest-inventory">{t('battler.playtest.inventory')}</label>
         <textarea
           id="playtest-inventory"
-          lang="en"
-          translate="no"
+          {...CONTENT_ATTRIBUTES}
           rows={4}
           value={inventory}
           onChange={(event) => editJson('inventory', event.target.value)}
@@ -214,8 +212,7 @@ export function PlaytestPanel({
         <label htmlFor="playtest-flags">{t('battler.playtest.flags')}</label>
         <textarea
           id="playtest-flags"
-          lang="en"
-          translate="no"
+          {...CONTENT_ATTRIBUTES}
           rows={4}
           value={flags}
           onChange={(event) => editJson('flags', event.target.value)}

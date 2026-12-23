@@ -234,10 +234,12 @@ describe('campaign hub', () => {
     expect(hub(started)).not.toContain('Consequences');
     const html = hub(done);
     expect(html).toContain('<section class="campaign-consequences" aria-label="Consequences">');
-    expect(html).toContain('<li lang="en" translate="no">You kept it all (greedy).</li>');
+    expect(html).toContain(
+      '<li><span lang="en" dir="ltr" translate="no">You kept it all (greedy).</span></li>',
+    );
     expect(html).not.toContain('fair share');
     expect(html).toMatch(
-      /aria-label="Consequences of this adventure"><li lang="en" translate="no">You kept it all \(greedy\)\.<\/li>/,
+      /aria-label="Consequences of this adventure"><li><span lang="en" dir="ltr" translate="no">You kept it all \(greedy\)\.<\/span><\/li>/,
     );
   });
 
@@ -251,7 +253,7 @@ describe('campaign hub', () => {
     const html = hub(greedySave(definition).done, definition);
     const changes = html.match(/aria-label="Consequences of this adventure">(.*?)<\/ul>/)?.[1];
     expect(changes).toBe(
-      '<li lang="en" translate="no">You kept it all (greedy).</li><li lang="en" translate="no">Outcome: greedy</li>',
+      '<li><span lang="en" dir="ltr" translate="no">You kept it all (greedy).</span></li><li><span lang="en" dir="ltr" translate="no">Outcome: greedy</span></li>',
     );
   });
 });

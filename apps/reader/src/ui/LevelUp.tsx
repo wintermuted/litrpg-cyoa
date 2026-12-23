@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import type { BookDef, GameState } from '@litrpg-cyoa/engine';
 import { useFormatters } from '../i18n/formatters';
+import { CONTENT } from './content';
 
 /** The symbol on the button that removes a point from a stat, which has its own label. */
 const REMOVE_SYMBOL = '-';
@@ -56,7 +57,7 @@ export function LevelUp({
                     value: number(value),
                     max: stat.max !== undefined ? number(stat.max) : undefined,
                   }}
-                  components={{ content: <span lang="en" translate="no" /> }}
+                  components={{ content: CONTENT }}
                 />
               </span>
               <div className="toolbar-actions">

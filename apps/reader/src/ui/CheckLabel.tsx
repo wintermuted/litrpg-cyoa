@@ -1,4 +1,5 @@
 import { Trans } from 'react-i18next';
+import { CONTENT, CONTENT_ATTRIBUTES } from './content';
 
 /**
  * Shows a check's label, which is the book's English text. A check without a label shows "Roll"
@@ -20,11 +21,9 @@ export function CheckLabel({
       values={{ source }}
       tOptions={{ interpolation: { escapeValue: true } }}
       shouldUnescape
-      components={{ content: <span lang="en" translate="no" /> }}
+      components={{ content: CONTENT }}
     />
   ) : (
-    <span lang="en" translate="no">
-      {label}
-    </span>
+    <span {...CONTENT_ATTRIBUTES}>{label}</span>
   );
 }

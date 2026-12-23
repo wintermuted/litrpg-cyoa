@@ -80,10 +80,9 @@ import {
 import { describeEnemyAbility } from './combatEffects';
 import { summarizeFight } from './fightStats';
 import { decodeEditedFight } from './editedEnemy';
+import { CONTENT, CONTENT_ATTRIBUTES } from './content';
 
 const NO_STOCK_ENEMIES: readonly StockEnemy[] = [];
-/** The `<Trans>` component that keeps a name from a book or the bestiary in English. */
-const CONTENT = <span lang="en" translate="no" />;
 /** The saved Gauntlet totals and best run. */
 type GauntletRecords = BattlerRecords['gauntlet'];
 
@@ -487,7 +486,7 @@ export function BattlerPage({
                   {books
                     .filter((book) => book.enemies.length > 0)
                     .map((book) => (
-                      <option key={book.slug} value={`book:${book.slug}`} lang="en" translate="no">
+                      <option key={book.slug} value={`book:${book.slug}`} {...CONTENT_ATTRIBUTES}>
                         {book.title}
                       </option>
                     ))}
@@ -578,13 +577,11 @@ export function BattlerPage({
                             )
                           )}
                           <span className="bestiary-monster-details">
-                            <strong lang="en" translate="no">
-                              {enemy.name}
-                            </strong>
+                            <strong {...CONTENT_ATTRIBUTES}>{enemy.name}</strong>
                             {book === STOCK_CHARACTER ? (
                               <span className="muted">{t('battler.bestiary.stock')}</span>
                             ) : (
-                              <span className="muted" lang="en" translate="no">
+                              <span className="muted" {...CONTENT_ATTRIBUTES}>
                                 {book.title}
                               </span>
                             )}
@@ -651,7 +648,7 @@ export function BattlerPage({
                   >
                     <option value="">{t('battler.setup.defaultCharacter')}</option>
                     {entry.book.origins.map((option) => (
-                      <option key={option.id} value={option.id} lang="en" translate="no">
+                      <option key={option.id} value={option.id} {...CONTENT_ATTRIBUTES}>
                         {option.name}
                       </option>
                     ))}
@@ -760,10 +757,8 @@ export function PracticeCharacterEditor({
                 })
               }
             />{' '}
-            <span lang="en" translate="no">
-              {name}
-            </span>
-            <small className="muted" id={`practice-skill-${id}`} lang="en" translate="no">
+            <span {...CONTENT_ATTRIBUTES}>{name}</span>
+            <small className="muted" id={`practice-skill-${id}`} {...CONTENT_ATTRIBUTES}>
               {description}
             </small>
           </label>
@@ -984,7 +979,7 @@ export function BattleSetup({
       <section className="practice-character" aria-label={t('battler.setup.character')}>
         <h3 className="practice-character-heading">
           <PlayerAvatar portrait={source.player.portrait} name={preview.player.name} />
-          <span lang="en" translate="no">
+          <span {...CONTENT_ATTRIBUTES}>
             {preview.player.name}
             {origin && ` · ${originName}`}
           </span>
@@ -994,9 +989,7 @@ export function BattleSetup({
             .filter((stat) => !stat.hidden)
             .map((stat) => (
               <div key={stat.id}>
-                <dt lang="en" translate="no">
-                  {stat.name}
-                </dt>
+                <dt {...CONTENT_ATTRIBUTES}>{stat.name}</dt>
                 <dd>{effectiveStat(book, preview, stat.id)}</dd>
               </div>
             ))}

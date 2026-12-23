@@ -5,6 +5,7 @@ import { CountAnswer } from './CountAnswer';
 import { ReadAloudButton } from './ReadAloud';
 import { SpellTiles } from './SpellTiles';
 import { useFormatters } from '../i18n/formatters';
+import { CONTENT, CONTENT_ATTRIBUTES } from './content';
 
 /**
  * The English words read aloud before each clue, by wrong attempt. Read-aloud uses an English
@@ -64,7 +65,7 @@ export function LearningInteraction({
       <Trans
         i18nKey="reader.learning.wordIs"
         values={{ word: String(reveal.solution) }}
-        components={{ content: <span lang="en" translate="no" /> }}
+        components={{ content: CONTENT }}
       />
     ) : (
       t(
@@ -120,10 +121,7 @@ export function LearningInteraction({
         {feedback?.kind === 'hint' && (
           <p className="learning-bubble">
             <span aria-hidden="true">{HINT_ICON} </span>
-            <strong>{hintLead}</strong>{' '}
-            <span lang="en" translate="no">
-              {feedback.text}
-            </span>
+            <strong>{hintLead}</strong> <span {...CONTENT_ATTRIBUTES}>{feedback.text}</span>
           </p>
         )}
         {reveal && (
@@ -131,9 +129,7 @@ export function LearningInteraction({
             <p>
               <span aria-hidden="true">{REVEAL_ICON} </span>
               <strong>{t('reader.learning.solveTogether')}</strong>{' '}
-              <span lang="en" translate="no">
-                {reveal.text}
-              </span>
+              <span {...CONTENT_ATTRIBUTES}>{reveal.text}</span>
             </p>
             <p className="learning-solution">{solution}</p>
           </div>

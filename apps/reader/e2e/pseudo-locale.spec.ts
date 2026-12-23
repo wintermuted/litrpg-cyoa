@@ -5,7 +5,8 @@ import { catalogText, SCREENS } from './screens';
 
 // Loads every screen in both pseudo-locales, which `e2e` mode builds generate from the English
 // catalog. Each one must show only catalog text, apart from English book content, set <html lang>
-// and dir, and not scroll sideways. Run with `npx nx run reader:pseudo-locale`.
+// and dir, keep English book content left to right, and not scroll sideways. Run with
+// `npx nx run reader:pseudo-locale`.
 const LOCALES: PseudoLocale[] = ['en-XA', 'en-Arab'];
 
 // On a phone, each number pad key is a quarter of the pad, which fits a digit but not a word.
@@ -44,8 +45,45 @@ for (const screen of SCREENS) {
           await screen.open?.(readyPage, catalogText(locale));
         },
       });
+      // English book text keeps its own direction, so in en-Arab its punctuation stays at the end.
+      const rightToLeft = await page
+        .locator('[lang="en"]')
+        .evaluateAll((marked) =>
+          marked
+            .filter((element) => getComputedStyle(element).direction !== 'ltr')
+            .map((element) => element.outerHTML.slice(0, 120)),
+        );
+      expect(rightToLeft).toEqual([]);
     });
   }
+}
+
+// The spelling puzzle's slots spell an English word, so they read h, e, n from left to right in
+// every language.
+for (const locale of ['en', ...LOCALES] as const) {
+  test(`the spelled word reads left to right in ${locale}`, async ({ page }) => {
+    const t = catalogText(locale);
+    const spelling = SCREENS.find(({ name }) => name === 'kids spelling puzzle')!;
+    await page.goto(`./?lng=${locale}#/book/lantern-library?new`);
+    await page.locator('h1').first().waitFor();
+    await spelling.open!(page, t);
+    for (const letter of 'hen') {
+      await page
+        .getByRole('button', { name: t('reader.spell.letter', { letter }), exact: true })
+        .click();
+    }
+    const slots = await page.locator('.spell-slots li').evaluateAll((items) =>
+      items.map((item) => ({
+        letter: item.textContent,
+        left: item.getBoundingClientRect().left,
+      })),
+    );
+    const word = slots
+      .sort((a, b) => a.left - b.left)
+      .map(({ letter }) => letter)
+      .join('');
+    expect(word).toBe('hen');
+  });
 }
 
 // The build writes English metadata into index.html and a manifest for each pseudo-locale; the

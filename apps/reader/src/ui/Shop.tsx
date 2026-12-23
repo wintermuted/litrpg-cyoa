@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { BookDef, GameState } from '@litrpg-cyoa/engine';
 import { useFormatters } from '../i18n/formatters';
+import { CONTENT_ATTRIBUTES } from './content';
 
 /**
  * Lets the user buy and sell items at the current scene's merchant. Shows nothing when the
@@ -25,9 +26,7 @@ export function Shop({
   const balance = state.inventory[currency.id] ?? 0;
   return (
     <section className="shop" aria-label={t('character.shop.label', { merchant: merchant.name })}>
-      <h2 lang="en" translate="no">
-        {merchant.name}
-      </h2>
+      <h2 {...CONTENT_ATTRIBUTES}>{merchant.name}</h2>
       <p role="status">
         {t('character.shop.balance', { currency: currency.name, balance: number(balance) })}
       </p>
@@ -40,12 +39,10 @@ export function Shop({
           return (
             <li key={item.id}>
               <div>
-                <strong lang="en" translate="no">
-                  {item.name}
-                </strong>
+                <strong {...CONTENT_ATTRIBUTES}>{item.name}</strong>
                 {state.equipment === item.id && <span> {t('character.shop.equipped')}</span>}
                 {item.description && (
-                  <p className="muted" lang="en" translate="no">
+                  <p className="muted" {...CONTENT_ATTRIBUTES}>
                     {item.description}
                   </p>
                 )}

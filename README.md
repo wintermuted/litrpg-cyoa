@@ -317,9 +317,11 @@ combat log lines, which show as they are.
 
 **Stories stay English.** Books, campaigns, the bestiary and read-aloud are content, not interface,
 and aren't translated. Passage text, choices, names of characters, enemies, items and skills, and
-other text from `books/` and `campaigns/` render inside `lang="en" translate="no"`, so a screen
-reader pronounces them as English and browser translation leaves them alone in any interface
-language.
+other text from `books/` and `campaigns/` render inside `lang="en" dir="ltr" translate="no"`, so a
+screen reader pronounces them as English, they read left to right with their punctuation at the
+end inside a right-to-left page, and browser translation leaves them alone in any interface
+language. Mark them by spreading `CONTENT_ATTRIBUTES` from `apps/reader/src/ui/content.tsx` onto the
+element, or with its `CONTENT` span for a `<content>` tag in a catalog entry.
 
 **Language.** The reader picks a language from `?lng=` in the URL, then a saved choice under the
 `litrpg-cyoa:language` localStorage key, then the browser's languages, and falls back to English.

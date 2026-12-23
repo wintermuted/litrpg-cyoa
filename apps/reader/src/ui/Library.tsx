@@ -21,6 +21,7 @@ import {
 } from './kidsSettings';
 import { ReadAloudNote } from './ReadAloud';
 import { AUTOSAVE, readCampaignProgress, readLibraryProgress } from './storage';
+import { CONTENT, CONTENT_ATTRIBUTES } from './content';
 
 /** The folder that books are added to, shown when the library is empty. */
 const BOOKS_FOLDER = 'books/';
@@ -308,13 +309,7 @@ export function Library({
               <li key={href}>
                 <a className="card" href={href}>
                   <div className="card-body">
-                    {content ? (
-                      <h3 lang="en" translate="no">
-                        {title}
-                      </h3>
-                    ) : (
-                      <h3>{title}</h3>
-                    )}
+                    {content ? <h3 {...CONTENT_ATTRIBUTES}>{title}</h3> : <h3>{title}</h3>}
                     <p className="book-progress">{detail}</p>
                     <span className="cta">{t('library.continue.action')}</span>
                   </div>
@@ -343,7 +338,7 @@ export function Library({
                   <option value="">{any}</option>
                   {options.map((option) =>
                     key === 'genre' ? (
-                      <option key={option} value={option} lang="en" translate="no">
+                      <option key={option} value={option} {...CONTENT_ATTRIBUTES}>
                         {genreLabel(option)}
                       </option>
                     ) : (
@@ -381,14 +376,10 @@ export function Library({
                   <a className="card" href={`#/campaign/${campaign.slug}`}>
                     <BookCover entry={campaign} />
                     <div className="card-body">
-                      <h2 lang="en" translate="no">
-                        {campaign.title}
-                      </h2>
+                      <h2 {...CONTENT_ATTRIBUTES}>{campaign.title}</h2>
                       {campaign.author && <Byline author={campaign.author} />}
                       {campaign.description && (
-                        <p lang="en" translate="no">
-                          {campaign.description}
-                        </p>
+                        <p {...CONTENT_ATTRIBUTES}>{campaign.description}</p>
                       )}
                       <div className="book-progress">
                         <p>{campaignProgressText(t, number, progress)}</p>
@@ -427,15 +418,9 @@ export function Library({
                 <a className="card" href={href}>
                   <BookCover entry={b} />
                   <div className="card-body">
-                    <h2 lang="en" translate="no">
-                      {b.title}
-                    </h2>
+                    <h2 {...CONTENT_ATTRIBUTES}>{b.title}</h2>
                     {b.author && <Byline author={b.author} />}
-                    {b.description && (
-                      <p lang="en" translate="no">
-                        {b.description}
-                      </p>
-                    )}
+                    {b.description && <p {...CONTENT_ATTRIBUTES}>{b.description}</p>}
                     <div className="book-progress">
                       {!kids && (
                         <p>
@@ -485,11 +470,7 @@ function Byline({
 }) {
   return (
     <p className="byline">
-      <Trans
-        i18nKey="library.byline"
-        values={{ author }}
-        components={{ content: <span lang="en" translate="no" /> }}
-      />
+      <Trans i18nKey="library.byline" values={{ author }} components={{ content: CONTENT }} />
     </p>
   );
 }

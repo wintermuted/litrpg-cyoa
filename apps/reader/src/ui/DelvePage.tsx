@@ -37,6 +37,7 @@ import {
   saveDelve,
 } from './delveStorage';
 import { STOCK_CHARACTER } from './practiceBattle';
+import { CONTENT_ATTRIBUTES } from './content';
 
 /** The largest seed a delve accepts, the top of the unsigned 32-bit range. */
 const MAX_SEED = 4294967295;
@@ -274,9 +275,7 @@ export function DelvePage({
             />
           ) : (
             <>
-              <p lang="en" translate="no">
-                {state.scene.markdown}
-              </p>
+              <p {...CONTENT_ATTRIBUTES}>{state.scene.markdown}</p>
               {state.scene.lastRoll && <DiceRoll key={state.turn} roll={state.scene.lastRoll} />}
               <CombatLog state={state} />
               {summary ? (
@@ -320,7 +319,7 @@ export function DelvePage({
                       {t('delve.drinkPotion')}
                     </button>
                   )}
-                  <ul className="choices" lang="en" translate="no">
+                  <ul className="choices">
                     {state.scene.checks.map((check) => (
                       <li key={`check-${check.id}`}>
                         <button
@@ -341,7 +340,7 @@ export function DelvePage({
                             move(() => choose(book, state, choice.id), { kind: 'choice' })
                           }
                         >
-                          {choice.text}
+                          <span {...CONTENT_ATTRIBUTES}>{choice.text}</span>
                         </button>
                       </li>
                     ))}

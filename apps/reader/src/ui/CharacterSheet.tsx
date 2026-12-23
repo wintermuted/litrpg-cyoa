@@ -2,6 +2,7 @@ import { effectiveStat, knownNpcs, type BookDef, type GameState } from '@litrpg-
 import { Trans, useTranslation } from 'react-i18next';
 import { useFormatters } from '../i18n/formatters';
 import { Inventory } from './Inventory';
+import { CONTENT_ATTRIBUTES } from './content';
 
 /** Props for {@link CharacterSheet}. */
 interface Props {
@@ -54,11 +55,9 @@ export function CharacterSheet({
           />
         )}
         <div>
-          <h2 lang="en" translate="no">
-            {state.player.name}
-          </h2>
+          <h2 {...CONTENT_ATTRIBUTES}>{state.player.name}</h2>
           {origin && (
-            <p className="origin-name muted" lang="en" translate="no">
+            <p className="origin-name muted" {...CONTENT_ATTRIBUTES}>
               {origin.name}
             </p>
           )}
@@ -102,9 +101,7 @@ export function CharacterSheet({
           return (
             <div className="stat" key={s.id}>
               <div className="stat-row">
-                <span lang="en" translate="no">
-                  {s.name}
-                </span>
+                <span {...CONTENT_ATTRIBUTES}>{s.name}</span>
                 <span className="stat-value">
                   {number(effective)}
                   {effective !== value ? (
@@ -144,9 +141,7 @@ export function CharacterSheet({
           <ul className="flags">
             {npcs.map((npc) => (
               <li key={npc.id}>
-                <span lang="en" translate="no">
-                  {npc.name}
-                </span>
+                <span {...CONTENT_ATTRIBUTES}>{npc.name}</span>
                 <span>
                   {t('character.sheet.people.standing', {
                     label: npc.label,
@@ -175,9 +170,7 @@ export function CharacterSheet({
               <li key={k}>
                 <code translate="no">{k}</code>
                 {typeof v === 'string' ? (
-                  <span lang="en" translate="no">
-                    {v}
-                  </span>
+                  <span {...CONTENT_ATTRIBUTES}>{v}</span>
                 ) : (
                   <span>
                     {typeof v === 'number'

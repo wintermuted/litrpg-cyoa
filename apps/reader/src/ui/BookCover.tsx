@@ -1,4 +1,5 @@
 import type { CoverDef } from '@litrpg-cyoa/engine';
+import { CONTENT_ATTRIBUTES } from './content';
 
 /** The padlock shown on the tile of a locked entry. */
 const LOCK_ICON = '🔒';
@@ -33,7 +34,7 @@ export function BookCover({
 
   return (
     <div className="pulp-cover" style={{ backgroundColor: cover.color }} aria-hidden="true">
-      <div className="pulp-cover-title" lang="en" translate="no">
+      <div className="pulp-cover-title" {...CONTENT_ATTRIBUTES}>
         {title}
       </div>
       <img
@@ -44,7 +45,7 @@ export function BookCover({
         decoding="async"
       />
       {author && (
-        <div className="pulp-cover-author" lang="en" translate="no">
+        <div className="pulp-cover-author" {...CONTENT_ATTRIBUTES}>
           {author}
         </div>
       )}

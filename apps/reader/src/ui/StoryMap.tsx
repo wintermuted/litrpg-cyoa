@@ -9,6 +9,7 @@ import {
 } from '@litrpg-cyoa/engine';
 import { TestFightLink } from './TestFightLink';
 import { useFormatters } from '../i18n/formatters';
+import { CONTENT_ATTRIBUTES } from './content';
 
 const NODE_W = 164;
 const NODE_H = 46;
@@ -41,12 +42,6 @@ const TONE: Record<MapEdgeKind, 'neutral' | 'good' | 'bad' | 'flee'> = {
 
 /** The decorative symbol that marks a trigger target passage. */
 const TRIGGER_ICON = '⚡';
-
-/**
- * The attributes that mark SVG text taken from the book as English. React's SVG types lack
- * `translate`, so it is spread in.
- */
-const CONTENT_TEXT = { lang: 'en', translate: 'no' };
 
 /** Returns `text` shortened to at most `length` characters, ending with an ellipsis if cut. */
 const clip = (text: string, length: number) =>
@@ -276,12 +271,14 @@ export function StoryMap({
                       .join('\n')}
                   </title>
                   <rect width={NODE_W} height={NODE_H} rx={node.terminal ? 16 : 6} />
-                  <text x={10} y={19} className="node-id" {...CONTENT_TEXT}>
+                  <text x={10} y={19} className="node-id" {...CONTENT_ATTRIBUTES}>
                     {clip(node.id, 21)}
                     {node.triggerTarget ? ` ${TRIGGER_ICON}` : ''}
                   </text>
                   <text x={10} y={36} className="node-sub">
-                    <tspan {...(contentSubtitle ? CONTENT_TEXT : {})}>{clip(subtitle, 24)}</tspan>
+                    <tspan {...(contentSubtitle ? CONTENT_ATTRIBUTES : {})}>
+                      {clip(subtitle, 24)}
+                    </tspan>
                     {visits > 0
                       ? ` · ${t('reader.storyMap.visits', { number: formatters.number(visits) })}`
                       : ''}
