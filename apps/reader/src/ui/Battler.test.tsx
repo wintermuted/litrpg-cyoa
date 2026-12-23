@@ -176,6 +176,25 @@ describe('story map practice links', () => {
       expect(html).toContain('Battle not available');
     },
   );
+
+  it.each(['en', 'en-XA', 'en-Arab'])(
+    'lays the map out left to right and keeps passage locations untranslated in %s',
+    async (locale) => {
+      await i18n.changeLanguage(locale);
+      const map = renderMap();
+      const labels = [...map.querySelectorAll('svg text')];
+      expect(labels.length).toBeGreaterThan(0);
+      for (const label of labels) expect(label.closest('[dir]')?.getAttribute('dir')).toBe('ltr');
+      const locations = [...map.querySelectorAll('.node-sub tspan')].filter((span) =>
+        /^story\.md:\d+$/.test(span.textContent ?? ''),
+      );
+      expect(locations).toHaveLength(2);
+      for (const location of locations) {
+        expect(location.getAttribute('translate')).toBe('no');
+        expect(location.getAttribute('lang')).toBe('en');
+      }
+    },
+  );
 });
 
 function renderBattleMarkup(element: ReactElement) {
