@@ -20,6 +20,15 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # The a11y check starts Chromium, so a stalled step can't hold the job for GitHub's 6-hour default.
+    timeout-minutes: 30
+    # The lockfile's Playwright image already has Chromium and its system libraries, so the job never
+    # installs them through apt, which has stalled on slow mirrors until the job limit. Running as the
+    # runner's user keeps the checkout and npm cache owned by it. Update the tag with the lockfile;
+    # tools/playwright-image.test.mjs fails until they match.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      options: --user 1001 --ipc=host
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,7 +48,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: node tools/playwright-image.mjs
       - run: npx nx run reader:a11y
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -48,6 +57,11 @@ jobs:
 
   pseudo-locales:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Runs in the same image as the build job, for the same reason.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      options: --user 1001 --ipc=host
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -55,7 +69,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: node tools/playwright-image.mjs
       - name: Check every page in the en-XA and en-Arab pseudo-locales
         run: npx nx run reader:pseudo-locale
 
