@@ -2189,6 +2189,16 @@ button.ghost,
   font-size: 1.25rem;
 }
 
+/* Backspace and Clear, the keys after the digits, share a row at two columns each, so their
+   labels fit in longer languages. */
+.number-pad .ghost {
+  grid-column: span 2;
+}
+
+.number-pad > :not(.ghost) + .ghost {
+  grid-column: 1 / span 2;
+}
+
 .hint {
   color: var(--wm-color-text-muted);
   font-size: 0.85rem;

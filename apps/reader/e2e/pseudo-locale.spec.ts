@@ -8,6 +8,31 @@ import { catalogText, SCREENS } from './screens';
 // and dir, and not scroll sideways. Run with `npx nx run reader:pseudo-locale`.
 const LOCALES: PseudoLocale[] = ['en-XA', 'en-Arab'];
 
+// On a phone, each number pad key is a quarter of the pad, which fits a digit but not a word.
+// Every key's label, including Backspace's and Clear's in a longer language, must fit inside it.
+test.describe('the number pad on a phone', () => {
+  test.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+  const counting = SCREENS.find(({ name }) => name === 'kids counting puzzle')!;
+
+  for (const locale of ['en', ...LOCALES] as const) {
+    test(`every key's label fits inside it in ${locale}`, async ({ page }) => {
+      await page.goto(`./?lng=${locale}#/book/lantern-library?new`);
+      await page.locator('h1').first().waitFor();
+      await counting.open!(page, catalogText(locale));
+      const spills = await page.locator('.number-pad button').evaluateAll((buttons) =>
+        buttons.flatMap((button) => {
+          const range = document.createRange();
+          range.selectNodeContents(button);
+          const text = range.getBoundingClientRect();
+          const box = button.getBoundingClientRect();
+          return text.left < box.left || text.right > box.right ? [button.textContent] : [];
+        }),
+      );
+      expect(spills).toEqual([]);
+    });
+  }
+});
+
 for (const screen of SCREENS) {
   for (const locale of LOCALES) {
     test(`${screen.name} is localized and fits in ${locale}`, async ({ page }) => {
