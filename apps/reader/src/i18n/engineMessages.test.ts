@@ -14,6 +14,7 @@ import {
   errorText,
   type CatalogHasEngineKeys,
 } from './engineMessages';
+import { ENEMY_DEFINITION_PROBLEMS } from '../../../../packages/engine/src/testFixtures';
 
 const t = i18n.t;
 
@@ -162,4 +163,20 @@ it('shows every expression error from the catalog, with the expression and colum
     expect(errorText(t, error)).toBe((error as Error).message);
     expect(errorText(pseudo, error)).not.toBe((error as Error).message);
   }
+});
+
+it('shows every enemy definition problem from the catalog, with the YAML as written', () => {
+  const pseudo = i18n.getFixedT('en-XA');
+  for (const { problem } of ENEMY_DEFINITION_PROBLEMS) {
+    // The English catalog text matches the English message the compiler still prints.
+    expect(engineMessageText(t, problem)).toBe(problem.message);
+    expect(engineMessageText(pseudo, problem)).not.toBe(problem.message);
+  }
+  const keys = (catalog: object, prefix: string): string[] =>
+    Object.entries(catalog).flatMap(([key, value]) =>
+      typeof value === 'string' ? [`${prefix}.${key}`] : keys(value as object, `${prefix}.${key}`),
+    );
+  expect(new Set(ENEMY_DEFINITION_PROBLEMS.map(({ problem }) => problem.key))).toEqual(
+    new Set(keys(en.engine.compile, 'compile')),
+  );
 });

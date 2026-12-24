@@ -391,11 +391,10 @@ keys, and the build writes its page metadata and web manifest.
 - Link previews, search engines and anything else that reads the page without running it get the
   English title, description and web manifest. The site has one URL for every language, and the
   reader picks the language in the browser.
-- Author diagnostics stay English: book and campaign compiler errors, including the expression
-  errors they quote, and the enemy editor's validation messages
-  ([#156](https://github.com/wintermuted/litrpg-cyoa/issues/156)). Expression errors are already
-  message keys (`expr.*` in the engine catalog), so the coverage panel shows them in the reader's
-  language.
+- Author diagnostics stay English in book and campaign compiler errors, including the expression
+  errors they quote ([#156](https://github.com/wintermuted/litrpg-cyoa/issues/156)). Expression
+  errors and enemy definition problems are already message keys (`expr.*` and `compile.*` in the
+  engine catalog), so the coverage panel and the enemy editor show them in the reader's language.
 - The practice character in Battler and its items, the default player name and the rooms,
   choices and names Delve generates are content, like a book's text: they stay English in every
   language and are marked `lang="en"`.

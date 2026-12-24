@@ -170,6 +170,42 @@ export type ExprErrorKey =
   | 'expr.diceNotAllowed'
   | 'expr.unknownOperator';
 
+/**
+ * The keys of problems in an enemy definition or a portrait path, which the compiler and the enemy
+ * editor report. Their `id` parameter is the enemy's id, and `field`, `value` and `values` are YAML
+ * field names and values as the author wrote them, which stay as they are in every language.
+ */
+export type CompileMessageKey =
+  | 'compile.portrait'
+  | 'compile.enemy.invalidEntry'
+  | 'compile.enemy.notInline'
+  | 'compile.enemy.levelNeedsStock'
+  | 'compile.enemy.positiveNumber'
+  | 'compile.enemy.nonNegativeNumber'
+  | 'compile.enemy.damage'
+  | 'compile.enemy.damageDice'
+  | 'compile.enemy.damageMinimum'
+  | 'compile.enemy.damageUnsafe'
+  | 'compile.enemy.affinityList'
+  | 'compile.enemy.affinityRepeated'
+  | 'compile.enemy.abilitiesList'
+  | 'compile.enemy.abilityKind'
+  | 'compile.enemy.abilityDuplicate'
+  | 'compile.enemy.abilityUnknownField'
+  | 'compile.enemy.abilityWholeNumber'
+  | 'compile.enemy.inflictStatus'
+  | 'compile.enemy.inflictChance'
+  | 'compile.enemy.abilityBelow'
+  | 'compile.enemy.enrageBonus'
+  | 'compile.enemy.abilityDamageUnsafe'
+  | 'compile.enemy.abilityAttackUnsafe'
+  | 'compile.enemy.scaledUnsafe'
+  | 'compile.stock.unknownField'
+  | 'compile.stock.name'
+  | 'compile.stock.growthMapping'
+  | 'compile.stock.growthUnknownStat'
+  | 'compile.stock.growthNumber';
+
 /** The keys of journal entries the engine writes for checks and fights. */
 export const JOURNAL_MESSAGE_KEYS = [
   'journal.checkSucceeded',
@@ -195,6 +231,7 @@ export type EngineMessageKey =
   | SaveMessageKey
   | AvailabilityKey
   | ExprErrorKey
+  | CompileMessageKey
   | JournalMessageKey
   | EnemyNameKey
   | 'check.roll';
@@ -302,6 +339,30 @@ export function engineError(
   params?: EngineMessage['params'],
 ): EngineError {
   return new EngineError(params ? { key, params } : { key }, english);
+}
+
+/**
+ * A problem in authored content, such as an invalid enemy field: a message the reader shows in its
+ * own language, with the same problem in English.
+ */
+export interface Diagnostic extends EngineMessage {
+  /** The problem in English, for the command line, the build and logs. */
+  message: string;
+}
+
+/**
+ * Returns a {@link Diagnostic}.
+ *
+ * @param key - The kind of problem.
+ * @param english - The problem in English.
+ * @param params - The values to fill into the message. Left out when it has none.
+ */
+export function diagnostic(
+  key: EngineMessageKey,
+  english: string,
+  params?: EngineMessage['params'],
+): Diagnostic {
+  return params ? { key, params, message: english } : { key, message: english };
 }
 
 /** Returns whether a value is a plain object, not `null` or an array. */

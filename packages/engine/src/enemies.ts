@@ -1,3 +1,4 @@
+import { engineError } from './messages';
 import type { EnemyDamage, EnemyDef, EnemyStat, StockEnemy } from './types';
 
 /** The highest level a stock enemy can be scaled to. */
@@ -50,7 +51,7 @@ export function isEnemyLevel(value: unknown): value is number {
  * Checks that an enemy's heaviest possible hit and best attack total, with its heavy and enrage
  * bonuses, stay within the safe integer range.
  *
- * @throws `Error` if the enemy's maximum damage or attack total isn't a safe integer.
+ * @throws `EngineError` if the enemy's maximum damage or attack total isn't a safe integer.
  */
 export function validateEnemyAbilityTotals(enemy: EnemyDef): void {
   const heavy = enemy.abilities?.find((ability) => ability.kind === 'heavy');
@@ -59,10 +60,19 @@ export function validateEnemyAbilityTotals(enemy: EnemyDef): void {
   const damage = enemy.damage;
   const critMax =
     typeof damage === 'number' ? 2 * damage : 2 * damage.count * damage.sides + damage.modifier;
+  const { id } = enemy;
   if (!Number.isSafeInteger(critMax + (heavy?.damageBonus ?? 0) + (enrage?.damageBonus ?? 0)))
-    throw new Error(`Enemy '${enemy.id}' damage with abilities exceeds the safe integer range`);
+    throw engineError(
+      'compile.enemy.abilityDamageUnsafe',
+      `Enemy '${id}' damage with abilities exceeds the safe integer range`,
+      { id },
+    );
   if (!Number.isSafeInteger(enemy.attack + (enrage?.attackBonus ?? 0) + 20))
-    throw new Error(`Enemy '${enemy.id}' attack with abilities exceeds the safe integer range`);
+    throw engineError(
+      'compile.enemy.abilityAttackUnsafe',
+      `Enemy '${id}' attack with abilities exceeds the safe integer range`,
+      { id },
+    );
 }
 
 /**
@@ -70,8 +80,8 @@ export function validateEnemyAbilityTotals(enemy: EnemyDef): void {
  * the stat's growth, and missing growth is zero. Damage growth is added to the modifier of dice
  * damage.
  *
- * @throws `Error` if the level isn't a whole number from 1 to `MAX_ENEMY_LEVEL`, or if a scaled
- * stat or ability total leaves the safe integer range.
+ * @throws `Error` if the level isn't a whole number from 1 to `MAX_ENEMY_LEVEL`.
+ * @throws `EngineError` if a scaled stat or ability total leaves the safe integer range.
  */
 export function scaleEnemy(stock: StockEnemy, level: number): EnemyDef {
   if (!isEnemyLevel(level))
@@ -80,8 +90,10 @@ export function scaleEnemy(stock: StockEnemy, level: number): EnemyDef {
   const enemy: EnemyDef = { ...base, level };
   const checkRange = (stat: EnemyStat, maximum: number) => {
     if (!Number.isSafeInteger(maximum))
-      throw new Error(
+      throw engineError(
+        'compile.enemy.scaledUnsafe',
         `Enemy '${base.id}' ${stat} exceeds the safe integer range at level ${level}`,
+        { id: base.id, field: stat, level },
       );
   };
   for (const stat of FIXED_ENEMY_STATS) {
@@ -106,7 +118,9 @@ export function scaleEnemy(stock: StockEnemy, level: number): EnemyDef {
  * Returns a story enemy rescaled to a new level, rebuilding the scaling stats from its stock
  * template and leaving its other fields intact. Returns the same enemy if the level is unchanged.
  *
- * @throws `Error` if the enemy wasn't built from this template, or if `scaleEnemy` fails.
+ * @throws `Error` if the enemy wasn't built from this template, or if the level isn't a whole
+ * number from 1 to `MAX_ENEMY_LEVEL`.
+ * @throws `EngineError` if a scaled stat or ability total leaves the safe integer range.
  */
 export function scaleStoryEnemy(enemy: EnemyDef, stock: StockEnemy, level: number): EnemyDef {
   if (enemy.stockId !== stock.id || enemy.level === undefined)

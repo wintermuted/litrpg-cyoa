@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { compileBestiary, type BookDef, type EnemyDef } from '@litrpg-cyoa/engine';
 import { expect, it, vi } from 'vitest';
 import i18n from '../i18n/config';
+import { engineMessageText } from '../i18n/engineMessages';
 import { BattlerPage } from './BattlerPage';
 import { BATTLER_RECORDS_KEY } from './battlerRecords';
 import { decodeEditedFight, editedFightHref } from './editedEnemy';
@@ -51,6 +52,42 @@ it('names a new enemy in the reader’s language', async () => {
     vi.unstubAllGlobals();
   }
 });
+
+it.each(['en-XA', 'en-Arab'])(
+  'shows validation problems in %s, with the id and field as written',
+  async (language) => {
+    await i18n.changeLanguage(language);
+    const node = document.createElement('div');
+    const root = createRoot(node);
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    try {
+      act(() => root.render(<EnemyEditor books={[]} stockEnemies={[]} />));
+      const hp = Array.from(node.querySelectorAll('label'))
+        .find((label) => label.textContent?.startsWith(i18n.t('battler.editor.stat.hp')))
+        ?.querySelector('input');
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(hp, '0');
+        hp?.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      const problem = node.querySelector('.notice li');
+      expect(problem?.textContent).toBe(
+        engineMessageText(i18n.t, {
+          key: 'compile.enemy.positiveNumber',
+          params: { id: 'new_enemy', field: 'hp' },
+        }),
+      );
+      expect(problem?.textContent).not.toContain('must be a positive whole number');
+      const written = Array.from(
+        problem?.querySelectorAll('[lang="en"][dir="ltr"][translate="no"]') ?? [],
+        (span) => span.textContent?.replace(/[\u2068\u2069]/g, ''),
+      );
+      expect(written).toEqual(['new_enemy', 'hp']);
+    } finally {
+      act(() => root.unmount());
+      vi.unstubAllGlobals();
+    }
+  },
+);
 
 it('round-trips an edited opponent with custom stats or a story origin', () => {
   const character = { ...DEFAULT_PRACTICE_CHARACTER, hp: 30, element: 'fire' as const };
