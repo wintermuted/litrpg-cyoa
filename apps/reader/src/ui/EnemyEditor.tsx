@@ -28,6 +28,7 @@ import {
 } from './practiceCharacter';
 import { estimatePracticeOdds, practiceBook, STOCK_CHARACTER } from './practiceBattle';
 import { CONTENT_ATTRIBUTES } from './content';
+import { EngineMessageText } from './EngineMessageText';
 
 const AFFINITIES = ['weak', 'resist', 'immune'] as const;
 const ABILITIES = {
@@ -606,7 +607,7 @@ export function EnemyEditor({
                 <ul className="notice">
                   {errors.map((error, index) => (
                     <li key={index}>
-                      <span {...CONTENT_ATTRIBUTES}>{error}</span>
+                      <EngineMessageText message={error} />
                     </li>
                   ))}
                 </ul>

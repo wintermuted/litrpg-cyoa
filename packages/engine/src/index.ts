@@ -40,6 +40,8 @@ export {
   type CombatLogEntry,
   type CombatLogKey,
   type CombatLogLine,
+  type CompileMessageKey,
+  type Diagnostic,
   type EnemyName,
   type EnemyNameKey,
   type EngineErrorKey,

@@ -9,6 +9,7 @@ import {
 import { compileCatalog } from './catalog';
 import { compileCoverArtwork } from './cover';
 import { evaluate, FUNCTIONS, nameArg, parseExpr, splitRef, walkExpr } from './expr';
+import { diagnostic, EngineError, type Diagnostic } from './messages';
 import { parsePassages, walkNodes } from './passage';
 import { isBuffKind, isDebuffKind, positiveWhole } from './statuses';
 import { DAMAGE_ELEMENTS, ELEMENT_AFFINITIES, isDamageElement } from './elements';
@@ -76,23 +77,33 @@ const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !
 /** Returns whether a value is a finite number. */
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
+/** Called with each problem found in an enemy definition or portrait path. */
+type Report = (problem: Diagnostic) => void;
+
+/** Returns a caught {@link EngineError} as a diagnostic, and throws anything else again. */
+function caughtDiagnostic(cause: unknown): Diagnostic {
+  if (cause instanceof EngineError) return { ...cause.engineMessage, message: cause.message };
+  throw cause;
+}
+
 /**
  * Reads an optional portrait path, reporting it if it isn't a relative image path.
  *
  * @param value - The raw `portrait` value.
  * @param where - The path of the mapping the value comes from, such as `player`, for the error.
- * @param error - Called with a message when the value is invalid.
+ * @param report - Called with the problem when the value is invalid.
  * @returns The path, or `undefined` if it is left out or invalid.
  */
-function portraitPath(
-  value: unknown,
-  where: string,
-  error: (message: string) => void,
-): string | undefined {
+function portraitPath(value: unknown, where: string, report: Report): string | undefined {
   if (value === undefined) return undefined;
   if (typeof value === 'string' && /^(?:[\w-]+\/)*[\w-]+\.(avif|jpe?g|png|webp)$/i.test(value))
     return value;
-  error(`'${where}.portrait' must be a relative AVIF, JPEG, PNG or WebP path`);
+  const field = `${where}.portrait`;
+  report(
+    diagnostic('compile.portrait', `'${field}' must be a relative AVIF, JPEG, PNG or WebP path`, {
+      field,
+    }),
+  );
   return undefined;
 }
 
@@ -106,22 +117,32 @@ function portraitPath(
  * @param def - The enemy's raw mapping.
  * @param enemy - The enemy to update in place.
  * @param keys - The fields to read.
- * @param error - Called with a message for each invalid field.
+ * @param report - Called with a problem for each invalid field.
  */
 function readEnemyNumbers(
   id: string,
   def: Obj,
   enemy: EnemyDef,
   keys: readonly ((typeof FIXED_ENEMY_STATS)[number] | 'xp')[],
-  error: (message: string) => void,
+  report: Report,
 ): void {
   for (const key of keys) {
     if (def[key] === undefined && key !== 'hp') continue;
     const value = def[key];
     const positive = key === 'hp';
     if (!isNum(value) || !Number.isSafeInteger(value) || value < (positive ? 1 : 0)) {
-      error(
-        `Enemy '${id}' ${key} must be a ${positive ? 'positive' : 'non-negative'} whole number`,
+      report(
+        positive
+          ? diagnostic(
+              'compile.enemy.positiveNumber',
+              `Enemy '${id}' ${key} must be a positive whole number`,
+              { id, field: key },
+            )
+          : diagnostic(
+              'compile.enemy.nonNegativeNumber',
+              `Enemy '${id}' ${key} must be a non-negative whole number`,
+              { id, field: key },
+            ),
       );
     } else enemy[key] = value;
   }
@@ -136,9 +157,9 @@ function readEnemyNumbers(
  *
  * @param id - The enemy's id. Also its name when the mapping doesn't set one.
  * @param def - The enemy's raw mapping.
- * @param error - Called with a message for each invalid field.
+ * @param report - Called with a problem for each invalid field.
  */
-function fixedEnemy(id: string, def: Obj, error: (message: string) => void): EnemyDef {
+function fixedEnemy(id: string, def: Obj, report: Report): EnemyDef {
   const enemy: EnemyDef = {
     id,
     name: typeof def.name === 'string' ? def.name : id,
@@ -148,11 +169,11 @@ function fixedEnemy(id: string, def: Obj, error: (message: string) => void): Ene
     damage: 2,
     fleeDc: 10,
   };
-  const portrait = portraitPath(def.portrait, `enemies.${id}`, error);
+  const portrait = portraitPath(def.portrait, `enemies.${id}`, report);
   if (portrait) enemy.portrait = portrait;
-  readEnemyNumbers(id, def, enemy, FIXED_ENEMY_STATS, error);
-  if (def.abilities !== undefined) enemy.abilities = readEnemyAbilities(id, def.abilities, error);
-  readEnemyAffinities(id, def, enemy, error);
+  readEnemyNumbers(id, def, enemy, FIXED_ENEMY_STATS, report);
+  if (def.abilities !== undefined) enemy.abilities = readEnemyAbilities(id, def.abilities, report);
+  readEnemyAffinities(id, def, enemy, report);
   const damage = def.damage;
   if (damage === undefined) return enemy;
   if (typeof damage === 'number' && Number.isSafeInteger(damage) && damage >= 1) {
@@ -162,18 +183,42 @@ function fixedEnemy(id: string, def: Obj, error: (message: string) => void): Ene
   const dice =
     typeof damage === 'string' && /^(\d+)d(\d+)(?:\s*([+-])\s*(\d+))?$/.exec(damage.trim());
   if (!dice) {
-    error(`Enemy '${id}' damage must be a positive whole number or dice expression like 1d8+1`);
+    report(
+      diagnostic(
+        'compile.enemy.damage',
+        `Enemy '${id}' damage must be a positive whole number or dice expression like 1d8+1`,
+        { id },
+      ),
+    );
     return enemy;
   }
   const count = Number(dice[1]);
   const sides = Number(dice[2]);
   const modifier = dice[3] ? Number(`${dice[3]}${dice[4]}`) : 0;
   if (count < 1 || count > 100 || sides < 2 || sides > 1000)
-    error(`Enemy '${id}' damage dice must use 1 to 100 dice with 2 to 1000 sides`);
+    report(
+      diagnostic(
+        'compile.enemy.damageDice',
+        `Enemy '${id}' damage dice must use 1 to 100 dice with 2 to 1000 sides`,
+        { id },
+      ),
+    );
   else if (count + modifier < 1)
-    error(`Enemy '${id}' damage must roll at least 1 even when every die rolls its minimum`);
+    report(
+      diagnostic(
+        'compile.enemy.damageMinimum',
+        `Enemy '${id}' damage must roll at least 1 even when every die rolls its minimum`,
+        { id },
+      ),
+    );
   else if (!Number.isSafeInteger(count * sides + modifier))
-    error(`Enemy '${id}' damage exceeds the safe integer range`);
+    report(
+      diagnostic(
+        'compile.enemy.damageUnsafe',
+        `Enemy '${id}' damage exceeds the safe integer range`,
+        { id },
+      ),
+    );
   else enemy.damage = { count, sides, modifier };
   return enemy;
 }
@@ -185,14 +230,9 @@ function fixedEnemy(id: string, def: Obj, error: (message: string) => void): Ene
  * @param id - The enemy's id, for error messages.
  * @param def - The enemy's raw mapping.
  * @param enemy - The enemy to update in place.
- * @param error - Called with a message for each invalid list.
+ * @param report - Called with a problem for each invalid list.
  */
-function readEnemyAffinities(
-  id: string,
-  def: Obj,
-  enemy: EnemyDef,
-  error: (message: string) => void,
-): void {
+function readEnemyAffinities(id: string, def: Obj, enemy: EnemyDef, report: Report): void {
   const seen = new Set<string>();
   for (const affinity of ELEMENT_AFFINITIES) {
     const value = def[affinity];
@@ -203,14 +243,24 @@ function readEnemyAffinities(
       !value.every(isDamageElement) ||
       new Set(value).size !== value.length
     ) {
-      error(
-        `Enemy '${id}' ${affinity} must be a nonempty list of distinct elements (${DAMAGE_ELEMENTS.join(', ')})`,
+      report(
+        diagnostic(
+          'compile.enemy.affinityList',
+          `Enemy '${id}' ${affinity} must be a nonempty list of distinct elements (${DAMAGE_ELEMENTS.join(', ')})`,
+          { id, field: affinity, values: DAMAGE_ELEMENTS },
+        ),
       );
       continue;
     }
     const repeated = value.find((element) => seen.has(element));
     if (repeated) {
-      error(`Enemy '${id}' lists '${repeated}' in more than one of weak, resist and immune`);
+      report(
+        diagnostic(
+          'compile.enemy.affinityRepeated',
+          `Enemy '${id}' lists '${repeated}' in more than one of weak, resist and immune`,
+          { id, value: repeated },
+        ),
+      );
       continue;
     }
     for (const element of value) seen.add(element);
@@ -226,33 +276,44 @@ function readEnemyAffinities(
  *
  * @param id - The enemy's id, for error messages.
  * @param raw - The raw `abilities` value.
- * @param error - Called with a message for each problem.
+ * @param report - Called with each problem.
  * @returns The valid abilities, in order. Empty if `raw` isn't a list.
  */
-function readEnemyAbilities(
-  id: string,
-  raw: unknown,
-  error: (message: string) => void,
-): EnemyAbility[] {
+function readEnemyAbilities(id: string, raw: unknown, report: Report): EnemyAbility[] {
   const abilities: EnemyAbility[] = [];
   if (!Array.isArray(raw)) {
-    error(`Enemy '${id}' abilities must be a list`);
+    report(
+      diagnostic('compile.enemy.abilitiesList', `Enemy '${id}' abilities must be a list`, { id }),
+    );
     return abilities;
   }
   const kinds = new Set<string>();
   for (const [index, entry] of raw.entries()) {
-    const where = `Enemy '${id}' abilities[${index}]`;
+    const ability = `abilities[${index}]`;
+    const where = `Enemy '${id}' ${ability}`;
     if (
       !isObj(entry) ||
       !['heavy', 'enrage', 'heal', 'flee', 'inflict'].some((kind) => kind === entry.kind)
     ) {
-      error(`${where} must have kind 'heavy', 'enrage', 'heal', 'flee' or 'inflict'`);
+      report(
+        diagnostic(
+          'compile.enemy.abilityKind',
+          `${where} must have kind 'heavy', 'enrage', 'heal', 'flee' or 'inflict'`,
+          { id, field: ability },
+        ),
+      );
       continue;
     }
     const { kind } = entry;
     if (typeof kind !== 'string') continue;
     if (kinds.has(kind)) {
-      error(`${where} duplicates ability '${kind}'`);
+      report(
+        diagnostic('compile.enemy.abilityDuplicate', `${where} duplicates ability '${kind}'`, {
+          id,
+          field: ability,
+          value: kind,
+        }),
+      );
       continue;
     }
     kinds.add(kind);
@@ -267,12 +328,25 @@ function readEnemyAbilities(
               ? ['status', 'chance', 'rounds', ...(entry.status === 'stun' ? [] : ['amount'])]
               : ['below'];
     for (const key of Object.keys(entry)) {
-      if (key !== 'kind' && !fields.includes(key)) error(`${where} has unknown field '${key}'`);
+      if (key !== 'kind' && !fields.includes(key))
+        report(
+          diagnostic('compile.enemy.abilityUnknownField', `${where} has unknown field '${key}'`, {
+            id,
+            field: ability,
+            value: key,
+          }),
+        );
     }
     const whole = (key: string, min: number) => {
       const value = entry[key];
       if (typeof value === 'number' && Number.isSafeInteger(value) && value >= min) return value;
-      error(`${where}.${key} must be a whole number of at least ${min}`);
+      report(
+        diagnostic(
+          'compile.enemy.abilityWholeNumber',
+          `${where}.${key} must be a whole number of at least ${min}`,
+          { id, field: `${ability}.${key}`, min },
+        ),
+      );
       return min;
     };
     if (kind === 'heavy') {
@@ -282,11 +356,23 @@ function readEnemyAbilities(
     if (kind === 'inflict') {
       const { status, chance } = entry;
       if (!isDebuffKind(status)) {
-        error(`${where}.status must be 'poison', 'bleed', 'stun' or 'weakened'`);
+        report(
+          diagnostic(
+            'compile.enemy.inflictStatus',
+            `${where}.status must be 'poison', 'bleed', 'stun' or 'weakened'`,
+            { id, field: `${ability}.status` },
+          ),
+        );
         continue;
       }
       if (!isNum(chance) || chance <= 0 || chance > 1) {
-        error(`${where}.chance must be a fraction greater than 0 and at most 1`);
+        report(
+          diagnostic(
+            'compile.enemy.inflictChance',
+            `${where}.chance must be a fraction greater than 0 and at most 1`,
+            { id, field: `${ability}.chance` },
+          ),
+        );
         continue;
       }
       const rounds = whole('rounds', 1);
@@ -299,13 +385,25 @@ function readEnemyAbilities(
     }
     const { below } = entry;
     if (!isNum(below) || below <= 0 || below >= 1) {
-      error(`${where}.below must be a fraction greater than 0 and less than 1`);
+      report(
+        diagnostic(
+          'compile.enemy.abilityBelow',
+          `${where}.below must be a fraction greater than 0 and less than 1`,
+          { id, field: `${ability}.below` },
+        ),
+      );
       continue;
     }
     if (kind === 'enrage') {
       const attackBonus = whole('attackBonus', 0);
       const damageBonus = whole('damageBonus', 0);
-      if (!attackBonus && !damageBonus) error(`${where} must increase attack or damage`);
+      if (!attackBonus && !damageBonus)
+        report(
+          diagnostic('compile.enemy.enrageBonus', `${where} must increase attack or damage`, {
+            id,
+            field: ability,
+          }),
+        );
       abilities.push({ kind, below, attackBonus, damageBonus });
     } else if (kind === 'heal') {
       abilities.push({ kind, below, amount: whole('amount', 1) });
@@ -315,9 +413,15 @@ function readEnemyAbilities(
 }
 
 /** Returns whether an enemy has a valid id and a mapping, reporting it if not. */
-function validEnemyEntry(id: string, def: unknown, error: (message: string) => void): def is Obj {
+function validEnemyEntry(id: string, def: unknown, report: Report): def is Obj {
   if (ID_RE.test(id) && isObj(def)) return true;
-  error(`Enemy '${id}' must have a valid id and a stat mapping`);
+  report(
+    diagnostic(
+      'compile.enemy.invalidEntry',
+      `Enemy '${id}' must have a valid id and a stat mapping`,
+      { id },
+    ),
+  );
   return false;
 }
 
@@ -329,18 +433,24 @@ function validEnemyEntry(id: string, def: unknown, error: (message: string) => v
  *
  * @param id - The enemy's id.
  * @param def - The enemy's raw mapping.
- * @param error - Called with a message for each problem.
+ * @param report - Called with each problem.
  */
-function inlineEnemy(id: string, def: Obj, error: (message: string) => void): EnemyDef {
+function inlineEnemy(id: string, def: Obj, report: Report): EnemyDef {
   if (Object.hasOwn(def, 'level') || Object.hasOwn(def, 'growth'))
-    error(`Enemy '${id}' must reference a stock enemy to set level or growth`);
-  const enemy = fixedEnemy(id, def, error);
+    report(
+      diagnostic(
+        'compile.enemy.levelNeedsStock',
+        `Enemy '${id}' must reference a stock enemy to set level or growth`,
+        { id },
+      ),
+    );
+  const enemy = fixedEnemy(id, def, report);
   try {
     validateEnemyAbilityTotals(enemy);
   } catch (cause) {
-    error((cause as Error).message);
+    report(caughtDiagnostic(cause));
   }
-  readEnemyNumbers(id, def, enemy, ['xp'], error);
+  readEnemyNumbers(id, def, enemy, ['xp'], report);
   return enemy;
 }
 
@@ -349,45 +459,74 @@ function inlineEnemy(id: string, def: Obj, error: (message: string) => void): En
  *
  * @param id - The template's id.
  * @param def - The template's raw mapping.
- * @param errors - The list to append error messages to.
- * @returns The template, or `undefined` if it has any errors, including when scaling it to
+ * @param problems - The list to append problems to.
+ * @returns The template, or `undefined` if it has any problems, including when scaling it to
  *   {@link MAX_ENEMY_LEVEL} fails.
  */
-function stockEnemy(id: string, def: Obj, errors: string[]): StockEnemy | undefined {
-  const before = errors.length;
-  const error = (message: string) => errors.push(message);
+function stockEnemy(id: string, def: Obj, problems: Diagnostic[]): StockEnemy | undefined {
+  const before = problems.length;
+  const report: Report = (problem) => problems.push(problem);
   for (const key of Object.keys(def)) {
     if (
       !['name', 'portrait', 'growth', 'abilities', ...ELEMENT_AFFINITIES, ...ENEMY_STATS].includes(
         key,
       )
     )
-      error(`Stock enemy '${id}' has unknown field '${key}'`);
+      report(
+        diagnostic('compile.stock.unknownField', `Stock enemy '${id}' has unknown field '${key}'`, {
+          id,
+          value: key,
+        }),
+      );
   }
-  if (typeof def.name !== 'string' || !def.name.trim()) error(`Stock enemy '${id}' needs a name`);
-  const stock: StockEnemy = { ...fixedEnemy(id, def, error), growth: {} };
+  if (typeof def.name !== 'string' || !def.name.trim())
+    report(
+      diagnostic('compile.stock.name', `Stock enemy '${id}' needs a name`, {
+        id,
+      }),
+    );
+  const stock: StockEnemy = { ...fixedEnemy(id, def, report), growth: {} };
   if (def.growth !== undefined) {
-    if (!isObj(def.growth)) error(`Stock enemy '${id}' growth must be a stat mapping`);
+    if (!isObj(def.growth))
+      report(
+        diagnostic(
+          'compile.stock.growthMapping',
+          `Stock enemy '${id}' growth must be a stat mapping`,
+          { id },
+        ),
+      );
     else {
       for (const key of Object.keys(def.growth)) {
         if (!ENEMY_STATS.some((stat) => stat === key))
-          error(`Stock enemy '${id}' has unknown growth stat '${key}'`);
+          report(
+            diagnostic(
+              'compile.stock.growthUnknownStat',
+              `Stock enemy '${id}' has unknown growth stat '${key}'`,
+              { id, value: key },
+            ),
+          );
       }
       for (const stat of ENEMY_STATS) {
         if (!Object.hasOwn(def.growth, stat)) continue;
         const value = def.growth[stat];
         if (!isNum(value) || !Number.isSafeInteger(value) || value < 0)
-          error(`Stock enemy '${id}' growth.${stat} must be a non-negative whole number`);
+          report(
+            diagnostic(
+              'compile.stock.growthNumber',
+              `Stock enemy '${id}' growth.${stat} must be a non-negative whole number`,
+              { id, field: `growth.${stat}` },
+            ),
+          );
         else stock.growth[stat] = value;
       }
     }
   }
-  if (errors.length !== before) return undefined;
+  if (problems.length !== before) return undefined;
   try {
     scaleEnemy(stock, MAX_ENEMY_LEVEL);
     return stock;
   } catch (cause) {
-    error((cause as Error).message);
+    report(caughtDiagnostic(cause));
     return undefined;
   }
 }
@@ -395,7 +534,8 @@ function stockEnemy(id: string, def: Obj, errors: string[]): StockEnemy | undefi
 /**
  * Validates one inline story enemy with the compiler's rules.
  *
- * @returns The enemy when there are no errors, and the error messages.
+ * @returns The enemy when there are no errors, and the problems, each with a message key the
+ *   reader shows in its own language.
  */
 export function validateEnemyDefinition(
   id: string,
@@ -403,12 +543,13 @@ export function validateEnemyDefinition(
   format: 'story',
 ): {
   enemy?: EnemyDef;
-  errors: string[];
+  errors: Diagnostic[];
 };
 /**
  * Validates one level-1 stock enemy template with the compiler's rules.
  *
- * @returns The template when there are no errors, and the error messages.
+ * @returns The template when there are no errors, and the problems, each with a message key the
+ *   reader shows in its own language.
  */
 export function validateEnemyDefinition(
   id: string,
@@ -416,7 +557,7 @@ export function validateEnemyDefinition(
   format: 'stock',
 ): {
   enemy?: StockEnemy;
-  errors: string[];
+  errors: Diagnostic[];
 };
 export function validateEnemyDefinition(
   id: string,
@@ -424,14 +565,20 @@ export function validateEnemyDefinition(
   format: 'story' | 'stock',
 ): {
   enemy?: EnemyDef | StockEnemy;
-  errors: string[];
+  errors: Diagnostic[];
 } {
-  const errors: string[] = [];
-  const error = (message: string) => errors.push(message);
-  if (!validEnemyEntry(id, def, error)) return { errors };
+  const errors: Diagnostic[] = [];
+  const report: Report = (problem) => errors.push(problem);
+  if (!validEnemyEntry(id, def, report)) return { errors };
   if (format === 'story' && Object.hasOwn(def, 'stock'))
-    return { errors: [`Enemy '${id}' must be an inline stat mapping`] };
-  const enemy = format === 'stock' ? stockEnemy(id, def, errors) : inlineEnemy(id, def, error);
+    return {
+      errors: [
+        diagnostic('compile.enemy.notInline', `Enemy '${id}' must be an inline stat mapping`, {
+          id,
+        }),
+      ],
+    };
+  const enemy = format === 'stock' ? stockEnemy(id, def, errors) : inlineEnemy(id, def, report);
   return errors.length ? { errors } : { enemy, errors };
 }
 
@@ -462,7 +609,7 @@ export function compileBestiary(yamlText: string): {
     return { stockEnemies, errors: ["Expected an 'enemies' mapping"] };
   for (const [id, def] of Object.entries(raw.enemies)) {
     const { enemy, errors: enemyErrors } = validateEnemyDefinition(id, def, 'stock');
-    errors.push(...enemyErrors);
+    errors.push(...enemyErrors.map((problem) => problem.message));
     if (enemy) stockEnemies.push(enemy);
   }
   return { stockEnemies, errors };
@@ -592,7 +739,8 @@ export function compileBook(
   };
   const playerRaw = mapping('player');
   const bookError = (message: string) => err('book.yaml', message);
-  const playerPortrait = portraitPath(playerRaw.portrait, 'player', bookError);
+  const bookProblem: Report = (problem) => bookError(problem.message);
+  const playerPortrait = portraitPath(playerRaw.portrait, 'player', bookProblem);
   const player = {
     name: typeof playerRaw.name === 'string' ? playerRaw.name : DEFAULT_PLAYER_NAME,
     ...(playerPortrait ? { portrait: playerPortrait } : {}),
@@ -984,7 +1132,7 @@ export function compileBook(
 
   const enemies: EnemyDef[] = [];
   for (const [id, def] of Object.entries(mapping('enemies'))) {
-    if (!validEnemyEntry(id, def, bookError)) continue;
+    if (!validEnemyEntry(id, def, bookProblem)) continue;
     let enemy: EnemyDef;
     if (Object.hasOwn(def, 'stock')) {
       const stock = stockEnemies.find((entry) => entry.id === def.stock);
@@ -1004,12 +1152,12 @@ export function compileBook(
       enemy = { ...scaleEnemy(stock, level), id, stockId: stock.id };
       if (typeof def.name === 'string') enemy.name = def.name;
       if (def.portrait !== undefined) {
-        const portrait = portraitPath(def.portrait, `enemies.${id}`, bookError);
+        const portrait = portraitPath(def.portrait, `enemies.${id}`, bookProblem);
         if (portrait) enemy.portrait = portrait;
       }
-      readEnemyNumbers(id, def, enemy, ['xp'], bookError);
+      readEnemyNumbers(id, def, enemy, ['xp'], bookProblem);
     } else {
-      enemy = inlineEnemy(id, def, bookError);
+      enemy = inlineEnemy(id, def, bookProblem);
     }
     enemies.push(enemy);
     if (def.xp !== undefined && !leveling)

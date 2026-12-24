@@ -5,6 +5,7 @@ import {
   enemyDefinitionYaml,
   validateEnemyDefinition,
 } from './index';
+import { ENEMY_DEFINITION_PROBLEMS } from './testFixtures';
 
 const enemy = {
   name: 'Frost rat',
@@ -58,17 +59,31 @@ it('reports the same damage, ability and affinity errors as the authoring compil
   };
   const yaml = enemyDefinitionYaml('rat', invalid);
   const { errors } = validateEnemyDefinition('rat', invalid, 'story');
-  expect(errors).toEqual([
-    expect.stringContaining('every'),
-    expect.stringContaining('damageBonus'),
-    expect.stringContaining('more than one'),
-    expect.stringContaining('must roll at least 1'),
+  expect(errors.map(({ key, params }) => [key, params?.field ?? params?.value])).toEqual([
+    ['compile.enemy.abilityWholeNumber', 'abilities[0].every'],
+    ['compile.enemy.abilityWholeNumber', 'abilities[0].damageBonus'],
+    ['compile.enemy.affinityRepeated', 'fire'],
+    ['compile.enemy.damageMinimum', undefined],
   ]);
-  expect(compileStory(yaml).errors).toEqual(errors.map((error) => `test/book.yaml: ${error}`));
-  expect(compileBestiary(yaml).errors).toEqual(errors);
+  const messages = errors.map(({ message }) => message);
+  expect(compileStory(yaml).errors).toEqual(
+    messages.map((message) => `test/book.yaml: ${message}`),
+  );
+  expect(compileBestiary(yaml).errors).toEqual(messages);
   const growth = { ...enemy, growth: { hp: Number.MAX_SAFE_INTEGER } };
-  expect(validateEnemyDefinition('rat', growth, 'stock')).toEqual({
-    errors: compileBestiary(enemyDefinitionYaml('rat', growth)).errors,
-  });
-  expect(validateEnemyDefinition('rat', growth, 'stock').errors[0]).toContain('safe integer');
+  const { errors: growthErrors } = validateEnemyDefinition('rat', growth, 'stock');
+  expect(growthErrors.map(({ message }) => message)).toEqual(
+    compileBestiary(enemyDefinitionYaml('rat', growth)).errors,
+  );
+  expect(growthErrors[0]?.message).toContain('safe integer');
+});
+
+it('reports each problem as a message key, with its values as data and its English text', () => {
+  for (const { format, id, def, problem } of ENEMY_DEFINITION_PROBLEMS) {
+    const result =
+      format === 'story'
+        ? validateEnemyDefinition(id, def, 'story')
+        : validateEnemyDefinition(id, def, 'stock');
+    expect(result).toEqual({ errors: [problem] });
+  }
 });

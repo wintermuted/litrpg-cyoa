@@ -1,7 +1,7 @@
 /**
  * English text for messages the engine emits as keys and parameters (combat log lines, journal
- * entries, errors and save problems), plus the combat effects, storage notices and sentences the
- * reader shows around them.
+ * entries, errors, save problems and problems in enemy definitions), plus the combat effects,
+ * storage notices and sentences the reader shows around them.
  */
 export default {
   logPrefix: {
@@ -129,6 +129,65 @@ export default {
     unknownReference: "Unknown reference '{{name}}'",
     diceNotAllowed: 'Dice cannot be rolled here',
     unknownOperator: "Unknown operator '{{operator}}'",
+  },
+  // Problems in an enemy definition or a portrait path. Words in quotes, such as 'heavy', and the
+  // marked values are YAML the author types, so they stay as they are.
+  compile: {
+    portrait: "'<content>{{field}}</content>' must be a relative AVIF, JPEG, PNG or WebP path",
+    enemy: {
+      invalidEntry: "Enemy '<content>{{id}}</content>' must have a valid id and a stat mapping",
+      notInline: "Enemy '<content>{{id}}</content>' must be an inline stat mapping",
+      levelNeedsStock:
+        "Enemy '<content>{{id}}</content>' must reference a stock enemy to set level or growth",
+      positiveNumber:
+        "Enemy '<content>{{id}}</content>' <content>{{field}}</content> must be a positive whole number",
+      nonNegativeNumber:
+        "Enemy '<content>{{id}}</content>' <content>{{field}}</content> must be a non-negative whole number",
+      damage:
+        "Enemy '<content>{{id}}</content>' damage must be a positive whole number or dice expression like 1d8+1",
+      damageDice:
+        "Enemy '<content>{{id}}</content>' damage dice must use 1 to 100 dice with 2 to 1000 sides",
+      damageMinimum:
+        "Enemy '<content>{{id}}</content>' damage must roll at least 1 even when every die rolls its minimum",
+      damageUnsafe: "Enemy '<content>{{id}}</content>' damage exceeds the safe integer range",
+      affinityList:
+        "Enemy '<content>{{id}}</content>' <content>{{field}}</content> must be a nonempty list of distinct elements (<content>{{values}}</content>)",
+      affinityRepeated:
+        "Enemy '<content>{{id}}</content>' lists '<content>{{value}}</content>' in more than one of weak, resist and immune",
+      abilitiesList: "Enemy '<content>{{id}}</content>' abilities must be a list",
+      abilityKind:
+        "Enemy '<content>{{id}}</content>' <content>{{field}}</content> must have kind 'heavy', 'enrage', 'heal', 'flee' or 'inflict'",
+      abilityDuplicate:
+        "Enemy '<content>{{id}}</content>' <content>{{field}}</content> duplicates ability '<content>{{value}}</content>'",
+      abilityUnknownField:
+        "Enemy '<content>{{id}}</content>' <content>{{field}}</content> has unknown field '<content>{{value}}</content>'",
+      abilityWholeNumber:
+        "Enemy '<content>{{id}}</content>' <content>{{field}}</content> must be a whole number of at least {{min}}",
+      inflictStatus:
+        "Enemy '<content>{{id}}</content>' <content>{{field}}</content> must be 'poison', 'bleed', 'stun' or 'weakened'",
+      inflictChance:
+        "Enemy '<content>{{id}}</content>' <content>{{field}}</content> must be a fraction greater than 0 and at most 1",
+      abilityBelow:
+        "Enemy '<content>{{id}}</content>' <content>{{field}}</content> must be a fraction greater than 0 and less than 1",
+      enrageBonus:
+        "Enemy '<content>{{id}}</content>' <content>{{field}}</content> must increase attack or damage",
+      abilityDamageUnsafe:
+        "Enemy '<content>{{id}}</content>' damage with abilities exceeds the safe integer range",
+      abilityAttackUnsafe:
+        "Enemy '<content>{{id}}</content>' attack with abilities exceeds the safe integer range",
+      scaledUnsafe:
+        "Enemy '<content>{{id}}</content>' <content>{{field}}</content> exceeds the safe integer range at level {{level}}",
+    },
+    stock: {
+      unknownField:
+        "Stock enemy '<content>{{id}}</content>' has unknown field '<content>{{value}}</content>'",
+      name: "Stock enemy '<content>{{id}}</content>' needs a name",
+      growthMapping: "Stock enemy '<content>{{id}}</content>' growth must be a stat mapping",
+      growthUnknownStat:
+        "Stock enemy '<content>{{id}}</content>' has unknown growth stat '<content>{{value}}</content>'",
+      growthNumber:
+        "Stock enemy '<content>{{id}}</content>' <content>{{field}}</content> must be a non-negative whole number",
+    },
   },
   errors: {
     generic: 'Something went wrong. Try again, or reload the page.',
