@@ -1,6 +1,14 @@
-import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
@@ -28,6 +36,20 @@ import { compileBooks, compileCampaigns } from './compileBooks';
 
 const publicDir = fileURLToPath(new URL('../../public', import.meta.url));
 const booksDir = fileURLToPath(new URL('../../../../books', import.meta.url));
+
+// The compilers' errors and warnings stay English because only the build shows them, in the
+// terminal and Vite's dev overlay. A page that compiles books in the browser would show them to
+// readers, so it would need message keys first.
+it('runs the book and campaign compilers only in the build', () => {
+  const srcDir = fileURLToPath(new URL('..', import.meta.url));
+  const compiler = /\b(?:compileBook|compileCampaign|compileBestiary|parsePassages|parseBody)\b/;
+  const callers = readdirSync(srcDir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && /(?<!\.test)\.tsx?$/.test(entry.name))
+    .map((entry) => relative(srcDir, join(entry.parentPath, entry.name)).replaceAll('\\', '/'))
+    .filter((file) => !file.startsWith('build/'))
+    .filter((file) => compiler.test(readFileSync(join(srcDir, file), 'utf8')));
+  expect(callers).toEqual([]);
+});
 
 it('validates cover bitmaps in the supplied public directory', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cyoa-cover-'));
