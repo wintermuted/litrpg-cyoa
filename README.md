@@ -47,7 +47,7 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   tells a grown-up which applies.
   See the [Kids' Adventures roadmap](https://github.com/wintermuted/litrpg-cyoa/blob/5649874ab4b509dd607f3bf0d4b45b323a74e058/docs/kids-roadmap.md).
 - **Reading settings** for app-wide text size, line spacing, light/dark/sepia themes and reduced
-  motion. Theme and motion follow your system preference by default and update when it changes.
+  motion, and the language once more than one ships. Theme and motion follow your system preference by default and update when it changes.
   Open the keyboard-accessible Reading settings disclosure in the footer, which stays visible
   below the library and every book, to
   override them. Reduced motion disables animations, transitions and smooth passage scrolling.
@@ -230,7 +230,7 @@ The reader aims to meet [WCAG 2.2](https://www.w3.org/TR/WCAG22/) Level AA, foll
 
 The reader is ready to be translated, following the
 [wintermuted internationalization standard](https://github.com/wintermuted/corpo/blob/main/i18n/STANDARD.md).
-It ships in English only: there are no other languages and no language picker yet.
+It ships in English only, so it has no other languages yet and doesn't show its language picker.
 
 **How text works.** The reader uses [i18next](https://www.i18next.com/) with react-i18next.
 `apps/reader/src/i18n/config.ts` sets it up; the English catalog is
@@ -260,7 +260,13 @@ element, or with its `CONTENT` span for a `<content>` tag in a catalog entry.
 
 **Language.** The reader picks a language from `?lng=` in the URL, then a saved choice under the
 `litrpg-cyoa:language` localStorage key, then the browser's languages, and falls back to English.
-Only `chooseLanguage()` saves a choice. `<html lang>` and `dir` follow the language shown.
+Only `chooseLanguage()` saves a choice. Reading settings calls it from a language picker, which
+shows when the build has more than one language: development, test and `--mode e2e` builds, with
+their pseudo-locales, and production once a second language ships. Each option is the language's
+own name from `Intl.DisplayNames`, with its `lang` and `dir`. A pick also takes `?lng=` out of the
+address, so reloading the page keeps it. In Kids' Adventures, which stores nothing but the skill
+level and story progress, a pick lasts for the visit and isn't saved. `<html lang>` and `dir`
+follow the language shown.
 
 **Page metadata.** The page title, description and link-preview tags, and the installed app's
 name, short name and description, come from the catalog: `app.title.library`, `app.description`,
@@ -317,9 +323,9 @@ CSS for layout that mustn't mirror needs no issue, only the reason:
 `/* stylelint-disable-next-line property-disallowed-list -- <reason> */`.
 
 **Adding a language.** Add a catalog that satisfies `Translation<typeof en>` under
-`apps/reader/src/i18n/locales/`, add it to `resources` in `resources.ts`, and add a language
-picker that calls `chooseLanguage()`. The catalog check then holds the new language to the same
-keys, and the build writes its page metadata and web manifest.
+`apps/reader/src/i18n/locales/` and add it to `resources` in `resources.ts`. The catalog check then
+holds the new language to the same keys, the build writes its page metadata and web manifest, and
+the language picker in Reading settings appears in production, listing it.
 
 **Not covered.**
 

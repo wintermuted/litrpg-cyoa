@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, expect, test } from 'vitest';
-import i18n, { chooseLanguage, languageStorageKey } from './config';
+import i18n, { addressWithoutLanguage, chooseLanguage, languageStorageKey } from './config';
 import { createFormatters } from './formatters';
 
 afterEach(() => {
@@ -28,6 +28,35 @@ test("doesn't save a language it only detected", async () => {
   await i18n.changeLanguage();
   expect(i18n.resolvedLanguage).toBe('en-XA');
   expect(localStorage.getItem(languageStorageKey)).toBeNull();
+});
+
+test('keeps a language picked after a ?lng= link when the page reloads', async () => {
+  window.history.replaceState(null, '', '/?debug&lng=en-Arab#/book/trail?slot=2');
+  await i18n.changeLanguage();
+  expect(i18n.resolvedLanguage).toBe('en-Arab');
+  await chooseLanguage('en-XA');
+  expect(window.location.search + window.location.hash).toBe('?debug#/book/trail?slot=2');
+  await i18n.changeLanguage();
+  expect(i18n.resolvedLanguage).toBe('en-XA');
+});
+
+test('switches for this visit only when told not to save', async () => {
+  await chooseLanguage('en-XA', { save: false });
+  expect(i18n.resolvedLanguage).toBe('en-XA');
+  expect(localStorage.getItem(languageStorageKey)).toBeNull();
+});
+
+test('takes ?lng= out of the query or the route, leaving the rest as written', () => {
+  expect(addressWithoutLanguage('https://reader.test/?lng=en-XA#/')).toBe('https://reader.test/#/');
+  expect(addressWithoutLanguage('https://reader.test/#/book/trail?lng=en-XA&new')).toBe(
+    'https://reader.test/#/book/trail?new',
+  );
+  expect(addressWithoutLanguage('https://reader.test/#/kids?lng=en-Arab')).toBe(
+    'https://reader.test/#/kids',
+  );
+  expect(addressWithoutLanguage('https://reader.test/?debug#/battler/lab')).toBe(
+    'https://reader.test/?debug#/battler/lab',
+  );
 });
 
 test('keeps <html lang> and dir in step with the language shown', async () => {

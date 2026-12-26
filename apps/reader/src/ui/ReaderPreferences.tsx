@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { ReaderLanguage } from '../i18n/config';
+import { languageName } from '../i18n/formatters';
 import type { ReadingSettings as Settings, ReadingSettingsError } from './readingSettings';
 import { FooterPopover } from './FooterPopover';
 
@@ -42,13 +44,15 @@ export function useSystemPreferences() {
 }
 
 /**
- * Lets the user choose the text size, line spacing, theme and motion for every book, in a footer
- * popover.
+ * Lets the user choose the language, text size, line spacing, theme and motion for every book, in
+ * a footer popover. The language picker shows only when the build has more than one language.
  */
 export function ReadingSettings({
   settings,
   error,
   onChange,
+  languages,
+  onLanguageChange,
 }: {
   /** The current reading settings. */
   settings: Settings;
@@ -59,8 +63,12 @@ export function ReadingSettings({
   error?: ReadingSettingsError;
   /** Called when the user changes a setting, with the complete new settings. */
   onChange: (settings: Settings) => void;
+  /** The languages the reader can pick from, each named in its own language. */
+  languages: readonly ReaderLanguage[];
+  /** Called when the user picks a language. */
+  onLanguageChange: (language: ReaderLanguage) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const field = <Key extends keyof Settings>(
     key: Key,
     label: string,
@@ -82,6 +90,28 @@ export function ReadingSettings({
   );
   return (
     <FooterPopover id="reading-settings" title={t('app.readingSettings.title')}>
+      {languages.length > 1 && (
+        <label>
+          {t('app.readingSettings.language')}
+          <select
+            value={i18n.resolvedLanguage ?? i18n.language}
+            onChange={(event) => onLanguageChange(event.target.value as ReaderLanguage)}
+          >
+            {/* Each name is in its own language and direction, which the page's don't change. */}
+            {languages.map((language) => (
+              <option
+                key={language}
+                value={language}
+                lang={language}
+                dir={i18n.dir(language)}
+                translate="no"
+              >
+                {languageName(language)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {field('textSize', t('app.readingSettings.textSize.label'), {
         standard: t('app.readingSettings.textSize.standard'),
         large: t('app.readingSettings.textSize.large'),

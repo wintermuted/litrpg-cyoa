@@ -17,6 +17,7 @@ import { CONTENT_ID, scrollContentToTop } from './ui/layout';
 import { SoundSettings } from './ui/SoundSettings';
 import { readKidsSkillLevel, writeKidsSkillLevel, type KidsSkillLevel } from './ui/kidsSettings';
 import { AudioPlayer } from './audio/player';
+import { availableLanguages, chooseLanguage } from './i18n/config';
 import { ReadAloud } from './audio/speech';
 import { ReadAloudProvider } from './ui/ReadAloud';
 import { readAudioSettings, writeAudioSettings, type AudioSettings } from './audio/audioSettings';
@@ -278,6 +279,8 @@ export function App() {
             settings={preferences.settings}
             error={preferences.error}
             onChange={changeSettings}
+            languages={availableLanguages}
+            onLanguageChange={(language) => void chooseLanguage(language, { save: !inKids })}
           />
           {!inKids && (
             <SoundSettings settings={sound.settings} error={sound.error} onChange={changeSound} />

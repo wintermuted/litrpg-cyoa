@@ -86,6 +86,28 @@ for (const locale of ['en', ...LOCALES] as const) {
   });
 }
 
+// The e2e build has three languages, so Reading settings has a language picker. A pick is saved and
+// takes `?lng=` out of the address, so reloading the page keeps it, even after a `?lng=` link.
+test('a language picked in Reading settings survives a reload', async ({ page }) => {
+  const readingSettings = SCREENS.find(({ name }) => name === 'reading settings')!;
+  await page.goto('./?lng=en-Arab#/');
+  await page.locator('h1').first().waitFor();
+  await readingSettings.open!(page, catalogText('en-Arab'));
+  const picker = page.getByLabel(catalogText('en-Arab')('app.readingSettings.language'));
+  await expect(picker.locator('option')).toHaveText(['English', /^Ḗƞɠŀīşħ/, /^Ḗƞɠŀīşħ/]);
+  await picker.selectOption('en-XA');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en-XA');
+  expect(new URL(page.url()).search).toBe('');
+
+  await page.reload();
+  const t = catalogText('en-XA');
+  await expect(page.getByRole('link', { name: t('app.nav.library') })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en-XA');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+  await readingSettings.open!(page, t);
+  await expect(page.getByLabel(t('app.readingSettings.language'))).toHaveValue('en-XA');
+});
+
 // The build writes English metadata into index.html and a manifest for each pseudo-locale; the
 // reader swaps them for the language it shows. Each must be that language's catalog text.
 for (const locale of LOCALES) {

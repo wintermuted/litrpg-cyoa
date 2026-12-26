@@ -3,9 +3,12 @@ import LanguageDetector from 'i18next-browser-languagedetector';
 import { initReactI18next } from 'react-i18next';
 import { resources, sourceLanguage, type SupportedLanguage } from './resources';
 import { manifestFileName, pageMetadata, showPageMetadata } from './pageMetadata';
-import { addPseudoLocales, installPseudoFormats } from './pseudo-locale';
+import { addPseudoLocales, installPseudoFormats, type PseudoLocale } from './pseudo-locale';
 
 export { resources, sourceLanguage, type SupportedLanguage } from './resources';
+
+/** A language this build can show: one the reader ships, or a pseudo-locale outside production. */
+export type ReaderLanguage = SupportedLanguage | PseudoLocale;
 
 /** Whether this build includes the pseudo-locales: development, test and `--mode e2e` builds. */
 const pseudoLocales = import.meta.env.MODE !== 'production';
@@ -19,6 +22,12 @@ if (pseudoLocales) installPseudoFormats();
  * `en-Arab` pseudo-locales, generated from English; production builds leave them out.
  */
 const loadedResources = pseudoLocales ? addPseudoLocales(resources, sourceLanguage) : resources;
+
+/**
+ * The languages this build can show, English first: the languages the reader ships, and outside
+ * production builds the two pseudo-locales. The language picker lists them.
+ */
+export const availableLanguages = Object.keys(loadedResources) as ReaderLanguage[];
 
 /** The localStorage key that holds the language the reader picked. */
 export const languageStorageKey = 'litrpg-cyoa:language';
@@ -74,17 +83,62 @@ void i18n
   });
 
 /**
- * Switches the reader to a language the player picked and saves it, so later visits use it ahead
- * of the browser's language. A `?lng=` link still takes priority. If storage is unavailable, the
- * choice lasts only until the page reloads.
+ * Returns a query string without its `lng` parameter, leaving the other parameters as written.
+ *
+ * @param query - The query, without its leading `?`.
+ */
+function withoutLanguage(query: string): string {
+  return query
+    .split('&')
+    .filter((parameter) => parameter.split('=')[0] !== 'lng')
+    .join('&');
+}
+
+/**
+ * Returns an address without the `?lng=` parameter the language detector reads, whether it's in
+ * the query or, as the detector also accepts, in the `#/` route's query. Everything else in the
+ * address stays as written.
+ *
+ * @param href - The full address, such as `https://example.com/?lng=en-XA#/book/x`.
+ */
+export function addressWithoutLanguage(href: string): string {
+  const url = new URL(href);
+  url.search = withoutLanguage(url.search.slice(1));
+  const query = url.hash.indexOf('?');
+  if (query >= 0) {
+    const route = url.hash.slice(0, query);
+    const rest = withoutLanguage(url.hash.slice(query + 1));
+    url.hash = rest ? `${route}?${rest}` : route;
+  }
+  return url.href;
+}
+
+/**
+ * Switches the reader to a language the player picked and, unless told not to, saves it, so later
+ * visits use it ahead of the browser's language. It also takes `?lng=` out of the address, so
+ * reloading the page keeps the pick; a `?lng=` link opened later still takes priority. If storage
+ * is unavailable, the choice lasts only until the page reloads.
  *
  * @param language - The language the player picked.
+ * @param options - Set `save` to false to switch for this visit only, as Kids' Adventures does,
+ *   since it stores nothing but the skill level and story progress. Defaults to saving.
  */
-export async function chooseLanguage(language: SupportedLanguage): Promise<void> {
-  try {
-    localStorage.setItem(languageStorageKey, language);
-  } catch {
-    // Storage can be off or full. The language still changes for this visit.
+export async function chooseLanguage(
+  language: ReaderLanguage,
+  { save = true }: { save?: boolean } = {},
+): Promise<void> {
+  if (save) {
+    try {
+      localStorage.setItem(languageStorageKey, language);
+    } catch {
+      // Storage can be off or full. The language still changes for this visit.
+    }
+  }
+  if (typeof window !== 'undefined') {
+    const address = addressWithoutLanguage(window.location.href);
+    if (address !== window.location.href) {
+      window.history.replaceState(window.history.state, '', address);
+    }
   }
   await i18n.changeLanguage(language);
 }

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import statementText from '../../../docs/accessibility.md?raw';
 import { App } from './App';
 import { sourcePage } from './build/localizedMetadata';
+import i18n, { languageStorageKey } from './i18n/config';
 import { KIDS_SKILL_LEVEL_KEY } from './ui/kidsSettings';
 import { SETTINGS_KEY } from './ui/readingSettings';
 
@@ -80,13 +81,14 @@ describe("Kids' Adventures", () => {
     act(() => root.render(<App />));
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     act(() => root.unmount());
     container.remove();
     localStorage.clear();
     window.history.replaceState(null, '', '/');
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    await i18n.changeLanguage('en');
   });
 
   function navigate(link: HTMLAnchorElement | null) {
@@ -135,6 +137,54 @@ describe("Kids' Adventures", () => {
       expect(statement()?.getAttribute('hreflang')).toBe('en');
     }
     expect(statementText).toMatch(/^# Accessibility statement for Lit RPG Adventures$/m);
+  });
+
+  const languagePicker = () =>
+    Array.from(container.querySelectorAll('select')).find(
+      (select) => select.closest('#reading-settings') && select.querySelector('option[lang]'),
+    );
+
+  function pickLanguage(language: string) {
+    const picker = languagePicker();
+    if (!picker) throw new Error('Missing language picker');
+    return act(async () => {
+      picker.value = language;
+      picker.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
+
+  it('lets a reader pick a language in Reading settings, named in its own language', async () => {
+    const picker = languagePicker();
+    expect(picker?.labels[0]?.firstChild?.textContent).toBe('Language');
+    const options = Array.from(picker?.options ?? []).map((option) => ({
+      value: option.value,
+      lang: option.lang,
+      dir: option.dir,
+      translate: option.getAttribute('translate'),
+    }));
+    expect(options).toEqual(
+      ['en', 'en-XA', 'en-Arab'].map((value) => ({
+        value,
+        lang: value,
+        dir: value === 'en-Arab' ? 'rtl' : 'ltr',
+        translate: 'no',
+      })),
+    );
+    expect(picker?.options[0].textContent).toBe('English');
+    expect(picker?.options[1].textContent).toMatch(/^Ḗƞɠŀīşħ/);
+
+    await pickLanguage('en-XA');
+    expect(localStorage.getItem(languageStorageKey)).toBe('en-XA');
+    expect(document.documentElement.lang).toBe('en-XA');
+    expect(languagePicker()?.value).toBe('en-XA');
+    expect(languagePicker()?.labels[0]?.firstChild?.textContent).toMatch(/^\[Ŀȧƞɠŭȧɠḗ/);
+  });
+
+  it("switches language in Kids' Adventures without saving it", async () => {
+    navigate(shelfLink());
+    await pickLanguage('en-Arab');
+    expect(document.documentElement.dir).toBe('rtl');
+    expect(localStorage.getItem(languageStorageKey)).toBeNull();
   });
 
   it('keeps the entry page title on the library, including after reading a book', () => {

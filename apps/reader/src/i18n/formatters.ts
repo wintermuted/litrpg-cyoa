@@ -47,6 +47,19 @@ export function currentFormatters(): Formatters {
   return createFormatters(i18n.resolvedLanguage ?? i18n.language);
 }
 
+/**
+ * Returns a language's name in that language, capitalized as a menu item, such as `English` or
+ * `Français`, so a reader finds their language whatever the page is in. Returns the tag itself
+ * if the browser has no name for it.
+ *
+ * @param language - The BCP 47 tag, such as `en` or `en-XA`.
+ */
+export function languageName(language: string): string {
+  const [first = '', ...rest] =
+    new Intl.DisplayNames(language, { type: 'language' }).of(language) ?? language;
+  return first.toLocaleUpperCase(language) + rest.join('');
+}
+
 /** Returns formatters for the language the reader shows, updating when it changes. */
 export function useFormatters(): Formatters {
   const { i18n: instance } = useTranslation();
