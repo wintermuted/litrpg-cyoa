@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useId,
@@ -7,9 +8,18 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import type { TFunction } from 'i18next';
 import { marked, type Token } from 'marked';
 import { useTranslation } from 'react-i18next';
-import type { ReadAloud, ReadAloudSnapshot } from '../audio/speech';
+import type {
+  ReadAloud,
+  ReadAloudSnapshot,
+  Speech,
+  SpeechPart,
+  TranslatedSpeech,
+} from '../audio/speech';
+import { createFormatters, useFormatters, type Formatters } from '../i18n/formatters';
+import { CONTENT_ATTRIBUTES } from './content';
 
 /** The read-aloud voice and sound setting shared by {@link ReadAloudProvider}. */
 interface ReadAloudContextValue {
@@ -97,16 +107,16 @@ export function useReadAloud() {
 
 /**
  * Shows a button that reads `text` aloud, then turns into a Stop button while reading. It
- * renders nothing when read-aloud is unavailable or `text` is blank, because the same words are
- * on screen. Reading stops when `text` changes or the button goes away.
+ * renders nothing when read-aloud is unavailable or `text` has no words, because the same words
+ * are on screen. Reading stops when `text` changes or the button goes away.
  */
 export function ReadAloudButton({
   text,
   children,
   className,
 }: {
-  /** The words to read aloud. */
-  text: string;
+  /** The words to read aloud: English book text, or parts in their own languages. */
+  text: Speech;
   /** Visible label, for example "Read to me", in the language the reader shows. */
   children: string;
   /** An extra class name for the button. */
@@ -115,9 +125,10 @@ export function ReadAloudButton({
   const { t } = useTranslation();
   const owner = useId();
   const { status, speaking, speaker } = useReadAloud();
+  const words = speechWords(text);
   // Stop when the words change, for example on a new passage, or the button goes away.
-  useEffect(() => () => speaker?.stop(owner), [speaker, owner, text]);
-  if (status !== 'ready' || !text.trim()) return null;
+  useEffect(() => () => speaker?.stop(owner), [speaker, owner, words]);
+  if (status !== 'ready' || !words.trim()) return null;
   const active = speaking === owner;
   return (
     <button
@@ -137,6 +148,71 @@ export function ReadAloudButton({
  */
 export const isReadAloud = (target: EventTarget | null) =>
   target instanceof Element && !!target.closest('.read-aloud');
+
+/** The language of book text, which stays English in every reader language. */
+const BOOK_LANGUAGE = CONTENT_ATTRIBUTES.lang;
+
+/** Formatters for the English version of read-aloud prompts. */
+const ENGLISH_FORMATTERS = createFormatters(BOOK_LANGUAGE);
+
+/** The `<content>` tag that marks book text inside catalog text, capturing the book text. */
+const CONTENT_TAG = /<content>([\s\S]*?)<\/content>/g;
+
+/** Returns read-aloud speech for book text, which is said in English. */
+export const bookSpeech = (text: string): SpeechPart => ({ text, lang: BOOK_LANGUAGE });
+
+/** Returns the words in speech, to tell whether it is blank or has changed. */
+function speechWords(speech: Speech): string {
+  if (typeof speech === 'string') return speech;
+  return speech
+    .map((item) => ('parts' in item ? item.parts : [item]).map((part) => part.text).join(' '))
+    .join(' ');
+}
+
+/**
+ * Splits catalog text into parts in `lang`, with the book text that its `<content>` tags mark as
+ * English parts. Neighbouring text in one language stays one part, exactly as written.
+ */
+function speechParts(message: string, lang: string): SpeechPart[] {
+  const parts: SpeechPart[] = [];
+  const add = (text: string, partLang: string) => {
+    const previous = parts[parts.length - 1];
+    if (previous?.lang === partLang) previous.text += text;
+    else if (text) parts.push({ text, lang: partLang });
+  };
+  let last = 0;
+  for (const match of message.matchAll(CONTENT_TAG)) {
+    const index = match.index ?? 0;
+    add(message.slice(last, index), lang);
+    add(match[1] ?? '', BOOK_LANGUAGE);
+    last = index + match[0].length;
+  }
+  add(message.slice(last), lang);
+  return parts;
+}
+
+/**
+ * Returns a function that makes read-aloud speech from catalog text. It is said in the language
+ * the reader shows, except book text that the catalog's `<content>` tags mark, which is said in
+ * English. The function also makes the same text in English, for a device with no voice for the
+ * reader's language. Its `message` argument looks the text up with the `t` and formatters it is
+ * given, and runs once for each language.
+ */
+export function useSpeechPrompt() {
+  const { t, i18n } = useTranslation();
+  const formatters = useFormatters();
+  const lang = i18n.resolvedLanguage ?? i18n.language;
+  return useCallback(
+    (message: (translate: TFunction, format: Formatters) => string): TranslatedSpeech => ({
+      parts: speechParts(message(t, formatters), lang),
+      english: speechParts(
+        message(i18n.getFixedT(BOOK_LANGUAGE), ENGLISH_FORMATTERS),
+        BOOK_LANGUAGE,
+      ),
+    }),
+    [t, i18n, formatters, lang],
+  );
+}
 
 const SKIPPED = new Set(['html', 'image', 'space', 'hr']);
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };

@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { compileBook, continueLearning, newGame, submitLearningAnswer } from '@litrpg-cyoa/engine';
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { ReadAloud } from '../audio/speech';
+import i18n from '../i18n/config';
 import { CountAnswer } from './CountAnswer';
 import { LearningInteraction } from './LearningInteraction';
 import { ReadAloudProvider, speechText } from './ReadAloud';
@@ -158,6 +159,78 @@ describe('learning interactions', () => {
     render();
     act(() => button('Hear the problem')!.click());
     expect(spoken().at(-1)).toBe('7 shells, with 2 taken away. 7 minus 2 equals what?');
+  });
+
+  const feedbackReadAloud = () => {
+    const button = node.querySelector<HTMLButtonElement>(
+      '.learning > .learning-actions .read-aloud',
+    );
+    if (!button) throw new Error('Missing feedback read-aloud button');
+    act(() => button.click());
+  };
+  const said = () =>
+    synth.speak.mock.calls.map(([utterance]) => ({
+      text: utterance.text as string,
+      lang: utterance.lang as string,
+    }));
+  const revealAnswer = (wrong: string | number) => {
+    while ((state.scene.learning?.attempts ?? 3) < 3)
+      state = submitLearningAnswer(book, state, wrong);
+    render();
+  };
+
+  it('reads each worked solution aloud as one English sentence', () => {
+    withSpeech();
+    start();
+    revealAnswer('mac');
+    feedbackReadAloud();
+    expect(spoken().at(-1)).toBe(
+      'Let’s solve it together. Mina arranges the letters for you. The word is “cat”.',
+    );
+    state = continueLearning(book, state);
+    render();
+    revealAnswer(1);
+    feedbackReadAloud();
+    expect(spoken().at(-1)).toBe(
+      'Let’s solve it together. Mina counts the shells left. 7 minus 2 equals 5.',
+    );
+  });
+
+  it('says its own words in the reader language and the book text in English', async () => {
+    await i18n.changeLanguage('en-XA');
+    const xa = i18n.getFixedT('en-XA');
+    withSpeech();
+    start();
+    for (const letter of ['m', 'a', 'c', 'Enter']) key(node.querySelector('.spell-tile')!, letter);
+    let from = synth.speak.mock.calls.length;
+    feedbackReadAloud();
+    expect(said().slice(from)).toEqual([
+      { text: xa('reader.learning.firstHint'), lang: 'en-XA' },
+      { text: 'Listen for /k/.', lang: 'en' },
+    ]);
+    expect(xa('reader.learning.firstHint')).not.toBe('Good try! Here’s a clue:');
+
+    revealAnswer('mac');
+    from = synth.speak.mock.calls.length;
+    feedbackReadAloud();
+    const [before, word, after] = xa('reader.learning.wordIs', { word: 'cat' }).split(
+      /<\/?content>/,
+    );
+    expect(said().slice(from)).toEqual([
+      { text: xa('reader.learning.solveTogether'), lang: 'en-XA' },
+      { text: 'Mina arranges the letters for you.', lang: 'en' },
+      { text: before.trim(), lang: 'en-XA' },
+      { text: word, lang: 'en' },
+      { text: after.trim(), lang: 'en-XA' },
+    ]);
+
+    state = continueLearning(book, state);
+    render();
+    act(() => node.querySelector<HTMLButtonElement>('.count-answer .read-aloud')!.click());
+    expect(said().at(-1)).toEqual({
+      text: xa('reader.readAloud.problemMinus', { left: '7', right: '2', objects: 'shells' }),
+      lang: 'en-XA',
+    });
   });
 
   it('turns passage Markdown into speech without creating DOM or keeping HTML and images', () => {

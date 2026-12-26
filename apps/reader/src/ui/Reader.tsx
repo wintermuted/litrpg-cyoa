@@ -31,11 +31,12 @@ import { Journal } from './Journal';
 import { StoryMap } from './StoryMap';
 import { Shop } from './Shop';
 import { LearningInteraction } from './LearningInteraction';
-import { ReadAloudButton, speechText } from './ReadAloud';
+import { bookSpeech, ReadAloudButton, speechText, useSpeechPrompt } from './ReadAloud';
 import { Typewriter } from './Typewriter';
 import { RunIdentity, SeededRunForm } from './SeededRun';
 import { clearSeededRunLink, readSeededRun } from './seededRuns';
 import type { AudioPlayer } from '../audio/player';
+import type { Speech } from '../audio/speech';
 import { deriveCues, musicFor, type Move } from '../audio/cues';
 import { scrollContentToTop } from './layout';
 import { DEFAULT_KIDS_SKILL_LEVEL, type KidsSkillLevel } from './kidsSettings';
@@ -310,13 +311,21 @@ export function Reader({
     .join('\n');
   const showsChoices = !!state && !state.combat && !state.scene.learning && !!choiceList;
   const passageMarkdown = state?.scene.markdown ?? '';
-  const passageSpeech = useMemo(() => {
+  const prompt = useSpeechPrompt();
+  // The story and choices are the book's English; the words around them are the reader's language.
+  const passageSpeech = useMemo((): Speech => {
     if (!kids) return '';
-    const story = speechText(passageMarkdown);
-    if (!showsChoices || !choiceList) return story;
-    const options = choiceList.split('\n').map((text) => speechText(text));
-    return `${story} You can choose: ${options.join('. Or, ')}.`;
-  }, [kids, passageMarkdown, showsChoices, choiceList]);
+    const story = bookSpeech(speechText(passageMarkdown));
+    if (!showsChoices || !choiceList) return [story];
+    const options = choiceList.split('\n').map((text) => bookSpeech(`${speechText(text)}.`));
+    return [
+      story,
+      prompt((t) => t('reader.readAloud.choices')),
+      ...options.flatMap((option, index) =>
+        index ? [prompt((t) => t('reader.readAloud.or')), option] : [option],
+      ),
+    ];
+  }, [kids, passageMarkdown, showsChoices, choiceList, prompt]);
   const [typedPassage, setTypedPassage] = useState<string>();
   const instantText = kids || reducedMotion;
   const textRevealed = instantText || typedPassage === passageKey;

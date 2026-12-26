@@ -41,10 +41,11 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   answers, accounts, child identifiers and analytics are not stored or collected. Reading-setting
   changes made in Kids' Adventures apply for the visit and are not saved. There is no backend.
   **Read-aloud** 🔊 buttons read the story and its choices, clues, the word being built and math
-  problems when a child taps them. They use the browser's built-in speech with an on-device English
-  voice only, so no text is sent online and nothing extra is stored. They follow the Sound on/off
-  setting and are hidden when sound is off or the browser has no on-device voice; the kids shelf
-  tells a grown-up which applies.
+  problems when a child taps them. They use the browser's built-in speech with on-device voices
+  only: an English voice for the story, and a voice for the reader's language for the words around
+  it, or English where the device has none. No text is sent online and nothing extra is stored.
+  They follow the Sound on/off setting and are hidden when sound is off or the browser has no
+  on-device English voice; the kids shelf tells a grown-up which applies.
   See the [Kids' Adventures roadmap](https://github.com/wintermuted/litrpg-cyoa/blob/5649874ab4b509dd607f3bf0d4b45b323a74e058/docs/kids-roadmap.md).
 - **Reading settings** for app-wide text size, line spacing, light/dark/sepia themes and reduced
   motion, and the language once more than one ships. Theme and motion follow your system preference by default and update when it changes.
@@ -250,13 +251,20 @@ messages and errors are message keys with parameters (`EngineMessage` in
 type check fails if the catalog is missing one. Saves from before this change keep their English
 combat log lines, which show as they are.
 
-**Stories stay English.** Books, campaigns, the bestiary and read-aloud are content, not interface,
+**Stories stay English.** Books, campaigns and the bestiary are content, not interface,
 and aren't translated. Passage text, choices, names of characters, enemies, items and skills, and
 other text from `books/` and `campaigns/` render inside `lang="en" dir="ltr" translate="no"`, so a
 screen reader pronounces them as English, they read left to right with their punctuation at the
 end inside a right-to-left page, and browser translation leaves them alone in any interface
 language. Mark them by spreading `CONTENT_ATTRIBUTES` from `apps/reader/src/ui/content.tsx` onto the
 element, or with its `CONTENT` span for a `<content>` tag in a catalog entry.
+
+**Read-aloud.** Kids' read-aloud says book text in English and its own words, such as "You can
+choose:", the clue leads and the math problems, in the reader's language. Each run is a separate
+utterance whose `lang` is its language, with an on-device voice for it: `en` for book text, and the
+reader's language for catalog text. `useSpeechPrompt()` in `apps/reader/src/ui/ReadAloud.tsx`
+takes the catalog text, says any `<content>` in it as English, and keeps an English copy for a
+device with no voice for the reader's language. A string passed to read-aloud is book text.
 
 **Language.** The reader picks a language from `?lng=` in the URL, then a saved choice under the
 `litrpg-cyoa:language` localStorage key, then the browser's languages, and falls back to English.
@@ -344,7 +352,8 @@ the language picker in Reading settings appears in production, listing it.
 - The practice character in Battler and its items, the default player name and the rooms,
   choices and names Delve generates are content, like a book's text: they stay English in every
   language and are marked `lang="en"`.
-- Read-aloud speaks the story and its own prompts in English in every language.
+- Read-aloud never uses a network voice, so on a device without an on-device voice for the
+  reader's language it says its own words in English.
 - Pseudo-locale checks cover only the states the tests open, in Chromium at a desktop size.
 
 ## Layout

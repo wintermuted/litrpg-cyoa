@@ -6,7 +6,7 @@ export const sourceLanguage = 'en';
 /**
  * The catalogs for every language the reader ships, keyed by BCP 47 language tag. To add a
  * language, add its catalog here; the language picker in Reading settings then lists it. Stories
- * in `books/` and read-aloud stay English in every language. The build reads this too, to give
+ * in `books/` stay English, even read aloud, in every language. The build reads this too, to give
  * each language its own page metadata and web manifest, so this module mustn't depend on the
  * browser or the Vite environment.
  */
