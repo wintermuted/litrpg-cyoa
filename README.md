@@ -224,7 +224,7 @@ previously registered production workers on the same origin can still control th
 
 ## Accessibility
 
-The reader aims to meet [WCAG 2.2](https://www.w3.org/TR/WCAG22/) Level AA, following the wintermuted accessibility standard (ccessibility/STANDARD.md in [wintermuted/corpo](https://github.com/wintermuted/corpo)). The [accessibility statement](docs/accessibility.md) says what's checked, what isn't, what doesn't work yet and how to report a barrier, and how to run the checks.
+The reader aims to meet [WCAG 2.2](https://www.w3.org/TR/WCAG22/) Level AA, following the wintermuted accessibility standard (`accessibility/STANDARD.md` in [wintermuted/corpo](https://github.com/wintermuted/corpo)). The [accessibility statement](docs/accessibility.md) says what's checked, what isn't, what doesn't work yet and how to report a barrier, and how to run the checks.
 
 ## Internationalization
 
