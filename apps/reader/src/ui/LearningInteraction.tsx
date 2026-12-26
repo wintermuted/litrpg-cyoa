@@ -1,19 +1,14 @@
 import { useEffect, useId, useRef } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { getLearningFeedback, type BookDef, type GameState } from '@litrpg-cyoa/engine';
+import type { Speech, TranslatedSpeech } from '../audio/speech';
 import { CountAnswer } from './CountAnswer';
-import { ReadAloudButton } from './ReadAloud';
+import { bookSpeech, ReadAloudButton, useSpeechPrompt } from './ReadAloud';
 import { SpellTiles } from './SpellTiles';
 import { useFormatters } from '../i18n/formatters';
 import { CONTENT, CONTENT_ATTRIBUTES } from './content';
 
-/**
- * The English words read aloud before each clue, by wrong attempt. Read-aloud uses an English
- * voice, so it speaks English whatever language the reader shows.
- */
-const SPOKEN_HINT_LEADS = ['Good try! Here’s a clue:', 'You’re getting closer! Another clue:'];
-
-/** The catalog keys of the words shown before each clue, by wrong attempt. */
+/** The catalog keys of the words shown and read aloud before each clue, by wrong attempt. */
 const HINT_LEADS = ['reader.learning.firstHint', 'reader.learning.laterHint'] as const;
 
 /** The decorative icon before a clue. */
@@ -26,8 +21,8 @@ const REVEAL_ICON = '✨';
  * answering a counting sum. Shows a clue after a wrong answer and, once the answer is revealed,
  * the worked solution and the shared continuation. Retries happen in place. Key it by passage
  * so a new interaction starts with empty answers. Renders nothing when the scene has no
- * learning interaction. Clues, words and read-aloud are the book's English; the labels around
- * them follow the reader's language.
+ * learning interaction. Clues and words are the book's English, read aloud in English; the labels
+ * and read-aloud words around them follow the reader's language.
  */
 export function LearningInteraction({
   book,
@@ -46,6 +41,7 @@ export function LearningInteraction({
 }) {
   const { t } = useTranslation();
   const formatters = useFormatters();
+  const prompt = useSpeechPrompt();
   const learning = state.scene.learning;
   const heading = useId();
   const continueButton = useRef<HTMLButtonElement>(null);
@@ -81,17 +77,35 @@ export function LearningInteraction({
     ));
   const hintIndex =
     feedback?.kind === 'hint' ? Math.min(learning.attempts, HINT_LEADS.length) - 1 : undefined;
-  const hintLead = hintIndex === undefined ? undefined : t(HINT_LEADS[hintIndex]);
-  const spokenFeedback =
-    feedback?.kind === 'hint' && hintIndex !== undefined
-      ? `${SPOKEN_HINT_LEADS[hintIndex]} ${feedback.text}`
-      : reveal
-        ? `Let’s solve it together. ${reveal.text} ${
-            learning.kind === 'spell'
-              ? `The word is ${reveal.solution}.`
-              : `${learning.left} ${learning.operator === '+' ? 'plus' : 'minus'} ${learning.right} equals ${reveal.solution}.`
-          }`
-        : '';
+  const hintLeadKey = hintIndex === undefined ? undefined : HINT_LEADS[hintIndex];
+  const hintLead = hintLeadKey && t(hintLeadKey);
+  let spokenSolution: TranslatedSpeech | undefined;
+  if (reveal) {
+    if (learning.kind === 'spell') {
+      const word = String(reveal.solution);
+      spokenSolution = prompt((t) => t('reader.learning.wordIs', { word }));
+    } else {
+      const { operator, left, right } = learning;
+      const answer = Number(reveal.solution);
+      spokenSolution = prompt((t, format) =>
+        t(operator === '+' ? 'reader.readAloud.answerPlus' : 'reader.readAloud.answerMinus', {
+          left: format.number(left),
+          right: format.number(right),
+          answer: format.number(answer),
+        }),
+      );
+    }
+  }
+  const spokenFeedback: Speech | undefined =
+    feedback?.kind === 'hint' && hintLeadKey
+      ? [prompt((t) => t(hintLeadKey)), bookSpeech(feedback.text)]
+      : reveal && spokenSolution
+        ? [
+            prompt((t) => t('reader.learning.solveTogether')),
+            bookSpeech(reveal.text),
+            spokenSolution,
+          ]
+        : undefined;
   return (
     <section className="learning" aria-labelledby={heading}>
       <h2 id={heading}>

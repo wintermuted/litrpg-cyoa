@@ -1,6 +1,6 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ReadAloudButton, isReadAloud } from './ReadAloud';
+import { ReadAloudButton, isReadAloud, useSpeechPrompt } from './ReadAloud';
 import { useFormatters } from '../i18n/formatters';
 
 /** Props for {@link CountAnswer}. */
@@ -102,7 +102,7 @@ function ObjectGroup({
 
 /**
  * Shows groups of objects to count and lets the user enter the answer on a large number pad or
- * by typing it. Numbers show in the reader's language; the object names and read-aloud stay
+ * by typing it. Numbers and read-aloud follow the reader's language; the object names stay
  * English.
  */
 export function CountAnswer({
@@ -116,12 +116,12 @@ export function CountAnswer({
 }: CountAnswerProps) {
   const { t } = useTranslation();
   const formatters = useFormatters();
+  const prompt = useSpeechPrompt();
   const [entry, setEntry] = useState('');
   const instructions = useId();
   const shown = solution !== undefined;
   const digits = String(max).length;
   const icon = objectIcon(objects);
-  const word = operator === '+' ? 'plus' : 'minus';
 
   const add = (digit: string) => {
     if (shown) return;
@@ -151,13 +151,23 @@ export function CountAnswer({
   const answer = shown ? String(solution) : entry;
   const number = (value: number) => formatters.number(value, { useGrouping: false });
   const terms = { left: number(left), right: number(right) };
-  const problem =
-    operator === '+'
-      ? `${left} ${objects}, and ${right} more ${objects}.`
-      : `${left} ${objects}, with ${right} taken away.`;
-  const spoken = shown
-    ? `${left} ${word} ${right} equals ${solution}.`
-    : `${problem} ${left} ${word} ${right} equals what?`;
+  const spoken = prompt((t, format) => {
+    const values = {
+      left: format.number(left, { useGrouping: false }),
+      right: format.number(right, { useGrouping: false }),
+    };
+    if (solution !== undefined) {
+      const sum = { ...values, answer: format.number(solution, { useGrouping: false }) };
+      return t(
+        operator === '+' ? 'reader.readAloud.answerPlus' : 'reader.readAloud.answerMinus',
+        sum,
+      );
+    }
+    return t(operator === '+' ? 'reader.readAloud.problemPlus' : 'reader.readAloud.problemMinus', {
+      ...values,
+      objects,
+    });
+  });
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- The number pad's buttons are the controls; the group only adds typing shortcuts for them.
     <div
@@ -211,7 +221,7 @@ export function CountAnswer({
         </output>
       </p>
       <div className="learning-actions">
-        <ReadAloudButton text={spoken}>
+        <ReadAloudButton text={[spoken]}>
           {shown ? t('reader.count.hearAnswer') : t('reader.count.hearProblem')}
         </ReadAloudButton>
       </div>

@@ -129,6 +129,14 @@ export default {
       'Read-aloud is off because sound is turned off. A grown-up can turn on Sound from the main library.',
     unsupported:
       'This browser has no built-in voice for reading aloud. The stories still work without it.',
+    choices: 'You can choose:',
+    or: 'Or,',
+    problemPlus:
+      '{{left}} {{objects}}, and {{right}} more {{objects}}. {{left}} plus {{right}} equals what?',
+    problemMinus:
+      '{{left}} {{objects}}, with {{right}} taken away. {{left}} minus {{right}} equals what?',
+    answerPlus: '{{left}} plus {{right}} equals {{answer}}.',
+    answerMinus: '{{left}} minus {{right}} equals {{answer}}.',
   },
   learning: {
     spellHeading: 'Build the word',
