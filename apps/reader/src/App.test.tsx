@@ -3,6 +3,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import statementText from '../../../docs/accessibility.md?raw';
 import { App } from './App';
 import { sourcePage } from './build/localizedMetadata';
 import { KIDS_SKILL_LEVEL_KEY } from './ui/kidsSettings';
@@ -119,6 +120,21 @@ describe("Kids' Adventures", () => {
     expect(container.textContent).not.toContain('Long Trail');
     navigate(container.querySelector('nav a[href="#/"]'));
     expect(shelfLink()?.hasAttribute('aria-current')).toBe(false);
+  });
+
+  it("links the English accessibility statement from the footer, in Kids' Adventures too", () => {
+    const statement = () =>
+      Array.from(container.querySelectorAll<HTMLAnchorElement>('footer a')).find(
+        (link) => link.textContent === 'Accessibility',
+      );
+    for (const shelf of [null, shelfLink()]) {
+      if (shelf) navigate(shelf);
+      expect(statement()?.getAttribute('href')).toBe(
+        'https://github.com/wintermuted/litrpg-cyoa/blob/main/docs/accessibility.md',
+      );
+      expect(statement()?.getAttribute('hreflang')).toBe('en');
+    }
+    expect(statementText).toMatch(/^# Accessibility statement for Lit RPG Adventures$/m);
   });
 
   it('keeps the entry page title on the library, including after reading a book', () => {

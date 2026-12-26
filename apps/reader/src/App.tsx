@@ -38,6 +38,9 @@ const generalCampaigns = campaigns.filter(
 /** The decorative icon before the reader's name in the top bar. */
 const BRAND_ICON = '📖';
 
+/** The accessibility statement on GitHub, which the footer links to as "Accessibility". */
+const STATEMENT_URL = 'https://github.com/wintermuted/litrpg-cyoa/blob/main/docs/accessibility.md';
+
 /**
  * Returns the current URL hash, updating on `hashchange`.
  *
@@ -279,6 +282,10 @@ export function App() {
           {!inKids && (
             <SoundSettings settings={sound.settings} error={sound.error} onChange={changeSound} />
           )}
+          {/* The statement is an English document on GitHub, whatever the app's language. */}
+          <a className="footer-link" href={STATEMENT_URL} hrefLang="en">
+            {t('app.footer.accessibility')}
+          </a>
         </footer>
       )}
     </div>

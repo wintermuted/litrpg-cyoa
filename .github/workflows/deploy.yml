@@ -8,8 +8,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # Cancel superseded pull request runs only, so pushes to main (and their Pages deploys) always
 # finish and pull requests never show a cancelled check.
@@ -18,17 +16,12 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Checks the code and builds the site for GitHub Pages. The `site` job adds the WCAG checks badge
+  # to the build and the `deploy` job publishes it, so the badge always describes the site that's live.
   build:
     runs-on: ubuntu-latest
-    # The a11y check starts Chromium, so a stalled step can't hold the job for GitHub's 6-hour default.
+    # A stalled step can't hold the job for GitHub's 6-hour default.
     timeout-minutes: 30
-    # The lockfile's Playwright image already has Chromium and its system libraries, so the job never
-    # installs them through apt, which has stalled on slow mirrors until the job limit. Running as the
-    # runner's user keeps the checkout and npm cache owned by it. Update the tag with the lockfile;
-    # tools/playwright-image.test.mjs fails until they match.
-    container:
-      image: mcr.microsoft.com/playwright:v1.66.0-noble
-      options: --user 1001 --ipc=host
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,12 +41,51 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - run: node tools/playwright-image.mjs
-      - run: npx nx run reader:a11y
-      - uses: actions/upload-pages-artifact@v3
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      - uses: actions/upload-artifact@v4
         with:
+          name: site-build
           path: dist/apps/reader
+          retention-days: 7
+
+  # Runs the page scans in a job of their own, so the site still deploys, with a failing badge,
+  # when they fail.
+  accessibility:
+    runs-on: ubuntu-latest
+    # The page scans start Chromium, so a stalled step can't hold the job for GitHub's 6-hour default.
+    timeout-minutes: 30
+    # The lockfile's Playwright image already has Chromium and its system libraries, so the job never
+    # installs them through apt, which has stalled on slow mirrors until the job limit. Running as the
+    # runner's user keeps the checkout and npm cache owned by it. Update the tag with the lockfile;
+    # tools/playwright-image.test.mjs fails until they match.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      options: --user 1001 --ipc=host
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: node tools/playwright-image.mjs
+      # Built first, so the scans step below runs nothing but the scans.
+      - run: npx nx run reader:build
+      - name: Scan the reader's screens with axe
+        id: page-scans
+        run: npx nx run reader:a11y
+      # Fails the job when the badge says failing, even for a scan Playwright passes after a retry.
+      - name: Write the WCAG checks badge
+        if: ${{ !cancelled() }}
+        run: >-
+          node tools/a11y-badge.mjs --report apps/reader/a11y-report.json
+          --outcome '${{ steps.page-scans.outcome }}' --out badge/accessibility.json --exit-code
+      - name: Keep the badge for the site
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: wcag-checks-badge
+          path: badge/accessibility.json
+          retention-days: 7
 
   pseudo-locales:
     runs-on: ubuntu-latest
@@ -73,15 +105,83 @@ jobs:
       - name: Check every page in the en-XA and en-Arab pseudo-locales
         run: npx nx run reader:pseudo-locale
 
-  deploy:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: build
+  # Puts the WCAG checks badge in the built site and keeps it as the Pages artifact. It runs on pull
+  # requests too, so the failing path can be checked, and when the scans failed, so the site deploys
+  # with a failing badge. Without the badge, it writes `failing · no scans ran`.
+  site:
+    needs: [build, accessibility]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the site
+        uses: actions/download-artifact@v4
+        with:
+          name: site-build
+          path: site
+      - name: Download the WCAG checks badge
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: wcag-checks-badge
+          path: badge
+      - name: Put the badge in the site
+        run: |
+          mkdir -p site/badges
+          if [ -f badge/accessibility.json ]; then
+            cp badge/accessibility.json site/badges/accessibility.json
+          else
+            node tools/a11y-badge.mjs --report no-scans-ran.json --out site/badges/accessibility.json
+          fi
+          cat site/badges/accessibility.json
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  # Publishes the site from pushes to main only. Deploys queue in order, and each skips itself when
+  # its commit is no longer main's head or its run has a later attempt. To deploy again, re-run the
+  # latest run on main.
+  deploy:
+    needs: site
+    if: ${{ !cancelled() && needs.site.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+      queue: max
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Check this is main's head and the run's latest attempt
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          SHA: ${{ github.sha }}
+        run: |
+          head="$(gh api "repos/$REPO/commits/main" --jq .sha)"
+          attempt="$(gh run view "$RUN_ID" --repo "$REPO" --json attempt --jq .attempt)"
+          if [ "$head" != "$SHA" ]; then
+            echo "::notice::Not deploying: main is now at $head."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          elif [ "$attempt" != "$RUN_ATTEMPT" ]; then
+            echo "::notice::Not deploying: attempt $attempt of this run replaces attempt $RUN_ATTEMPT."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
       - id: deployment
+        if: steps.current.outputs.current == 'true'
         uses: actions/deploy-pages@v4
 
   # The one check the default branch requires. List every other job in `needs`; a skipped job,
@@ -90,7 +190,7 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [build, pseudo-locales, deploy]
+    needs: [build, accessibility, pseudo-locales, site, deploy]
     runs-on: ubuntu-latest
     steps:
       - name: Require every job to succeed or be skipped

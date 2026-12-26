@@ -1,5 +1,8 @@
 # Lit RPG Adventures
 
+[![WCAG 2.2 AA checks](https://img.shields.io/endpoint?url=https%3A%2F%2Fwintermuted.github.io%2Flitrpg-cyoa%2Fbadges%2Faccessibility.json)](docs/accessibility.md)
+[![Manual accessibility check: not yet](https://img.shields.io/badge/manual_check-not_yet-6e7781)](docs/accessibility.md#manual-checks)
+
 A static website for writing and playing lightweight lit-RPG choose-your-own-adventure books. You write each book as Markdown and YAML files, and readers play it in the browser. Their character sheet tracks stats and inventory, and dice decide the skill checks.
 
 **Play:** https://wintermuted.github.io/litrpg-cyoa/
@@ -199,11 +202,11 @@ npm run dev
 | `npm run format` / `npm run format:check` | Apply / check Oxfmt formatting. Book sources in `books/` are excluded.              |
 
 The npm commands run Nx targets. To run one project, use `npx nx run engine:test` or `npx nx run reader:test`.
-Every pull request and every push to `main` checks formatting, then runs lint (Oxlint and Stylelint), type-check, tests, the build, the accessibility checks and the pseudo-locale checks (see `.github/workflows/deploy.yml`). Pushes to `main` then deploy the reader to GitHub Pages.
+Every pull request and every push to `main` checks formatting, then runs lint (Oxlint and Stylelint), type-check, tests, the build, the accessibility checks and the pseudo-locale checks (see `.github/workflows/deploy.yml`). Pushes to `main` then deploy the reader to GitHub Pages, with the WCAG checks badge from the accessibility checks; see the [accessibility statement](docs/accessibility.md#the-checks-badge).
 
 CI follows the wintermuted [green builds standard](https://github.com/wintermuted/corpo/blob/main/docs/adr/0003-keep-pull-requests-and-default-branches-green.md). Its last job, `CI`, needs every other job and fails unless each one succeeded or was skipped, so it's the one check the default branch requires. Keep it running on every pull request: don't add a workflow-level `paths` filter, and add every new job to its `needs`.
 
-The `build` and `pseudo-locales` jobs start Chromium, so they run in the `mcr.microsoft.com/playwright` image that matches the lockfile's Playwright version. It already has Chromium and its system libraries, so CI never installs them through apt, which has stalled on slow mirrors. Each job has a `timeout-minutes` and checks that its image has the lockfile's Chromium before using it. A pull request that updates Playwright in `package-lock.json` must update the image tag in `.github/workflows/deploy.yml` too; `tools/playwright-image.test.mjs` fails until they match.
+The `accessibility` and `pseudo-locales` jobs start Chromium, so they run in the `mcr.microsoft.com/playwright` image that matches the lockfile's Playwright version. It already has Chromium and its system libraries, so CI never installs them through apt, which has stalled on slow mirrors. Each job has a `timeout-minutes` and checks that its image has the lockfile's Chromium before using it. A pull request that updates Playwright in `package-lock.json` must update the image tag in `.github/workflows/deploy.yml` too; `tools/playwright-image.test.mjs` fails until they match.
 
 The production build generates a manifest and a prompt-based Workbox service worker with
 `vite-plugin-pwa`. Relative manifest URLs and worker scope support the GitHub Pages subpath
@@ -221,75 +224,7 @@ previously registered production workers on the same origin can still control th
 
 ## Accessibility
 
-The reader aims for WCAG 2.2 Level AA, following the
-[wintermuted accessibility standard](https://github.com/wintermuted/corpo/blob/main/accessibility/STANDARD.md).
-Two automated checks enforce it, and CI runs both on every pull request.
-
-**Lint.** `npm run lint` runs Oxlint with the standard's 27 jsx-a11y rules from
-`.oxlintrc.a11y.json`. That file is a copy of the one in corpo: keep it identical and put
-repo-specific options in `.oxlintrc.json`. There, `control-has-associated-label` looks four
-levels deep, so a link card named by its heading passes.
-
-The repo's `correctness` category also turns on other jsx-a11y rules. They aren't part of the
-standard, which says to fix them or turn them off
-([Adopting the standard](https://github.com/wintermuted/corpo/blob/main/accessibility/STANDARD.md#adopting-the-standard)):
-
-- `prefer-tag-over-role` is off. It asks for a native element in place of each ARIA role, but
-  most roles here are deliberate: screen readers announce `role="status"` more consistently than
-  `<output>`, and no native element fits an emoji group (`role="img"`), a node in the SVG story
-  map (`role="button"`) or the health bar (`role="progressbar"`). The Saves dialog should become
-  a native `<dialog>`, which [#150](https://github.com/wintermuted/litrpg-cyoa/issues/150)
-  tracks.
-- `no-noninteractive-tabindex` also allows a labelled `role="region"`, so a scrollable area can
-  take keyboard focus.
-- A few lines turn off `no-noninteractive-tabindex` or `no-noninteractive-element-interactions`
-  with a reason next to them: the focusable scrolling combat log, typing shortcuts on a group of
-  buttons, and drop targets that also have a button.
-
-None of these is an [exclusion](https://github.com/wintermuted/corpo/blob/main/accessibility/STANDARD.md#exclusions):
-no standard rule or axe rule is turned off, and each pattern stays usable by keyboard and screen
-reader.
-
-**Pages.** `npm run test:a11y` builds the reader, serves the build with `vite preview` and runs
-[axe](https://github.com/dequelabs/axe-core) through Playwright in Chromium, with the WCAG 2.0,
-2.1 and 2.2 A and AA rules. Any violation fails. The reader has no accounts, so every screen is
-public; the checks cover the library, Reading and Sound settings, a book's origin picker, story,
-equipped gear and Saves dialog, a missing book, a campaign and its adventure, Battler, a practice
-fight and its log, Delve and Daily Delve, the `?debug` Balance lab and enemy editor, and the credits
-page. Kids'
-Adventures is checked too: its shelf, a kids' book, and its spelling and counting puzzles. Each
-screen is checked in the light, dark and sepia themes, with reduced motion on. Two keyboard checks
-run too: the Saves dialog keeps focus while it's open, and the combat log closes when focus leaves
-it, so it never covers the focused control. To run the checks locally:
-
-```
-npx playwright install chromium
-npm run test:a11y
-```
-
-Each failure lists the axe rule, its impact and the selectors of the failing elements. Each screen
-also checks that every text field, select and text area has a border with at least 3:1 contrast
-against what's behind it (WCAG 1.4.11), which axe doesn't check. To add a screen, add it to
-`SCREENS` in `apps/reader/e2e/screens.ts`; the pseudo-locale checks use the same list.
-
-**Built in.** Kids' Adventures was designed for screen readers, keyboards, reduced motion and
-contrast ([#99](https://github.com/wintermuted/litrpg-cyoa/issues/99)): its letter tiles and
-number pad have labels, live feedback and typing shortcuts, and read-aloud reads the story on
-request. The Motion reading setting follows the system's reduced-motion preference by default.
-Reduced motion turns off animations, transitions, smooth scrolling and combat effects.
-
-**Not covered.** Automated checks find only some barriers, and axe sees only the states the
-tests open. They don't check keyboard-only use, focus order, screen reader output, 200% zoom,
-320px reflow, the text size and line spacing settings, full motion, read-aloud, or other states
-such as a fight in a story, dice rolls, level-ups, fight results and puzzle feedback. There is
-no Storybook, so there are no component-level checks, and the checks run only in Chromium at a
-desktop size. Check these by hand before a public release.
-
-**Known gaps.**
-
-- The Saves dialog is marked as modal, but opening it doesn't move focus into it, Tab can leave
-  it, and closing it doesn't return focus to the Saves button
-  ([#150](https://github.com/wintermuted/litrpg-cyoa/issues/150)).
+The reader aims to meet [WCAG 2.2](https://www.w3.org/TR/WCAG22/) Level AA, following the wintermuted accessibility standard (ccessibility/STANDARD.md in [wintermuted/corpo](https://github.com/wintermuted/corpo)). The [accessibility statement](docs/accessibility.md) says what's checked, what isn't, what doesn't work yet and how to report a barrier, and how to run the checks.
 
 ## Internationalization
 

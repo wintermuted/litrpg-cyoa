@@ -19,6 +19,10 @@ export default {
     battler: 'Battler',
     credits: 'Credits',
   },
+  footer: {
+    /** The link to the accessibility statement, an English page on GitHub. */
+    accessibility: 'Accessibility',
+  },
   notFound: {
     campaign: 'Campaign not found',
     book: 'Book not found',

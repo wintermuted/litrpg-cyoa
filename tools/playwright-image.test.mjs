@@ -32,7 +32,7 @@ test("every Playwright image in the workflows is the lockfile's version", () => 
 });
 
 test('the browser jobs run Chromium from the image, with a time limit', () => {
-  for (const id of ['build', 'pseudo-locales']) {
+  for (const id of ['accessibility', 'pseudo-locales']) {
     const text = job(id);
     assert.ok(
       text.includes(
