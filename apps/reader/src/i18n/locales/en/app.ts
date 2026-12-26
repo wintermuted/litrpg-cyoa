@@ -33,6 +33,7 @@ export default {
   },
   readingSettings: {
     title: 'Reading settings',
+    language: 'Language',
     textSize: {
       label: 'Text size',
       standard: 'Standard',
