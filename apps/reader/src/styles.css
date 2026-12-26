@@ -304,6 +304,11 @@ button.ghost,
   font-weight: 600;
 }
 
+/* With no status to cut short, a long title wraps instead of running under the next button. */
+.footer-trigger-title:has(+ .footer-trigger-icon) {
+  flex-shrink: 1;
+}
+
 .footer-trigger-status {
   min-width: 0;
   overflow: hidden;
@@ -320,6 +325,25 @@ button.ghost,
 
 .footer-trigger:has(+ :popover-open) .footer-trigger-icon {
   transform: rotate(180deg);
+}
+
+/* The accessibility statement, after the settings buttons. */
+.footer-link {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  color: var(--wm-color-text-muted);
+  background: var(--wm-color-surface-solid);
+  font-size: 0.875rem;
+}
+
+.footer-link:hover {
+  background: var(--wm-color-bg);
+}
+
+.footer-link:focus-visible {
+  outline-offset: -2px;
 }
 
 /* Large panels that open above the footer. */
@@ -360,7 +384,17 @@ button.ghost,
 }
 
 @media (max-width: 40rem) {
+  /* The link moves to a slim row of its own when it and the buttons don't fit in one. The buttons'
+     large flex-grow gives them the spare width in a shared row. */
+  .app-footer {
+    flex-wrap: wrap;
+  }
+  .footer-link {
+    flex: 1 0 auto;
+    padding: 0.25rem 0.75rem;
+  }
   .footer-trigger {
+    flex: 1000 1 6.5rem;
     flex-direction: column;
     align-items: flex-start;
     gap: 0.1rem;
@@ -374,10 +408,23 @@ button.ghost,
     display: none;
   }
   .footer-popover {
-    inset: auto 0 5rem;
+    inset: auto 0 6.9rem;
     width: calc(100vw - 1rem);
     max-height: calc(100dvh - 10rem);
     padding: 1rem;
+  }
+}
+
+/* A small, short window, such as a desktop one at 400% zoom, needs its height for the page. */
+@media (max-width: 24rem) and (max-height: 30rem) {
+  .footer-trigger {
+    flex-basis: 4.5rem;
+    padding: 0.25rem 0.4rem;
+    font-size: 0.8rem;
+  }
+  .footer-link {
+    padding: 0.25rem 0.4rem;
+    font-size: 0.8rem;
   }
 }
 

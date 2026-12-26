@@ -7,7 +7,10 @@ export default defineConfig({
   // The pseudo-locale pass has its own configuration, which serves an `e2e` mode build.
   testMatch: 'a11y.spec.ts',
   forbidOnly: !!process.env.CI,
-  reporter: process.env.CI ? [['list'], ['github']] : 'list',
+  // In CI, the JSON report is what tools/a11y-badge.mjs reads to write the WCAG checks badge.
+  reporter: process.env.CI
+    ? [['list'], ['github'], ['json', { outputFile: 'a11y-report.json' }]]
+    : 'list',
   use: {
     ...devices['Desktop Chrome'],
     baseURL: `http://localhost:${PORT}/`,

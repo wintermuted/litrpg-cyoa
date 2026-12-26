@@ -1,6 +1,7 @@
 # 0003: Host a static reader with browser-only player data
 
 - Status: Accepted
+- Status note: Since [#178](https://github.com/wintermuted/litrpg-cyoa/issues/178), the workflow's `site` job adds the WCAG checks badge, `badges/accessibility.json`, to the build and uploads the Pages artifact on pull requests too. Only a push to `main` deploys it, in the `deploy` job, which skips itself when its commit is no longer `main`'s head or its run has a later attempt; a manual run doesn't deploy. The site is still static, and player data still stays in the browser.
 - Date: 2026-12-21
 - Supersedes: None
 - Superseded by: None
