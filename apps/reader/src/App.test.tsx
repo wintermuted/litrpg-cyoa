@@ -276,6 +276,24 @@ describe("Kids' Adventures", () => {
     ).toEqual([KIDS_SKILL_LEVEL_KEY, progressKey].sort());
   });
 
+  it('names the level in use, from the catalog, when the saved level is damaged', () => {
+    const key = 'library.skillLevel.options.level-1';
+    const label = i18n.t(key);
+    i18n.addResource('en', 'translation', key, 'First steps');
+    try {
+      localStorage.setItem(KIDS_SKILL_LEVEL_KEY, 'level-9');
+      act(() => root.unmount());
+      root = createRoot(container);
+      act(() => root.render(<App />));
+      navigate(shelfLink());
+      expect(container.querySelector('main .notice[role="status"]')?.textContent).toBe(
+        'The saved skill level is damaged. Using First steps.',
+      );
+    } finally {
+      i18n.addResource('en', 'translation', key, label);
+    }
+  });
+
   it('lets kids try again in place and keep exploring after a demonstration', () => {
     navigate(shelfLink());
     navigate(bookLink());

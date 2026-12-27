@@ -18,8 +18,8 @@ export default {
       'level-1': 'Level 1',
       'level-2': 'Level 2',
     },
-    damaged: 'The saved skill level is damaged. Using Level 1.',
-    unavailable: 'Browser storage is unavailable. Using Level 1 for this visit.',
+    damaged: 'The saved skill level is damaged. Using {{level}}.',
+    unavailable: 'Browser storage is unavailable. Using {{level}} for this visit.',
     saveError: 'Could not save the skill level. This choice applies for this visit only.',
   },
   continue: {

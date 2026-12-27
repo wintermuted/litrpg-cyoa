@@ -78,9 +78,11 @@ export function PlaytestPanel({
   const combat = state.combat;
   const enemy = book.enemies.find((entry) => entry.id === combat?.enemy);
   const changeXp = (value: number) => {
+    setXp(value);
+    // An empty or partly typed field isn't an XP total yet, so it leaves the level and points.
+    if (!Number.isSafeInteger(value) || value < 0) return;
     const nextLevel =
       book.leveling?.thresholds.filter((threshold) => value >= threshold).length ?? 1;
-    setXp(value);
     setLevel(nextLevel);
     setPoints(Math.max(0, points + (nextLevel - level) * (book.leveling?.pointsPerLevel ?? 0)));
   };

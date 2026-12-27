@@ -14,7 +14,10 @@ export const KIDS_SKILL_LEVEL_OPTIONS: {
   { value: 'level-2', label: 'library.skillLevel.options.level-2' },
 ];
 
-/** The catalog key of a message about a kids' skill level that couldn't be loaded or saved. */
+/**
+ * The catalog key of a message about a kids' skill level that couldn't be loaded or saved. The
+ * damaged and unavailable messages name the level in use, passed as `level`.
+ */
 export type KidsSkillLevelError =
   | 'library.skillLevel.damaged'
   | 'library.skillLevel.unavailable'

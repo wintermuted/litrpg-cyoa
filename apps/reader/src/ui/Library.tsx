@@ -295,7 +295,7 @@ export function Library({
           <p>{t('library.skillLevel.note')}</p>
           {skillLevelError && (
             <p className="notice" role="status">
-              {t(skillLevelError)}
+              {t(skillLevelError, { level: t(`library.skillLevel.options.${skillLevel}`) })}
             </p>
           )}
         </section>

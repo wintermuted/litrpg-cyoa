@@ -31,8 +31,9 @@ describe('kids skill level', () => {
       setItem,
     });
     const damaged = readKidsSkillLevel();
+    const level = i18n.t(`library.skillLevel.options.${DEFAULT_KIDS_SKILL_LEVEL}`);
     expect(damaged.skillLevel).toBe(DEFAULT_KIDS_SKILL_LEVEL);
-    expect(i18n.t(damaged.error!)).toContain('damaged');
+    expect(i18n.t(damaged.error!, { level })).toContain('damaged');
     expect(setItem).not.toHaveBeenCalled();
 
     vi.stubGlobal('localStorage', {
@@ -43,7 +44,7 @@ describe('kids skill level', () => {
         throw new Error('Blocked');
       },
     });
-    expect(i18n.t(readKidsSkillLevel().error!)).toContain('unavailable');
-    expect(i18n.t(writeKidsSkillLevel('level-2')!)).toContain('this visit only');
+    expect(i18n.t(readKidsSkillLevel().error!, { level })).toContain('unavailable');
+    expect(i18n.t(writeKidsSkillLevel('level-2')!, { level })).toContain('this visit only');
   });
 });
