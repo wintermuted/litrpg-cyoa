@@ -53,8 +53,8 @@ describe('story flags', () => {
         expect(code.getAttribute('translate')).toBe('no');
       }
       expect(root.querySelector('.muted code')?.textContent).toBe(
-        // The pseudo-locales wrap each interpolated value in isolates, U+2068 and U+2069.
-        locale === 'en' ? 'start' : '\u2068start\u2069',
+        // The pseudo-locales mark each interpolated value with tag characters, U+E007B and U+E007D.
+        locale === 'en' ? 'start' : '\u{E007B}start\u{E007D}',
       );
       expect(values.bribed?.textContent).toBe(i18n.t('character.sheet.flags.true'));
       expect(values.soaked?.textContent).toBe(i18n.t('character.sheet.flags.false'));

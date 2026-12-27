@@ -13,8 +13,9 @@ export type ReaderLanguage = SupportedLanguage | PseudoLocale;
 /** Whether this build includes the pseudo-locales: development, test and `--mode e2e` builds. */
 const pseudoLocales = import.meta.env.MODE !== 'production';
 
-// The pseudo-locales format dates and numbers unlike US English, such as `20.12.2026` and
-// `1’234.5`, so a value hard-coded to `en-US` stands out. Installed before anything formats.
+// The pseudo-locales format dates and numbers unlike US English, such as `20.12.2026`, and
+// `1’234.5` in `en-XA` or `1 234.5` in `en-Arab`, so a value hard-coded to `en-US` stands out.
+// Installed before anything formats.
 if (pseudoLocales) installPseudoFormats();
 
 /**

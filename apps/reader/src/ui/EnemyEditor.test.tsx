@@ -79,7 +79,7 @@ it.each(['en-XA', 'en-Arab'])(
       expect(problem?.textContent).not.toContain('must be a positive whole number');
       const written = Array.from(
         problem?.querySelectorAll('[lang="en"][dir="ltr"][translate="no"]') ?? [],
-        (span) => span.textContent?.replace(/[\u2068\u2069]/g, ''),
+        (span) => span.textContent?.replace(/[\u{E007B}\u{E007D}]/gu, ''),
       );
       expect(written).toEqual(['new_enemy', 'hp']);
     } finally {

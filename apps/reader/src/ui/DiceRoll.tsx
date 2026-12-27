@@ -36,11 +36,15 @@ export function DiceRoll({ roll }: { roll: RollResult }) {
         {roll.left !== undefined && (
           <span>
             <DirectionGlyph />{' '}
-            {t('character.dice.comparison', {
-              left: number(roll.left),
-              op: roll.op ?? '',
-              right: roll.right !== undefined ? number(roll.right) : '',
-            })}
+            {/* The comparison is the check's expression worked out, so it reads left to right like the
+                expression in every language, rather than as a right-to-left formula. */}
+            <bdi dir="ltr">
+              {t('character.dice.comparison', {
+                left: number(roll.left),
+                op: roll.op ?? '',
+                right: roll.right !== undefined ? number(roll.right) : '',
+              })}
+            </bdi>
           </span>
         )}
         <strong>{roll.success ? t('character.dice.success') : t('character.dice.failure')}</strong>
