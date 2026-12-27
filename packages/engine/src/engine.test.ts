@@ -680,6 +680,13 @@ describe('engine', () => {
       expect(spendStatPoints(book, initial, {})).toMatchObject({ statPoints: 2 });
     });
 
+    it('refuses to spend points in a book without leveling, even when none are allocated', () => {
+      const unleveled = testBook();
+      expect(thrownMessage(() => spendStatPoints(unleveled, newGame(unleveled, 1), {}))).toEqual({
+        key: 'errors.statPointsNeedLeveling',
+      });
+    });
+
     it('round-trips progression, migrates legacy saves and rejects malformed progression', () => {
       const book = makeBook();
       const state = spendStatPoints(book, newGame(book, 1), { dex: 1 });
@@ -1168,5 +1175,17 @@ describe('engine', () => {
       ok: false,
       reason: { key: 'save.differentBook', params: { book: 'other' } },
     });
+  });
+
+  it('rejects a saved turn that is not a non-negative whole number, as the journal copies it', () => {
+    const s = choose(book, newGame(book, 1), 0);
+    for (const turn of [-1, 1.5, JSON.parse('1e400'), '3'])
+      expect(checkSave(book, { ...s, turn })).toEqual({
+        ok: false,
+        reason: { key: 'save.damaged' },
+      });
+    const legacy: Partial<GameState> = structuredClone(s);
+    delete legacy.turn;
+    expect(checkSave(book, legacy)).toMatchObject({ ok: true, state: { turn: 0 } });
   });
 });

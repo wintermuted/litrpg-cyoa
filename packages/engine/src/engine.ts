@@ -376,8 +376,9 @@ function awardXp(book: BookDef, state: GameState, amount: unknown): void {
  * @param state - The current state. It is not changed.
  * @param allocations - The points to add to each stat, by stat id.
  * @returns The new state, with refreshed choices.
- * @throws `EngineError` if the book has no leveling settings, a stat is unknown or hidden, an amount
- *   is not a non-negative safe whole number, or a stat would go above its maximum.
+ * @throws `EngineError` if the book has no leveling settings, even when no points are allocated.
+ * @throws `EngineError` if a stat is unknown or hidden, an amount is not a non-negative safe whole
+ *   number, or a stat would go above its maximum.
  * @throws `EngineError` if the allocations add up to more than the unspent points.
  */
 export function spendStatPoints(
@@ -386,11 +387,12 @@ export function spendStatPoints(
   allocations: Record<string, number>,
 ): GameState {
   const next = structuredClone(state);
+  if (!book.leveling)
+    throw engineError('errors.statPointsNeedLeveling', 'Stat points require leveling settings');
   let spent = 0;
   for (const [id, amount] of Object.entries(allocations)) {
     const stat = book.stats.find((s) => s.id === id && !s.hidden);
     if (
-      !book.leveling ||
       !stat ||
       !Number.isSafeInteger(amount) ||
       amount < 0 ||
@@ -1785,6 +1787,8 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
       s.runSeed > 0xffffffff)
   )
     return invalidSave('save.invalidSeed');
+  if (s.turn !== undefined && (!Number.isSafeInteger(s.turn) || s.turn < 0))
+    return invalidSave('save.damaged');
   const npcIds = new Set(book.npcs?.map((npc) => npc.id));
   if (
     s.standing !== undefined &&
@@ -2147,7 +2151,7 @@ export function checkSave(book: BookDef, data: unknown): SaveCheck {
     ...(s.shopStock !== undefined ? { shopStock: structuredClone(s.shopStock) } : {}),
     rng: typeof s.rng === 'number' ? s.rng >>> 0 : randomSeed(),
     ...(s.runSeed !== undefined ? { runSeed: s.runSeed } : {}),
-    turn: typeof s.turn === 'number' ? s.turn : 0,
+    turn: s.turn ?? 0,
     sceneSeed,
     sceneDice: structuredClone((s.sceneDice ?? {}) as GameState['sceneDice']),
     sceneContexts: Object.fromEntries(

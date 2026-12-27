@@ -52,6 +52,15 @@ export class ExprError extends EngineError {
 /** The names of the built-in functions that book expressions can call. */
 export const FUNCTIONS = ['has', 'count', 'visited', 'min', 'max', 'abs'] as const;
 
+/** Matches a dice roll, such as `d20` or `2d6`, at the start of the text. */
+const DICE = /^(\d*)d(\d+)(?![\w.])/;
+
+/**
+ * Returns whether an expression reads a bare name as a dice roll, such as `d20`. Such a name
+ * can't be used for something that expressions look up by its bare name.
+ */
+export const readsAsDice = (name: string) => DICE.exec(name)?.[0] === name;
+
 /** A token of an expression, with its 0-based start offset in the source as `p`. */
 type Tok =
   | { t: 'num'; v: number; p: number }
@@ -100,7 +109,7 @@ function tokenize(src: string): Tok[] {
       continue;
     }
     const rest = src.slice(i);
-    let m = /^(\d*)d(\d+)(?![\w.])/.exec(rest);
+    let m = DICE.exec(rest);
     if (m) {
       const count = m[1] ? parseInt(m[1], 10) : 1;
       const sides = parseInt(m[2], 10);

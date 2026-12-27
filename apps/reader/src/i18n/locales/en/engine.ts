@@ -198,6 +198,7 @@ export default {
     xpNeedsLeveling: 'XP awards require leveling settings',
     invalidXp: 'XP awards must be non-negative safe whole numbers',
     invalidAllocation: "Invalid point allocation for '{{stat}}'",
+    statPointsNeedLeveling: 'Stat points require leveling settings',
     notEnoughPoints: 'Not enough stat points',
     gearInCombat: 'You cannot change gear during combat',
     gearUnavailable: 'That gear is not available',

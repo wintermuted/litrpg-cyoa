@@ -8,7 +8,7 @@ import {
 } from 'yaml';
 import { compileCatalog } from './catalog';
 import { compileCoverArtwork } from './cover';
-import { evaluate, FUNCTIONS, nameArg, parseExpr, splitRef, walkExpr } from './expr';
+import { evaluate, FUNCTIONS, nameArg, parseExpr, readsAsDice, splitRef, walkExpr } from './expr';
 import { diagnostic, EngineError, type Diagnostic } from './messages';
 import { parsePassages, walkNodes } from './passage';
 import { isBuffKind, isDebuffKind, positiveWhole } from './statuses';
@@ -641,7 +641,7 @@ const ARITY: Record<string, [number, number]> = {
   min: [1, 99],
   max: [1, 99],
   abs: [1, 1],
-};
+} satisfies Record<(typeof FUNCTIONS)[number], [number, number]>;
 
 /** Returns an 8-digit hexadecimal FNV-1a hash of a string, used as a book's version. */
 function hash(s: string): string {
@@ -1239,6 +1239,11 @@ export function compileBook(
     for (const id of ids) {
       if (RESERVED.has(id))
         err('book.yaml', `'${id}' is a reserved word and can't be used as a ${kind} id`);
+      else if (readsAsDice(id))
+        err(
+          'book.yaml',
+          `'${id}' reads as a dice roll and can't be used as ${kind === 'item' ? 'an' : 'a'} ${kind} id`,
+        );
       const prev = owners.get(id);
       if (prev) err('book.yaml', `'${id}' is used as both a ${prev} and a ${kind}`);
       owners.set(id, kind);
@@ -1353,6 +1358,8 @@ export function compileBook(
       if (ns === 'flag' || (!ns && !statIds.has(key) && !itemIds.has(key))) {
         if (RESERVED.has(key))
           err(`${p.file}:${p.line}`, `'${key}' is a reserved word and can't be used as a flag`);
+        else if (readsAsDice(key))
+          err(`${p.file}:${p.line}`, `'${key}' reads as a dice roll and can't be used as a flag`);
         flagIds.add(key);
       }
     });
