@@ -82,11 +82,16 @@ test('formats with the language it is given', () => {
 test('formats dates and numbers in the pseudo-locales unlike US English', () => {
   const day = new Date(Date.UTC(2026, 11, 20, 12));
   const options = { timeZone: 'UTC' } as const;
-  for (const locale of ['en-XA', 'en-Arab']) {
+  // en-Arab groups digits with a narrow no-break space, which keeps a number together in
+  // right-to-left text.
+  for (const [locale, formatted] of [
+    ['en-XA', '1’234.5'],
+    ['en-Arab', '1\u202F234.5'],
+  ]) {
     const { number, date } = createFormatters(locale);
-    expect(number(1234.5)).toBe('1’234.5');
+    expect(number(1234.5)).toBe(formatted);
     expect(date(day, options)).toBe('20.12.2026');
-    expect((1234.5).toLocaleString(locale)).toBe('1’234.5');
+    expect((1234.5).toLocaleString(locale)).toBe(formatted);
     expect(day.toLocaleDateString(locale, options)).toBe('20.12.2026');
   }
   const { number, date } = createFormatters('en');

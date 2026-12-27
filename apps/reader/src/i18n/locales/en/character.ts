@@ -45,6 +45,10 @@ export default {
   },
   dice: {
     die: 'd{{sides}}',
+    /**
+     * A check's roll against its target, such as `7 >= 6`, with the operator from the book's
+     * expression. It's shown left to right in every language, like the expression.
+     */
     comparison: '{{left}} {{op}} {{right}}',
     success: 'Success',
     failure: 'Failure',

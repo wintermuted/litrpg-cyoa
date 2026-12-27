@@ -12,7 +12,7 @@ function isMessage(value: EngineMessageParam): value is EngineMessage {
 /**
  * Shows the book text an engine message marks, such as a check's label, marked as English. A
  * message nested in it is in the reader's language, so it's shown as a message of its own, with
- * only its book text marked. Anything else in the marked text, such as the isolates the
+ * only its book text marked. Anything else in the marked text, such as the marks the
  * pseudo-locales put around a value, stays as it is.
  */
 function ContentMark({

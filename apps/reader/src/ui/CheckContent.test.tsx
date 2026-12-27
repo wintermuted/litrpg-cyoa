@@ -64,11 +64,11 @@ function bookText(element: Element | null | undefined) {
 }
 
 /**
- * Returns a value as a catalog entry fills it in: the pseudo-locales wrap each value in isolates,
- * U+2068 and U+2069.
+ * Returns a value as a catalog entry fills it in: the pseudo-locales mark each value with tag
+ * characters, U+E007B before it and U+E007D after it.
  */
 function filledIn(locale: string, value: string) {
-  return locale === 'en' ? value : `\u2068${value}\u2069`;
+  return locale === 'en' ? value : `\u{E007B}${value}\u{E007D}`;
 }
 
 describe('check content', () => {
