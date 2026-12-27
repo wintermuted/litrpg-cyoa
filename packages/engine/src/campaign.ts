@@ -8,6 +8,7 @@ import {
   FUNCTIONS,
   nameArg,
   parseExpr,
+  readsAsDice,
   splitRef,
   toNum,
   truthy,
@@ -227,6 +228,8 @@ export function compileCampaign(
   const state: Record<string, Value> = {};
   for (const [id, value] of Object.entries(mapping(meta.state, 'state'))) {
     if (!ID_RE.test(id) || RESERVED_STATE.has(id)) err(`Invalid campaign state id '${id}'`);
+    else if (readsAsDice(id))
+      err(`'${id}' reads as a dice roll and can't be used as a campaign state id`);
     else if (!isValue(value)) err(`Campaign state '${id}' must be true/false, a number or text`);
     else state[id] = value;
   }

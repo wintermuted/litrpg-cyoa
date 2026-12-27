@@ -57,6 +57,7 @@ export type EngineErrorKey =
   | 'errors.xpNeedsLeveling'
   | 'errors.invalidXp'
   | 'errors.invalidAllocation'
+  | 'errors.statPointsNeedLeveling'
   | 'errors.notEnoughPoints'
   | 'errors.gearInCombat'
   | 'errors.gearUnavailable'

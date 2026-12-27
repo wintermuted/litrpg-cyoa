@@ -281,6 +281,22 @@ merchants:
     ).toEqual([]);
   });
 
+  it('rejects ids that expressions read as dice rolls', () => {
+    // `{if: d20}` reads as a roll of a d20, never as the flag.
+    const md = TEST_MD.replace('{set: opened = true}', '{set: d20 = true}');
+    expect(compileFixture(TEST_YAML, md.replace('{if: opened}', '{if: d20}')).errors).toEqual([
+      "test-book/story.md:13: 'd20' reads as a dice roll and can't be used as a flag",
+    ]);
+    const yaml = TEST_YAML.replace('dex: 3', 'dex: 3\n  d6: 3\n  d6x: 1')
+      .replace('gold: Gold', 'gold: Gold\n  d4: Dice bag\n  dd4: Bag')
+      .replace('opened: false', 'opened: false\n  d8: false\n  D8: false');
+    expect(compileFixture(yaml).errors).toEqual([
+      "test-book/book.yaml: 'd6' reads as a dice roll and can't be used as a stat id",
+      "test-book/book.yaml: 'd4' reads as a dice roll and can't be used as an item id",
+      "test-book/book.yaml: 'd8' reads as a dice roll and can't be used as a flag id",
+    ]);
+  });
+
   it('validates enemy XP and requires leveling configuration', () => {
     const yaml = COMBAT_YAML.replace('fleeDc: 10', 'fleeDc: 10, xp: 25');
     const settings = '\nleveling: { thresholds: [0, 25], pointsPerLevel: 1 }';

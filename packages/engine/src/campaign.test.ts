@@ -391,6 +391,13 @@ describe('campaign consequences', () => {
       compileCampaign('test', `${CAMPAIGN}\nconsequences: { text: Nope }`, books).errors,
     ).toEqual([expect.stringContaining("'consequences' must be a list")]);
   });
+
+  it('rejects state ids that expressions read as dice rolls', () => {
+    const yaml = CAMPAIGN.replace('trust: 0 }', 'trust: 0, d20: 0, d20s: 0 }');
+    expect(compileCampaign('test', yaml, books).errors).toEqual([
+      "campaigns/test/campaign.yaml: 'd20' reads as a dice roll and can't be used as a campaign state id",
+    ]);
+  });
 });
 
 describe('campaign saves', () => {

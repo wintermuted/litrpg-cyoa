@@ -56,7 +56,8 @@ consequences: # optional lines shown on the campaign hub while their condition h
   - { if: dagny_trust < 0, text: Dagny Rusk won't forgive you. }
 ```
 
-Adventure ids and state keys use letters, digits and `_`.
+Adventure ids and state keys use letters, digits and `_`. A state key can't be named like dice,
+such as `d20`, because expressions read that as a roll.
 
 The optional `catalog` mapping uses the same `genres`, `length`, and `difficulty` fields and
 values as [book catalog metadata](story-format.md#bookyaml). Describe a typical campaign

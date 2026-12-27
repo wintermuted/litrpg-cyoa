@@ -700,7 +700,7 @@ Conditions, amounts and interpolations share one small expression language. It i
 
 - **Values:** numbers, `true`/`false` and `"text"`.
 - **Names:** a bare name looks up a stat, then a flag, then an item count. Use `stat.x`, `flag.x`, `item.x` or `visited.passage_id` to be explicit. `player.name` is the player's name and `player.origin` is the chosen origin ID (or `""`). Flags that have not been set yet are `false`.
-- **Dice:** `1d6`, `2d6`, `d20`. Dice can't be used in triggers.
+- **Dice:** `1d6`, `2d6`, `d20`. Dice can't be used in triggers. Because a bare `d20` always reads as a roll, a stat, item or flag can't be named like dice (`d20`, `d6`).
 - **Operators:** `+ - * / %` (division rounds toward zero), `== != < <= > >=`, `&& || !`, or the words `and or not`, and parentheses.
 - **Functions:** `has(item)` or `has(item, 3)`, `count(item)`, `visited(passage)`, `min(a, b, …)`, `max(a, b, …)`, `abs(n)`.
 
