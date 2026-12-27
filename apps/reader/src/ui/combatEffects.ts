@@ -166,10 +166,23 @@ const num = (entry: CombatLogEntry, name: string) => {
  *
  * Lines without a round, such as the one that opens the fight, lines that don't describe an
  * animated event and the English lines of older saves are skipped.
+ *
+ * @param lines - The new log lines.
+ * @param log - The fight's whole log, ending with `lines`. A victory carries the XP gained over
+ *   the whole fight, so a group's includes the enemies beaten in earlier turns. Defaults to
+ *   `lines`.
  */
-export function combatEvents(lines: readonly CombatLogLine[]): CombatEvent[] {
+export function combatEvents(
+  lines: readonly CombatLogLine[],
+  log: readonly CombatLogLine[] = lines,
+): CombatEvent[] {
   const events: CombatEvent[] = [];
-  let gainedXp = 0;
+  const xp = log.reduce(
+    (total, line) =>
+      typeof line !== 'string' && line.key === 'log.gainedXp' ? total + num(line, 'xp') : total,
+    0,
+  );
+  const gained = xp ? { xp } : {};
   for (const line of lines) {
     if (typeof line === 'string' || line.round === undefined) continue;
     const { key, target } = line;
@@ -178,7 +191,7 @@ export function combatEvents(lines: readonly CombatLogLine[]): CombatEvent[] {
     if (ability) {
       events.push({ kind: 'enemy-ability', ability });
       if (ability === 'flee') {
-        if (target === undefined) events.push({ kind: 'victory', retreat: true });
+        if (target === undefined) events.push({ kind: 'victory', retreat: true, ...gained });
         else events.push({ kind: 'enemy-retreat', target });
       }
       continue;
@@ -261,18 +274,11 @@ export function combatEvents(lines: readonly CombatLogLine[]): CombatEvent[] {
         break;
       case 'log.allDefeated':
       case 'log.allDefeatedOrRetreated':
-        events.push({ kind: 'victory', group: true, ...(gainedXp ? { xp: gainedXp } : {}) });
+        events.push({ kind: 'victory', group: true, ...gained });
         break;
       case 'log.enemyDefeated':
-        if (target === undefined) events.push({ kind: 'victory' });
+        if (target === undefined) events.push({ kind: 'victory', ...gained });
         break;
-      case 'log.gainedXp': {
-        const xp = num(line, 'xp');
-        gainedXp += xp;
-        const victory = events.find((event) => event.kind === 'victory');
-        if (victory?.kind === 'victory') victory.xp = xp;
-        break;
-      }
     }
   }
   return events;
