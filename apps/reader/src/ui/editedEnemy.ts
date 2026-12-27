@@ -58,9 +58,10 @@ export function authoredEnemyStats(enemy: EnemyDef) {
  *
  * @param enemy - The edited enemy.
  * @param source - The book that provides the player character, or {@link STOCK_CHARACTER}.
- * @param origin - The id of the player's origin. Leave it out for the default character.
- * @param character - A custom practice character. Leave it out, or pass the default character,
- *   to fight as `source`'s character.
+ * @param origin - The id of one of `source`'s origins. Leave it out for the default character.
+ * @param character - A custom practice character, only with {@link STOCK_CHARACTER} as `source`
+ *   and no `origin`; Battler refuses links that combine it with a book or an origin. Leave it
+ *   out, or pass the default character, to fight as `source`'s character.
  * @returns The link, or `undefined` when the enemy is too large to fit in it.
  */
 export function editedFightHref(
