@@ -42,7 +42,7 @@ export default {
   effect: {
     onHit: 'On hit: {{effect}}',
     inflict: 'Inflicts {{status}} on enemy ({{rounds}})',
-    inflictWeakened: 'Inflicts {{status}} on enemy ({{rounds}}, −{{amount}} to attack)',
+    inflictWeakened: 'Inflicts {{status}} on enemy ({{rounds}}, −{{amount}} attack and damage)',
     inflictDamage: 'Inflicts {{status}} on enemy ({{rounds}}, {{amount}} damage/round)',
     buffStrengthened: 'Grants {{status}} ({{rounds}}, +{{amount}} attack and damage)',
     buffFortified: 'Grants {{status}} ({{rounds}}, +{{amount}} defense)',

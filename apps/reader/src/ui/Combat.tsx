@@ -873,7 +873,7 @@ export function CombatFeedback({
     const lines = newCombatLines(seen.current, log);
     seen.current = log;
     if (lines.length && fxLayer.current)
-      playCombatEffects(fxLayer.current, combatEvents(lines), lastEnemy.current);
+      playCombatEffects(fxLayer.current, combatEvents(lines, log), lastEnemy.current);
     lastEnemy.current = centerOf(enemyElement()) ?? lastEnemy.current;
     if (!lines.length) return;
     const now = Date.now();

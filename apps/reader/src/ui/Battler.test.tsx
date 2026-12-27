@@ -661,6 +661,29 @@ describe('battler and shared combat controls', () => {
     expect(next.combat?.events?.map(({ kind }) => kind)).toEqual(['attack', 'attack']);
   });
 
+  it('describes weakened as a penalty to attack and damage, as the engine applies it', () => {
+    const book = practiceBook(source, source.enemies[0].id);
+    book.skills = [
+      {
+        id: 'heavy_swing',
+        name: 'Cheap shot',
+        description: 'Weaken the enemy.',
+        effects: [{ kind: 'inflict', status: { kind: 'weakened', rounds: 2, amount: 2 } }],
+      },
+    ];
+    const container = document.createElement('div');
+    container.innerHTML = renderBattleMarkup(
+      <CombatEncounter
+        book={book}
+        state={newGame(book, 1, 'fighter')}
+        onAction={() => undefined}
+      />,
+    );
+    expect(container.querySelector('fieldset[aria-label="Skills"] button')?.textContent).toContain(
+      'Inflicts Weakened on enemy (2 rounds, −2 attack and damage)',
+    );
+  });
+
   it('hides elemental weaknesses until fought and calls out super-effective and resisted hits', () => {
     const enemy = {
       id: 'imp',
@@ -1334,6 +1357,43 @@ enemies:
       { kind: 'enemy-retreat', target: 1 },
       { kind: 'victory', group: true, xp: 10 },
     ]);
+  });
+
+  it('shows the XP of the whole fight after a group win over several turns', () => {
+    const [enemy] = source.enemies;
+    const book = practiceBook(
+      source,
+      enemy.id,
+      { ...enemy, hp: 1, damage: 1 },
+      { companions: [{ ...enemy, id: 'companion', name: 'Rat king', hp: 1, damage: 1, xp: 25 }] },
+    );
+    const start = newGame(book, 1);
+    const first = combatAction(book, start, { kind: 'attack', target: 0 }, 'max');
+    const won = combatAction(book, first, { kind: 'attack', target: 1 }, 'max');
+    expect(won.combat).toBeUndefined();
+    expect(won.xp - start.xp).toBe(35);
+    const log = won.scene.combatLog;
+    expect(combatEvents(newCombatLines(first.combat?.log, log), log).at(-1)).toEqual({
+      kind: 'victory',
+      group: true,
+      xp: 35,
+    });
+
+    vi.useFakeTimers();
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    document.documentElement.dataset.reducedMotion = 'false';
+    const root = createRoot(document.createElement('div'));
+    try {
+      act(() => root.render(<CombatFeedback state={first} />));
+      act(() => root.render(<CombatFeedback state={won} />));
+      expect(document.querySelector('.combat-fx-xp')?.textContent).toBe('+35 XP');
+    } finally {
+      act(() => root.unmount());
+      delete document.documentElement.dataset.reducedMotion;
+      vi.clearAllTimers();
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 
   it.each(['loss', 'solo retreat', 'group retreat'] as const)(
