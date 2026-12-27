@@ -41,6 +41,7 @@ import { deriveCues, musicFor, type Move } from '../audio/cues';
 import { scrollContentToTop } from './layout';
 import { DEFAULT_KIDS_SKILL_LEVEL, type KidsSkillLevel } from './kidsSettings';
 import { useFormatters } from '../i18n/formatters';
+import { isolate } from '../i18n/isolate';
 import { engineMessageText, errorText } from '../i18n/engineMessages';
 import { DirectionGlyph } from './DirectionGlyph';
 import {
@@ -289,7 +290,7 @@ export function Reader({
   }, [choosingOrigin]);
 
   useEffect(() => {
-    document.title = t('reader.title', { title: book.title });
+    document.title = t('reader.title', { title: isolate(book.title) });
   }, [book.title, t]);
 
   const track = musicFor(book, state);

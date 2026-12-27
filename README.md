@@ -257,7 +257,10 @@ other text from `books/` and `campaigns/` render inside `lang="en" dir="ltr" tra
 screen reader pronounces them as English, they read left to right with their punctuation at the
 end inside a right-to-left page, and browser translation leaves them alone in any interface
 language. Mark them by spreading `CONTENT_ATTRIBUTES` from `apps/reader/src/ui/content.tsx` onto the
-element, or with its `CONTENT` span for a `<content>` tag in a catalog entry.
+element, or with its `CONTENT` span for a `<content>` tag in a catalog entry. Where book text is
+interpolated into plain text, such as the book's title in the document title, wrap it with
+`isolate()` from `apps/reader/src/i18n/isolate.ts`, which puts it between U+2068 and U+2069 so it
+keeps its order in a right-to-left title.
 
 **Read-aloud.** Kids' read-aloud says book text in English and its own words, such as "You can
 choose:", the clue leads and the math problems, in the reader's language. Each run is a separate
@@ -290,8 +293,9 @@ pseudo-locale page check fail if any of them stays English in a pseudo-locale.
 production builds don't. `en-XA` accents and pads every string to show hard-coded and clipped text,
 and `en-Arab` lays the page out right to left, writing each word backwards as an Arabic word would sit.
 Both format dates and numbers like Swiss English with accented letters, such as `20.12.2026` and
-`1’234.5`; `en-Arab` groups digits with a narrow no-break space instead, as `1 234.5`, and keeps
-signs with their numbers (`installPseudoFormats()` in `apps/reader/src/i18n/config.ts`), so a value
+`1’234.5`; `en-Arab` groups digits with a narrow no-break space instead, as `1 234.5`, keeps
+signs with their numbers and starts a price with a right-to-left mark, as Arabic does
+(`installPseudoFormats()` in `apps/reader/src/i18n/config.ts`), so a value
 formatted for US English stands out. To look at them, run `npm run dev` and open
 `http://localhost:5173/?lng=en-XA` or `?lng=en-Arab` (put `?lng=` before any `#/` route).
 
@@ -315,17 +319,20 @@ formatted for US English stands out. To look at them, run `npm run dev` and open
 - **Pages.** `npm run test:pseudo-locale` builds the reader with `--mode e2e` and opens every
   screen in `apps/reader/e2e/screens.ts` in both pseudo-locales. It fails on visible text, a
   document title or a user-facing attribute that isn't pseudo-localized, on a page that scrolls
-  sideways, and on the wrong `<html lang>` or `dir`. It also fails on a date or number formatted
-  for `en-US`, such as `12/20/2026` or `1,234.5`. In `en-Arab` it fails on a value a message fills
-  in that isn't drawn in the order it's written, such as `#C084FC` shown as `C084FC#`, which means
-  the value isn't isolated (`apps/reader/e2e/value-order.ts`). Values interpolated into attributes
-  and the title are marked, so user data there needs no exception. Story text is excluded by its
+  sideways, on a container holding the main content, such as `.app-content`, that scrolls sideways
+  or cuts content off, and on the wrong `<html lang>` or `dir`. It also fails on a date or number
+  formatted for `en-US`, such as `12/20/2026` or `1,234.5`. In `en-Arab` it fails on a value that's
+  drawn in a different order from how it reads isolated, such as `#C084FC` shown as `C084FC#`, which
+  means the value isn't isolated (`findReorderedValues()` in `apps/reader/e2e/pseudo-locale-page.ts`).
+  Values interpolated into attributes and the title are marked, so user data there needs no
+  exception. Story text is excluded by its
   `translate="no"` marking, and book names that appear inside interface text are listed in
   `apps/reader/e2e/bookContent.ts`.
 
 `.oxlintrc.i18n.json`, `.stylelintrc.i18n.json`, `tools/i18n-plugin.mjs`,
-`apps/reader/src/i18n/pseudo-locale.ts`, `apps/reader/src/i18n/catalog-check.ts` and
-`apps/reader/e2e/pseudo-locale-page.ts` are copies from corpo. Keep them identical, and don't
+`apps/reader/src/i18n/pseudo-locale.ts`, `apps/reader/src/i18n/isolate.ts`,
+`apps/reader/src/i18n/catalog-check.ts` and `apps/reader/e2e/pseudo-locale-page.ts` are copies
+from corpo. Keep them identical, and don't
 format them: `.oxfmtrc.json` ignores them. Put repo-specific Stylelint settings in
 `.stylelintrc.json`, but not `property-disallowed-list` or
 `declaration-property-value-disallowed-list`, which would replace the shared rules. A rule

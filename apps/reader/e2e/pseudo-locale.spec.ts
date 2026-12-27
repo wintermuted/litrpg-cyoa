@@ -2,12 +2,13 @@ import { expect, test } from '@playwright/test';
 import { BOOK_CONTENT } from './bookContent';
 import { expectPseudoLocalized, type PseudoLocale } from './pseudo-locale-page';
 import { catalogText, SCREENS } from './screens';
-import { findReorderedValues } from './value-order';
 
 // Loads every screen in both pseudo-locales, which `e2e` mode builds generate from the English
 // catalog. Each one must show only catalog text, apart from English book content, set <html lang>
-// and dir, keep English book content left to right, keep each value in its own order in en-Arab,
-// and not scroll sideways. Run with `npx nx run reader:pseudo-locale`.
+// and dir, and keep English book content left to right. The page check also fails a page or a
+// container holding the main content that scrolls sideways or cuts content off, and, in en-Arab, a
+// value drawn in a different order from how it reads isolated. Run with
+// `npx nx run reader:pseudo-locale`.
 const LOCALES: PseudoLocale[] = ['en-XA', 'en-Arab'];
 
 // On a phone, each number pad key is a quarter of the pad, which fits a digit but not a word.
@@ -55,9 +56,6 @@ for (const screen of SCREENS) {
             .map((element) => element.outerHTML.slice(0, 120)),
         );
       expect(rightToLeft).toEqual([]);
-      // Each value a message fills in reads as it does on its own. In en-Arab, a value that isn't
-      // isolated moves as it would in Arabic, such as `#C084FC` drawn as `C084FC#`.
-      if (locale === 'en-Arab') expect(await findReorderedValues(page)).toEqual([]);
     });
   }
 }
