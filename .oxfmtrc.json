@@ -19,6 +19,7 @@
     "tools/i18n-plugin.mjs",
     "tools/a11y-badge.mjs",
     "apps/reader/src/i18n/pseudo-locale.ts",
+    "apps/reader/src/i18n/isolate.ts",
     "apps/reader/src/i18n/catalog-check.ts",
     "apps/reader/e2e/pseudo-locale-page.ts"
   ]

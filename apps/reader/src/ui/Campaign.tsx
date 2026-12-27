@@ -16,6 +16,7 @@ import {
 import { Trans, useTranslation } from 'react-i18next';
 import type { AudioPlayer } from '../audio/player';
 import { useFormatters } from '../i18n/formatters';
+import { isolate } from '../i18n/isolate';
 import { errorText } from '../i18n/engineMessages';
 import { BookCover } from './BookCover';
 import { Reader } from './Reader';
@@ -461,7 +462,7 @@ export function CampaignView({
   const [history, setHistory] = useState<GameState[]>(load.undo);
 
   useEffect(() => {
-    document.title = t('campaign.documentTitle', { title: campaign.title });
+    document.title = t('campaign.documentTitle', { title: isolate(campaign.title) });
   }, [campaign.title, t]);
 
   const persist = (next: CampaignSave | null, undo: GameState[] = []) => {

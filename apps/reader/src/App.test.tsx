@@ -190,7 +190,7 @@ describe("Kids' Adventures", () => {
   it('keeps the entry page title on the library, including after reading a book', () => {
     expect(document.title).toBe(entryTitle);
     navigate(bookLink());
-    expect(document.title).toBe('Long Trail · Lit RPG Adventures');
+    expect(document.title).toBe('\u2068Long Trail\u2069 · Lit RPG Adventures');
     navigate(container.querySelector('nav a[href="#/"]'));
     expect(document.title).toBe(entryTitle);
   });
