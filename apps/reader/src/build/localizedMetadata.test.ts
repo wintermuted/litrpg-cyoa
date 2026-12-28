@@ -52,14 +52,17 @@ describe('the entry page', () => {
     expect(meta('og:site_name')).toBe(english.name);
   });
 
-  it('repeats the page title and description in link previews for the site root', () => {
+  it('repeats the page title and description in link previews', () => {
     expect([meta('og:title'), meta('twitter:title')]).toEqual([page.title, page.title]);
     expect([meta('og:description'), meta('twitter:description')]).toEqual([
       meta('description'),
       meta('description'),
     ]);
-    expect(meta('og:url')).toBe('https://wintermuted.github.io/litrpg-cyoa/');
     expect(meta('twitter:card')).toBe('summary');
+  });
+
+  it('names no address, which only the SITE_URL setting gives', () => {
+    expect(meta('og:url')).toBeUndefined();
   });
 
   it('has one of each tag, so the plugin is their only source', () => {

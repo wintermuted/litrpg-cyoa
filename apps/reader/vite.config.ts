@@ -3,14 +3,17 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { booksPlugin } from './src/build/booksPlugin';
 import { localizedMetadata, sourcePage } from './src/build/localizedMetadata';
+import { siteUrl, siteUrlTag } from './src/build/site';
 
 export default defineConfig({
-  // Relative base so the site works from any GitHub Pages sub-path.
+  // Relative, so the same build works at a domain's root or under any path, with no base-path
+  // setting. Only absolute URLs need the site's address, from SITE_URL (see src/build/site.ts).
   base: './',
   plugins: [
     react(),
     booksPlugin('../../books'),
     localizedMetadata(),
+    siteUrlTag(siteUrl(process.env.SITE_URL)),
     VitePWA({
       registerType: 'prompt',
       injectRegister: null,

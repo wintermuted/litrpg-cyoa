@@ -13,6 +13,7 @@ export default defineConfig({
     : 'list',
   use: {
     ...devices['Desktop Chrome'],
+    // At a domain's root. The pseudo-locale checks serve their build under a path.
     baseURL: `http://localhost:${PORT}/`,
     reducedMotion: 'reduce',
     serviceWorkers: 'block',

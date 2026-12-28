@@ -210,8 +210,8 @@ CI follows the wintermuted [green builds standard](https://github.com/wintermute
 The `accessibility` and `pseudo-locales` jobs start Chromium, so they run in the `mcr.microsoft.com/playwright` image that matches the lockfile's Playwright version. It already has Chromium and its system libraries, so CI never installs them through apt, which has stalled on slow mirrors. Each job has a `timeout-minutes` and checks that its image has the lockfile's Chromium before using it. A pull request that updates Playwright in `package-lock.json` must update the image tag in `.github/workflows/deploy.yml` too; `tools/playwright-image.test.mjs` fails until they match.
 
 The production build generates a manifest and a prompt-based Workbox service worker with
-`vite-plugin-pwa`. Relative manifest URLs and worker scope support the GitHub Pages subpath
-and other Vite base paths. Books live in the precached JS bundle; public portraits, icons
+`vite-plugin-pwa`. Relative manifest URLs and worker scope let it work at any path, such as a
+GitHub Pages subpath or a domain's root. Books live in the precached JS bundle; public portraits, icons
 and credits are also precached. Navigation falls back to the cached app shell, preserving
 `?debug` and hash-based book/seed links. The manifest splash uses the dark reading theme;
 browser chrome follows the selected light/dark/sepia theme. The original geometric icon
@@ -222,6 +222,12 @@ Service workers are disabled in Vite development. To check offline behavior, bui
 use `npm run preview` on a separate port, wait for **Ready offline**, then disable the
 network and reload a book link. Use a fresh browser profile when comparing builds;
 previously registered production workers on the same origin can still control that origin.
+
+### Hosting
+
+The build works at a domain's root or under any path with no setting, since its URLs are relative (Vite's `base: './'`) and the reader routes with the URL's hash. Only absolute URLs need the site's address, which the build takes from `SITE_URL`, such as `SITE_URL=https://example.com/games/ npm run build`. Today that's the `og:url` link previews use, which the build leaves out when `SITE_URL` isn't set. Any other absolute URL the site needs, such as a canonical link, an `og:image` or a sitemap, should come from `SITE_URL` too, through [`apps/reader/src/build/site.ts`](apps/reader/src/build/site.ts). A `SITE_URL` that isn't an absolute `http` or `https` address fails the build. Nx keys the cached build on `SITE_URL`.
+
+CI's `build` job sets `SITE_URL` to the address in the repository's Pages settings, which `actions/configure-pages` reads, so the build follows a custom domain or a new address without a code change. The accessibility checks serve their build at the root and the pseudo-locale checks serve theirs under a path, so CI checks the reader works at both.
 
 ## Accessibility
 
@@ -316,7 +322,8 @@ formatted for US English stands out. To look at them, run `npm run dev` and open
   `style` props set from components, so review those.
 - **Catalogs.** `apps/reader/src/i18n/catalogs.test.ts` checks that every language has the same
   keys and plurals as English, that interpolations match, and that every key used in `src/` exists.
-- **Pages.** `npm run test:pseudo-locale` builds the reader with `--mode e2e` and opens every
+- **Pages.** `npm run test:pseudo-locale` builds the reader with `--mode e2e`, serves it under a
+  path (see [Hosting](#hosting)) and opens every
   screen in `apps/reader/e2e/screens.ts` in both pseudo-locales. It fails on visible text, a
   document title or a user-facing attribute that isn't pseudo-localized, on a page that scrolls
   sideways, on a container holding the main content, such as `.app-content`, that scrolls sideways
