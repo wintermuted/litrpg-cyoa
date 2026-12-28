@@ -4,9 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- The title, description and link-preview text come from the catalog: the build adds them
-         with localizedMetadata() in src/build/localizedMetadata.ts. -->
+         with localizedMetadata() in src/build/localizedMetadata.ts. The build adds og:url only
+         when it knows the site's address, from SITE_URL, with siteUrlTag() in src/build/site.ts. -->
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://wintermuted.github.io/litrpg-cyoa/" />
     <meta name="twitter:card" content="summary" />
     <meta name="theme-color" content="#15161c" />
     <link rel="apple-touch-icon" href="%BASE_URL%icons/book-192.png" />

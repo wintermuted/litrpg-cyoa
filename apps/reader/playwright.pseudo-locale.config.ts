@@ -1,6 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 4174;
+// The accessibility checks serve their build at a domain's root, and these checks serve theirs
+// under a path, so CI checks that the reader works at both. It isn't a path the site deploys to.
+const BASE_PATH = '/under/a/path/';
 // Production builds leave out the pseudo-locales, so the pages are served from an `e2e` mode build.
 // It goes under node_modules so it never replaces the production build in dist/.
 const OUT_DIR = '../../node_modules/.cache/pseudo-locale/reader';
@@ -14,13 +17,13 @@ export default defineConfig({
   use: {
     ...devices['Desktop Chrome'],
     // The trailing slash keeps the base path when a test opens a relative route.
-    baseURL: `http://localhost:${PORT}/`,
+    baseURL: `http://localhost:${PORT}${BASE_PATH}`,
     reducedMotion: 'reduce',
     serviceWorkers: 'block',
   },
   webServer: {
-    command: `npx vite build --mode e2e --outDir ${OUT_DIR} --emptyOutDir && npx vite preview --outDir ${OUT_DIR} --port ${PORT} --strictPort`,
-    url: `http://localhost:${PORT}/`,
+    command: `npx vite build --mode e2e --outDir ${OUT_DIR} --emptyOutDir && npx vite preview --outDir ${OUT_DIR} --base ${BASE_PATH} --port ${PORT} --strictPort`,
+    url: `http://localhost:${PORT}${BASE_PATH}`,
     reuseExistingServer: !process.env.CI,
     timeout: 240_000,
   },

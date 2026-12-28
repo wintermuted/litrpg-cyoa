@@ -11,7 +11,7 @@
     "build": {
       "command": "vite build",
       "options": { "cwd": "apps/reader" },
-      "inputs": ["default", "^default", "books"],
+      "inputs": ["default", "^default", "books", { "env": "SITE_URL" }],
       "outputs": ["{workspaceRoot}/dist/apps/reader"]
     },
     "preview": {
