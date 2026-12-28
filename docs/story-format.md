@@ -840,6 +840,8 @@ Progress autosaves to the browser after every move. Players can also:
 - undo up to 50 moves, including after reload or reopening the app offline
 - use three manual save slots
 - export a save to a JSON file and import it again
+- back up every book's saves along with the rest of their progress and settings in one file, and
+  restore it ([Back up and restore](../README.md#back-up-and-restore))
 
 Undo snapshots are stored atomically with each book's autosave, with a 512 KB
 UTF-8 budget in addition to the 50-move limit; oldest snapshots are dropped first.

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ReaderLanguage } from '../i18n/config';
 import { languageName } from '../i18n/formatters';
@@ -46,6 +46,7 @@ export function useSystemPreferences() {
 /**
  * Lets the user choose the language, text size, line spacing, theme and motion for every book, in
  * a footer popover. The language picker shows only when the build has more than one language.
+ * Other settings, such as backup and restore, follow when given.
  */
 export function ReadingSettings({
   settings,
@@ -53,6 +54,7 @@ export function ReadingSettings({
   onChange,
   languages,
   onLanguageChange,
+  children,
 }: {
   /** The current reading settings. */
   settings: Settings;
@@ -67,6 +69,8 @@ export function ReadingSettings({
   languages: readonly ReaderLanguage[];
   /** Called when the user picks a language. */
   onLanguageChange: (language: ReaderLanguage) => void;
+  /** More settings shown after the reading settings. Nothing more is shown when unset. */
+  children?: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
   const field = <Key extends keyof Settings>(
@@ -135,6 +139,7 @@ export function ReadingSettings({
       })}
       <p className="muted">{t('app.readingSettings.note')}</p>
       {error && <p role="alert">{t(error)}</p>}
+      {children}
     </FooterPopover>
   );
 }

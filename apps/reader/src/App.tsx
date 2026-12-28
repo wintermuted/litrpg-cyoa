@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import books from 'virtual:books';
 import campaigns from 'virtual:campaigns';
@@ -12,6 +12,7 @@ import { DelvePage } from './ui/DelvePage';
 import { EnemyEditor } from './ui/EnemyEditor';
 import { BalanceLab } from './ui/BalanceLab';
 import { ReadingSettings, useSystemPreferences } from './ui/ReaderPreferences';
+import { BackupSettings } from './ui/BackupSettings';
 import { OfflineStatus } from './ui/OfflineStatus';
 import { CONTENT_ID, scrollContentToTop } from './ui/layout';
 import { SoundSettings } from './ui/SoundSettings';
@@ -128,6 +129,22 @@ export function App() {
   const changeKidsSkillLevel = (skillLevel: KidsSkillLevel) => {
     setKidsSkill({ skillLevel, error: writeKidsSkillLevel(skillLevel) });
   };
+  // Goes up after each restore, so every page loads the restored data instead of keeping its own.
+  const [restores, setRestores] = useState(0);
+  const loadRestoredData = () => {
+    setPreferences(readReadingSettings());
+    setSound(readAudioSettings());
+    setKidsSkill(readKidsSkillLevel());
+    // With no language given, i18next detects it again: a `?lng=` link, then the restored pick.
+    void i18n.changeLanguage();
+    // The library shows the restored progress. Changing the route in the same render as the
+    // remount keeps the open page from remounting and rewriting its own address.
+    if (window.location.hash !== '#/') {
+      window.history.pushState(null, '', '#/');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    }
+    setRestores((count) => count + 1);
+  };
   const campaignMatch = /^#\/campaign\/([\w-]+)(\/play)?(?:[/?]|$)/.exec(hash);
   const campaign = campaignMatch
     ? generalCampaigns.find((entry) => entry.slug === campaignMatch[1])
@@ -198,79 +215,81 @@ export function App() {
       )}
       <div id={CONTENT_ID} className="app-content" tabIndex={-1}>
         {!inBattle && <OfflineStatus />}
-        {inCredits ? (
-          <Credits />
-        ) : editorRoute && debug ? (
-          <EnemyEditor books={books} stockEnemies={stockEnemies} />
-        ) : labRoute && debug ? (
-          <BalanceLab books={books} stockEnemies={stockEnemies} />
-        ) : inDelve ? (
-          <DelvePage
-            key={revision}
-            stockEnemies={stockEnemies}
-            rawSeed={params.get('seed')}
-            daily={inDailyDelve}
-            audio={audio}
-          />
-        ) : inBattler ? (
-          <BattlerPage
-            books={generalBooks}
-            stockEnemies={stockEnemies}
-            audio={audio}
-            battleParams={inBattle ? params : undefined}
-            battleRevision={revision}
-            showBalanceLab={debug}
-          />
-        ) : campaignMatch ? (
-          campaign ? (
-            <CampaignView
-              key={campaign.slug}
-              campaign={campaign}
+        <Fragment key={restores}>
+          {inCredits ? (
+            <Credits />
+          ) : editorRoute && debug ? (
+            <EnemyEditor books={books} stockEnemies={stockEnemies} />
+          ) : labRoute && debug ? (
+            <BalanceLab books={books} stockEnemies={stockEnemies} />
+          ) : inDelve ? (
+            <DelvePage
+              key={revision}
+              stockEnemies={stockEnemies}
+              rawSeed={params.get('seed')}
+              daily={inDailyDelve}
+              audio={audio}
+            />
+          ) : inBattler ? (
+            <BattlerPage
               books={generalBooks}
-              play={!!campaignMatch[2]}
-              reducedMotion={reducedMotion}
+              stockEnemies={stockEnemies}
               audio={audio}
-              footerSlot={runSlot}
+              battleParams={inBattle ? params : undefined}
+              battleRevision={revision}
+              showBalanceLab={debug}
             />
+          ) : campaignMatch ? (
+            campaign ? (
+              <CampaignView
+                key={campaign.slug}
+                campaign={campaign}
+                books={generalBooks}
+                play={!!campaignMatch[2]}
+                reducedMotion={reducedMotion}
+                audio={audio}
+                footerSlot={runSlot}
+              />
+            ) : (
+              <main className="empty">
+                <h1>{t('app.notFound.campaign')}</h1>
+                <p>
+                  <a href="#/">{t('app.notFound.backToLibrary')}</a>
+                </p>
+              </main>
+            )
+          ) : match ? (
+            book ? (
+              <Reader
+                key={`${book.slug}:${revision}`}
+                book={book}
+                resumeSlot={params.get('slot') ?? undefined}
+                startNew={params.has('new')}
+                reducedMotion={reducedMotion}
+                audio={audio}
+                footerSlot={runSlot}
+                skillLevel={kidsSkill.skillLevel}
+              />
+            ) : (
+              <main className="empty">
+                <h1>{t('app.notFound.book')}</h1>
+                <p>
+                  <a href="#/">{t('app.notFound.backToLibrary')}</a>
+                </p>
+              </main>
+            )
           ) : (
-            <main className="empty">
-              <h1>{t('app.notFound.campaign')}</h1>
-              <p>
-                <a href="#/">{t('app.notFound.backToLibrary')}</a>
-              </p>
-            </main>
-          )
-        ) : match ? (
-          book ? (
-            <Reader
-              key={`${book.slug}:${revision}`}
-              book={book}
-              resumeSlot={params.get('slot') ?? undefined}
-              startNew={params.has('new')}
-              reducedMotion={reducedMotion}
-              audio={audio}
-              footerSlot={runSlot}
+            <Library
+              books={readerBooks}
+              campaigns={generalCampaigns}
+              stockEnemies={stockEnemies}
+              kids={kidsShelf}
               skillLevel={kidsSkill.skillLevel}
+              skillLevelError={kidsSkill.error}
+              onSkillLevelChange={changeKidsSkillLevel}
             />
-          ) : (
-            <main className="empty">
-              <h1>{t('app.notFound.book')}</h1>
-              <p>
-                <a href="#/">{t('app.notFound.backToLibrary')}</a>
-              </p>
-            </main>
-          )
-        ) : (
-          <Library
-            books={readerBooks}
-            campaigns={generalCampaigns}
-            stockEnemies={stockEnemies}
-            kids={kidsShelf}
-            skillLevel={kidsSkill.skillLevel}
-            skillLevelError={kidsSkill.error}
-            onSkillLevelChange={changeKidsSkillLevel}
-          />
-        )}
+          )}
+        </Fragment>
       </div>
       {!inBattle && (
         <footer className="app-footer">
@@ -281,7 +300,10 @@ export function App() {
             onChange={changeSettings}
             languages={availableLanguages}
             onLanguageChange={(language) => void chooseLanguage(language, { save: !inKids })}
-          />
+          >
+            {/* Restoring replaces everything, so it's for grown-ups, outside Kids' Adventures. */}
+            {!inKids && <BackupSettings onRestored={loadRestoredData} />}
+          </ReadingSettings>
           {!inKids && (
             <SoundSettings settings={sound.settings} error={sound.error} onChange={changeSound} />
           )}
