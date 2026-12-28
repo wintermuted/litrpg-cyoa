@@ -86,6 +86,18 @@ const openFooterPopover =
     await expect(page.getByRole('dialog', { name: t(title) })).toBeVisible();
   };
 
+/** Returns a backup file's text, made at a fixed time, from the given app with the given data. */
+const backupFile = (app: string, data: Record<string, string>) =>
+  JSON.stringify({ app, schemaVersion: 1, exportedAt: '2026-12-28T10:00:00.000Z', data });
+
+/** Returns steps that open Reading settings and pick a file to restore. */
+const pickBackup = (name: string, text: string) => async (page: Page, t: TFunction) => {
+  await openFooterPopover('app.readingSettings.title')(page, t);
+  await page
+    .locator('#reading-settings input[type="file"]')
+    .setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(text) });
+};
+
 /** Opens the kids' book's spelling puzzle. */
 const startSpelling = async (page: Page, t: TFunction) => {
   // Story choices are English in every language.
@@ -97,6 +109,45 @@ const startSpelling = async (page: Page, t: TFunction) => {
 export const SCREENS: Screen[] = [
   { name: 'library', path: './#/' },
   { name: 'reading settings', path: './#/', open: openFooterPopover('app.readingSettings.title') },
+  {
+    name: 'backup downloaded',
+    path: './#/',
+    open: async (page, t) => {
+      await openFooterPopover('app.readingSettings.title')(page, t);
+      const download = page.waitForEvent('download');
+      await page.getByRole('button', { name: t('app.backup.backUp') }).click();
+      await download;
+      await expect(page.locator('#reading-settings [role="status"] p')).toBeVisible();
+    },
+  },
+  {
+    name: 'restore backup',
+    path: './#/',
+    open: async (page, t) => {
+      await pickBackup(
+        'litrpg-cyoa-backup-2026-12-28.json',
+        backupFile('litrpg-cyoa', {
+          'litrpg-cyoa:sunken-vault:1': '{}',
+          'litrpg-cyoa:campaign:tidewardens:auto': '{}',
+          'litrpg-cyoa-delve:v1': '{}',
+          'litrpg-cyoa-battler-records:v1': '{}',
+          'litrpg-cyoa:audio-settings': '{}',
+        }),
+      )(page, t);
+      await expect(
+        page.getByRole('group', { name: t('app.backup.confirm.heading') }),
+      ).toBeVisible();
+    },
+  },
+  {
+    // The file and app names would move in en-Arab if they weren't isolated.
+    name: 'refused backup',
+    path: './#/',
+    open: async (page, t) => {
+      await pickBackup('#4 notes backup!.json', backupFile('sub-killer', {}))(page, t);
+      await expect(page.locator('#reading-settings [role="alert"]')).toBeVisible();
+    },
+  },
   { name: 'sound settings', path: './#/', open: openFooterPopover('app.sound.title') },
   { name: 'book origins', path: './#/book/sunken-vault?new' },
   { name: 'book story', path: './#/book/sunken-vault?new', open: beginFirstOrigin },

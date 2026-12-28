@@ -75,4 +75,47 @@ export default {
       'Could not load sound settings, so they were reset to the defaults. Your game saves are unchanged.',
     saveError: 'Could not save sound settings. Changes apply for this visit only.',
   },
+  /** Backing up and restoring everything the reader keeps in this browser, in Reading settings. */
+  backup: {
+    title: 'Back up and restore',
+    intro:
+      "Save all your reading progress, records and settings to one file, then restore it here or in another browser. The file is made on this device and isn't sent anywhere.",
+    backUp: 'Back up all data',
+    restore: 'Restore from backup',
+    /** `file` is the name of the downloaded file. */
+    backedUp: 'Downloading <file>{{file}}</file>. Keep it somewhere safe.',
+    /** `date` is when the backup was made. */
+    restored: 'Restored the backup from <date>{{date}}</date>.',
+    unavailable: "Browser storage is unavailable, so there's nothing to back up.",
+    restoreFailed:
+      "Couldn't restore the backup, because browser storage is full or turned off. Nothing was changed.",
+    /** `file` is the name of the file the reader picked. */
+    refused: {
+      malformed:
+        "<file>{{file}}</file> isn't a backup from this app, or it's damaged. Nothing was changed.",
+      /** `app` is the name of the app the file says it's from. */
+      otherApp:
+        '<file>{{file}}</file> is a backup from <app>{{app}}</app>, another app. Nothing was changed.',
+      newerSchema:
+        '<file>{{file}}</file> is from a newer version of this app. Update the app, then try again. Nothing was changed.',
+    },
+    confirm: {
+      heading: 'Restore this backup?',
+      /** `date` is when the backup was made. */
+      made: 'It was made <date>{{date}}</date> and holds:',
+      madeEmpty: 'It was made <date>{{date}}</date> and holds no progress or settings.',
+      /** `number` is `count`, formatted. */
+      books_one: 'Progress in {{number}} book',
+      books_other: 'Progress in {{number}} books',
+      campaigns_one: 'Progress in {{number}} campaign',
+      campaigns_other: 'Progress in {{number}} campaigns',
+      delve: 'Delve and Daily Delve runs and records',
+      battler: 'Battler records',
+      settings: 'Settings',
+      replaces:
+        "Restoring replaces all progress, records and settings saved in this browser, including books the backup doesn't have.",
+      restore: 'Restore',
+      cancel: 'Cancel',
+    },
+  },
 } as const;

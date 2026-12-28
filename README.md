@@ -65,7 +65,7 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   precached: each file downloads the first time it plays and is then cached for offline use.
   Install is optional; offline reading also
   works in a normal browser tab. Browser storage eviction or clearing site data removes
-  offline assets (and may remove saves); export important saves separately.
+  offline assets (and may remove saves); [back up your data](#back-up-and-restore) first.
 - **Safe app updates:** new versions download in the background and show **Update available**.
   Choose **Later** to keep the current run open or **Reload to update** at a stopping point.
   Updating reloads open reader tabs and uses existing autosaves; it never edits or clears
@@ -141,8 +141,44 @@ A static website for writing and playing lightweight lit-RPG choose-your-own-adv
   Manual slots and exported saves keep their existing format without undo history.
   If storage fills up, the reader tries saving the current run without history and shows
   a warning; if that also fails, export a save before closing.
+- **Back up and restore everything** in Reading settings; see [Back up and restore](#back-up-and-restore).
 - **Hidden author playtesting:** passage jumps, live state edits and forced check/combat dice, enabled with `?debug`.
 - **Build-time validation:** broken links, typos in names, unreachable passages and syntax errors fail the build with the file and line.
+
+## Back up and restore
+
+Everything the reader keeps is in this browser's storage, so clearing site data or moving to
+another browser or device loses it. To keep it:
+
+1. Open **Reading settings** in the footer.
+2. Choose **Back up all data**. The browser downloads `litrpg-cyoa-backup-YYYY-MM-DD.json`,
+   dated on your calendar.
+3. In the browser you want the data in, open **Reading settings**, choose **Restore from
+   backup** and pick the file. The reader says when the backup was made and what it holds, such
+   as progress in three books, and asks before it replaces anything.
+
+Restoring replaces everything the reader keeps in that browser, including saves for books the
+backup doesn't have, and then opens the library. A damaged file, another app's backup or one
+from a newer version of the reader is refused, and nothing changes. Backup and restore aren't
+shown in Kids' Adventures; a grown-up can use them from the main library.
+
+The file holds every `localStorage` key that starts with `litrpg-cyoa`: each book's autosave,
+save slots and endings, campaign progress, Delve, Daily Delve and Battler records, and the
+reading, sound, language and Kids' Adventures settings. It's made on your device and isn't sent
+anywhere, and it holds no accounts, passwords or other secrets, since the reader has none. It
+uses the backup format every wintermuted app shares:
+
+```json
+{
+  "app": "litrpg-cyoa",
+  "schemaVersion": 1,
+  "exportedAt": "2026-12-28T18:00:00.000Z",
+  "data": { "litrpg-cyoa:sunken-vault:auto": "<the text stored under that key>" }
+}
+```
+
+`data` maps each key to the text stored under it, unchanged. The per-book **Export to file** in
+the Saves menu still saves a single run.
 
 ## Writing a book
 

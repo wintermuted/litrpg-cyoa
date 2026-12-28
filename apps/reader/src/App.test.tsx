@@ -187,6 +187,48 @@ describe("Kids' Adventures", () => {
     expect(localStorage.getItem(languageStorageKey)).toBeNull();
   });
 
+  it('restores a backup from Reading settings and loads it at once, outside Kids’ Adventures', async () => {
+    const backup = JSON.stringify({
+      app: 'litrpg-cyoa',
+      schemaVersion: 1,
+      exportedAt: '2026-12-28T10:00:00.000Z',
+      data: {
+        [SETTINGS_KEY]: JSON.stringify({
+          textSize: 'large',
+          lineSpacing: 'standard',
+          theme: 'dark',
+          motion: 'system',
+        }),
+        [languageStorageKey]: 'en-XA',
+      },
+    });
+    navigate(bookLink());
+    const input = container.querySelector<HTMLInputElement>(
+      '#reading-settings .data-backup input[type="file"]',
+    )!;
+    Object.defineProperty(input, 'files', {
+      configurable: true,
+      value: [Object.assign(new File([backup], 'backup.json'), { text: async () => backup })],
+    });
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const restore = Array.from(container.querySelectorAll('#reading-settings button')).find(
+      (button) => button.textContent === 'Restore',
+    ) as HTMLButtonElement;
+    await act(async () => restore.click());
+
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(document.documentElement.dataset.textSize).toBe('large');
+    expect(document.documentElement.lang).toBe('en-XA');
+    // The reader returns to the library, which shows the restored progress.
+    expect(window.location.hash).toBe('#/');
+    expect(bookLink()?.textContent).toContain('Long Trail');
+
+    navigate(shelfLink());
+    expect(container.querySelector('#reading-settings .data-backup')).toBeNull();
+  });
+
   it('keeps the entry page title on the library, including after reading a book', () => {
     expect(document.title).toBe(entryTitle);
     navigate(bookLink());

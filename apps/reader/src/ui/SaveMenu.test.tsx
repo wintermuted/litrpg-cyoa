@@ -67,3 +67,45 @@ it('shows the turn of a save whose time is missing instead of failing to open', 
     localStorage.clear();
   }
 });
+
+it('still downloads the current game as its own save file', async () => {
+  const state = newGame(book, 1);
+  const node = document.createElement('div');
+  document.body.append(node);
+  const root = createRoot(node);
+  let blob: Blob | undefined;
+  let name = '';
+  // jsdom has no object URLs.
+  Object.assign(URL, {
+    createObjectURL: (value: Blob) => {
+      blob = value;
+      return 'blob:save';
+    },
+    revokeObjectURL: () => {},
+  });
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    name = this.download;
+  });
+  try {
+    act(() =>
+      root.render(<SaveMenu book={book} state={state} onLoad={() => {}} onClose={() => {}} />),
+    );
+    const exportButton = [...node.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Export to file',
+    )!;
+    act(() => exportButton.click());
+    expect(name).toBe('saves-turn-1.json');
+    const text = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.readAsText(blob!);
+    });
+    expect(JSON.parse(text)).toEqual(state);
+  } finally {
+    act(() => root.unmount());
+    node.remove();
+    vi.restoreAllMocks();
+  }
+});

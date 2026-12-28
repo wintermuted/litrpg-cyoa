@@ -479,6 +479,39 @@ button.ghost,
   flex-basis: 100%;
 }
 
+/* Backup and restore, a section of its own after the reading settings. */
+.data-backup {
+  flex-basis: 100%;
+  display: grid;
+  gap: 0.75rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--wm-color-border);
+}
+
+.data-backup h3,
+.data-backup h4 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.data-backup-confirm {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--wm-color-border);
+  border-radius: var(--wm-radius-sm);
+  background: var(--wm-color-surface-strong);
+}
+
+.data-backup-confirm ul {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+
+.data-backup [role='status']:empty {
+  margin-block-start: -0.75rem;
+}
+
 .art-credits-link {
   color: var(--wm-color-text-muted);
   font-size: 0.875rem;
