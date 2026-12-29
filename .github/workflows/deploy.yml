@@ -45,7 +45,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       # Every build is for the production address, pull requests included, so CI checks the build
-      # production gets (corpo ADR 0007). A manual run builds for the old GitHub Pages address
+      # production gets (corpo ADR 0008). A manual run builds for the old GitHub Pages address
       # instead, which it reads from the repository's Pages settings, for the `pages` job. The
       # build gives link previews the address as og:url, and the 404 page and the service worker
       # its path; it needs no base path, since its URLs are relative.
@@ -211,7 +211,7 @@ jobs:
         if: steps.current.outputs.current == 'true'
         uses: actions/deploy-pages@v4
 
-  # Deploys the site this run assembled to https://litrpg-cyoa.jnyeholt.io/ (corpo ADR 0007), from
+  # Deploys the site this run assembled to https://litrpg-cyoa.jnyeholt.io/ (corpo ADR 0008), from
   # pushes to main only. Only main can read the `cloudflare` environment, and this job runs only
   # Wrangler: no npm ci, no repository scripts and no pull request code. Deploys queue in order, and
   # each skips itself when its commit is no longer main's head or its run has a later attempt, so an
@@ -293,27 +293,29 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Check the main files return 200 and a missing page 404
+      # Each check looks for text only that file has, as well as the status. `|| true` keeps a
+      # connection error, such as one before the custom domain's certificate is ready, from ending
+      # the job under Actions' `bash -e` instead of trying again.
+      - name: Check the home page, manifest, service worker, badge and 404 page
         run: |
-          base="https://litrpg-cyoa.jnyeholt.io"
           check() {
-            url="$base/$1"
+            url="https://litrpg-cyoa.jnyeholt.io/$1"
             for attempt in 1 2 3 4 5; do
-              status="$(curl -s -o /dev/null -w "%{http_code}" -L "$url")"
+              status="$(curl -s -o response -w "%{http_code}" -L "$url" || true)"
               echo "$url, attempt $attempt: HTTP $status"
-              if [ "$status" = "$2" ]; then
+              if [ "$status" = "$2" ] && grep -qF -- "$3" response; then
                 return 0
               fi
               sleep 10
             done
-            echo "::error::$url returned $status, not $2."
+            echo "::error::$url didn't return $2 with $3."
             return 1
           }
-          check "" 200
-          check manifest.webmanifest 200
-          check sw.js 200
-          check badges/accessibility.json 200
-          check no-such-page 404
+          check "" 200 'property="og:url" content="https://litrpg-cyoa.jnyeholt.io/"'
+          check manifest.webmanifest 200 '"start_url"'
+          check sw.js 200 'precacheAndRoute'
+          check badges/accessibility.json 200 '"schemaVersion"'
+          check no-such-page 404 '<h1>Page not found</h1>'
 
   # The one check the default branch requires. List every other job in `needs`; a skipped job,
   # such as the deploys on pull requests, still passes. It checks the results with the runner's jq,

@@ -1,5 +1,5 @@
 // Cloudflare Worker configuration for a wintermuted app, from corpo's hosting template.
-// It follows ADR 0007 and the move runbook:
+// It follows ADR 0008 and the move runbook:
 // https://github.com/wintermuted/corpo/blob/main/hosting/README.md
 // Copy it to the repository root, replace <repo> with the repository's name, and set the
 // two values marked "Set per app". Wrangler 4.135.0 or later reads this file.
@@ -38,6 +38,6 @@
   // Pull request previews are served only on workers.dev, at
   // pr-<number>-<repo>.wintermuted.workers.dev. Never add a jnyeholt.io preview domain. Apps
   // without previews set this to false.
-  // litrpg-cyoa has no previews, as ADR 0007's decision 3 says, so it has no "previews" block.
+  // litrpg-cyoa has no previews, as ADR 0008's decision 3 says, so it has no "previews" block.
   "preview_urls": false,
 }
