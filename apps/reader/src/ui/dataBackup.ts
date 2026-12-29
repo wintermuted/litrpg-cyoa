@@ -130,6 +130,27 @@ export function backupFileName(now = new Date()): string {
 }
 
 /**
+ * Backs up everything the reader keeps in this browser, as {@link createBackup} does, and downloads
+ * it as a file named by {@link backupFileName}.
+ *
+ * @param now - When the backup is made. Defaults to now.
+ * @returns The downloaded file's name, or `undefined` when browser storage is unavailable.
+ */
+export function downloadBackup(now = new Date()): string | undefined {
+  const backup = createBackup(now);
+  if (!backup) return undefined;
+  const file = backupFileName(now);
+  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = file;
+  link.click();
+  URL.revokeObjectURL(url);
+  return file;
+}
+
+/**
  * Reads a file's text as a backup and checks that this release can restore it: it's JSON in the
  * shared backup format, from this app, in a format version no newer than this release's, and
  * holds only the reader's keys, each with text.

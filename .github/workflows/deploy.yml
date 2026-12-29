@@ -53,6 +53,14 @@ jobs:
         id: pages
         if: github.event_name == 'workflow_dispatch'
         uses: actions/configure-pages@v6
+      # A manual run builds the old address's last release, which shows a notice that the app has
+      # moved (corpo's hosting runbook, step 4). The notice gives the day, 90 days from the build,
+      # when the old address stops serving the app.
+      - name: Turn on the moved notice
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          echo "MOVED_TO=https://litrpg-cyoa.jnyeholt.io/" >> "$GITHUB_ENV"
+          echo "MOVED_STOP_DATE=$(date -u -d '+90 days' +%F)" >> "$GITHUB_ENV"
       - run: npm run build
         env:
           SITE_URL: ${{ steps.pages.outputs.base_url || 'https://litrpg-cyoa.jnyeholt.io/' }}
@@ -83,6 +91,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node tools/playwright-image.mjs
+      # A manual run scans the old address's last release, with its moved notice, so the badge in
+      # that release describes the pages it serves.
+      - name: Turn on the moved notice
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          echo "MOVED_TO=https://litrpg-cyoa.jnyeholt.io/" >> "$GITHUB_ENV"
+          echo "MOVED_STOP_DATE=$(date -u -d '+90 days' +%F)" >> "$GITHUB_ENV"
       # Built first, so the scans step below runs nothing but the scans.
       - run: npx nx run reader:build
       - name: Scan the reader's screens with axe

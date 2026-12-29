@@ -4,14 +4,18 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { booksPlugin } from './src/build/booksPlugin';
 import { localizedMetadata, sourcePage } from './src/build/localizedMetadata';
 import { notFoundPage } from './src/build/notFoundPage';
-import { navigateFallbackAllowlist, siteUrl, siteUrlTag } from './src/build/site';
+import { movedSettings, navigateFallbackAllowlist, siteUrl, siteUrlTag } from './src/build/site';
 
 const site = siteUrl(process.env.SITE_URL);
+const moved = movedSettings(process.env.MOVED_TO, process.env.MOVED_STOP_DATE);
 
 export default defineConfig({
   // Relative, so the same build works at a domain's root or under any path, with no base-path
   // setting. Only absolute URLs need the site's address, from SITE_URL (see src/build/site.ts).
   base: './',
+  // Only the release built for the old address sets MOVED_TO and MOVED_STOP_DATE, so only it shows
+  // the notice that the app has moved.
+  define: { __MOVED__: JSON.stringify(moved ?? null) },
   plugins: [
     react(),
     booksPlugin('../../books'),

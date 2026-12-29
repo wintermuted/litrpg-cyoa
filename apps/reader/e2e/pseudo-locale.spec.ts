@@ -111,6 +111,30 @@ test('a language picked in Reading settings survives a reload', async ({ page })
   await expect(page.getByLabel(t('app.readingSettings.language'))).toHaveValue('en-XA');
 });
 
+// The build these checks serve is the old address's last release, so every page above also shows
+// the notice that the app has moved. Backing up from the notice reports the file in its own
+// message, which must be localized, with the file name isolated, too.
+for (const locale of LOCALES) {
+  test(`the moved notice links to the new address and backs up in ${locale}`, async ({ page }) => {
+    const t = catalogText(locale);
+    await expectPseudoLocalized(page, './#/', {
+      locale,
+      allow: BOOK_CONTENT,
+      ready: async (readyPage) => {
+        await readyPage.locator('h1').first().waitFor();
+        const download = readyPage.waitForEvent('download');
+        await readyPage.getByRole('button', { name: t('app.moved.backUp'), exact: true }).click();
+        await download;
+        await expect(readyPage.locator('.moved-notice [role="status"] p')).toBeVisible();
+      },
+    });
+    await expect(page.getByRole('link', { name: 'litrpg-cyoa.jnyeholt.io' })).toHaveAttribute(
+      'href',
+      'https://litrpg-cyoa.jnyeholt.io/',
+    );
+  });
+}
+
 // The build writes English metadata into index.html and a manifest for each pseudo-locale; the
 // reader swaps them for the language it shows. Each must be that language's catalog text.
 for (const locale of LOCALES) {

@@ -8,7 +8,15 @@ import { useRegisterSW } from 'virtual:pwa-register/react';
  * updates when the browser comes back online or the tab becomes visible. Renders nothing when
  * there is nothing to report.
  */
-export function OfflineStatus() {
+export function OfflineStatus({
+  moved = false,
+}: {
+  /**
+   * Whether this is the old address's last release, whose update prompt says the app has moved.
+   * Defaults to `false`.
+   */
+  moved?: boolean;
+} = {}) {
   const { t } = useTranslation();
   const [error, setError] = useState(false);
   const registration = useRef<ServiceWorkerRegistration>();
@@ -47,7 +55,9 @@ export function OfflineStatus() {
     <aside className="offline-status" aria-label={t('library.offline.label')}>
       <p role="status">
         {needRefresh
-          ? t('library.offline.updateAvailable')
+          ? moved
+            ? t('library.offline.updateMoved')
+            : t('library.offline.updateAvailable')
           : error
             ? t('library.offline.failed')
             : t('library.offline.ready')}

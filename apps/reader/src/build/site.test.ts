@@ -1,7 +1,7 @@
 import type { HtmlTagDescriptor, IndexHtmlTransformContext, Plugin, UserConfig } from 'vite';
 import type { VitePWAOptions } from 'vite-plugin-pwa';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { navigateFallbackAllowlist, siteUrl } from './site';
+import { movedSettings, navigateFallbackAllowlist, siteUrl } from './site';
 
 // Records the options vite.config.ts gives the PWA plugin, which the plugin doesn't expose.
 const pwa = vi.hoisted(() => ({ options: [] as Partial<VitePWAOptions>[] }));
@@ -73,6 +73,34 @@ describe('siteUrl', () => {
   });
 });
 
+describe('movedSettings', () => {
+  it.each([
+    [undefined, undefined],
+    ['', ' '],
+  ])('turns the notice off when neither is set: %j, %j', (to, stopDate) => {
+    expect(movedSettings(to, stopDate)).toBeUndefined();
+  });
+
+  it('reads the new address, ending in a slash, and the stop date', () => {
+    expect(movedSettings(' https://litrpg-cyoa.jnyeholt.io ', '2027-03-29 ')).toEqual({
+      to: 'https://litrpg-cyoa.jnyeholt.io/',
+      stopDate: '2027-03-29',
+    });
+  });
+
+  it.each([
+    ['https://litrpg-cyoa.jnyeholt.io/', undefined, 'must be set together'],
+    [undefined, '2027-03-29', 'must be set together'],
+    ['litrpg-cyoa.jnyeholt.io', '2027-03-29', 'must be an absolute URL'],
+    ['http://litrpg-cyoa.jnyeholt.io/', '2027-03-29', 'must be an https URL'],
+    ['https://litrpg-cyoa.jnyeholt.io/?from=pages', '2027-03-29', "can't have a query"],
+    ['https://litrpg-cyoa.jnyeholt.io/', '29/03/2027', 'must be a date'],
+    ['https://litrpg-cyoa.jnyeholt.io/', '2027-02-30', 'must be a date'],
+  ])('fails the build on %j and %j', (to, stopDate, problem) => {
+    expect(() => movedSettings(to, stopDate)).toThrow(problem);
+  });
+});
+
 describe('the build', () => {
   it.each([
     ['no address', undefined, undefined],
@@ -86,6 +114,16 @@ describe('the build', () => {
 
   it('fails when SITE_URL is mistyped', async () => {
     await expect(loadConfig('example.com')).rejects.toThrow('SITE_URL must be an absolute URL');
+  });
+
+  it('gives the reader the moved notice only when the MOVED settings are set', async () => {
+    expect((await loadConfig(undefined)).define).toEqual({ __MOVED__: 'null' });
+    vi.stubEnv('MOVED_TO', 'https://litrpg-cyoa.jnyeholt.io/');
+    vi.stubEnv('MOVED_STOP_DATE', '2027-03-29');
+    expect(JSON.parse((await loadConfig(undefined)).define!.__MOVED__)).toEqual({
+      to: 'https://litrpg-cyoa.jnyeholt.io/',
+      stopDate: '2027-03-29',
+    });
   });
 });
 

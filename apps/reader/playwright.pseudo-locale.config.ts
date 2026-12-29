@@ -23,8 +23,14 @@ export default defineConfig({
   },
   webServer: {
     command: `npx vite build --mode e2e --outDir ${OUT_DIR} --emptyOutDir && npx vite preview --outDir ${OUT_DIR} --base ${BASE_PATH} --port ${PORT} --strictPort`,
-    // The 404 pages' links start at the site's path, which only SITE_URL gives.
-    env: { SITE_URL: `http://localhost:${PORT}${BASE_PATH}` },
+    // The 404 pages' links start at the site's path, which only SITE_URL gives. The MOVED settings
+    // turn on the notice that only the old address's last release shows, so every page is also
+    // checked with it, including its address and date in en-Arab.
+    env: {
+      SITE_URL: `http://localhost:${PORT}${BASE_PATH}`,
+      MOVED_TO: 'https://litrpg-cyoa.jnyeholt.io/',
+      MOVED_STOP_DATE: '2027-03-29',
+    },
     url: `http://localhost:${PORT}${BASE_PATH}`,
     reuseExistingServer: !process.env.CI,
     timeout: 240_000,

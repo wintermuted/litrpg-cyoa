@@ -276,6 +276,20 @@ The site is hosted on Cloudflare Workers at `litrpg-cyoa.jnyeholt.io`, following
 
 To try the Cloudflare setup without a Cloudflare account, build, copy `dist/apps/reader` to `site/`, and run `npx wrangler dev`, which serves `site/` at <http://localhost:8787/> with the headers and the 404 page. `npx wrangler deploy --dry-run` checks the configuration without deploying.
 
+#### The old address's notice
+
+The old address keeps serving the reader for 90 days after the move, so readers can take their progress with them (step 4 of corpo's hosting runbook). Its last release shows a notice at the top of every page but a fight in Battler: the reader has moved to `litrpg-cyoa.jnyeholt.io`, which it links to, progress stays in this browser at this address, so back it up here and restore it there, and the address stops serving the app on a given day. A button in the notice downloads the backup. There's no redirect, meta refresh or timer. Builds show the notice when they set `MOVED_TO`, the new address, and `MOVED_STOP_DATE`, that day as `YYYY-MM-DD` ([`apps/reader/src/build/site.ts`](apps/reader/src/build/site.ts)). Setting only one of them, an address that isn't `https`, or a date that doesn't exist fails the build, and Nx keys the cached build on both.
+
+That release's update prompt also says the app has moved, which readers see if the notice is released again. A reader on the last Pages build before the notice sees that build's own prompt instead, since the prompt runs in the page they already have. If they choose Later, the waiting update starts once every reader tab is closed, so the notice shows on their next visit.
+
+Only a manual run on `main` builds the notice, with `MOVED_STOP_DATE` 90 days after the run, and the `pages` job deploys it to the old address. The `accessibility` job scans the same notice build, so the badge there describes it. To publish the notice:
+
+```sh
+gh workflow run deploy.yml --repo wintermuted/litrpg-cyoa --ref main
+```
+
+The pseudo-locale checks also build with the notice, so every screen they open shows it.
+
 ## Accessibility
 
 The reader aims to meet [WCAG 2.2](https://www.w3.org/TR/WCAG22/) Level AA, following the wintermuted accessibility standard (`accessibility/STANDARD.md` in [wintermuted/corpo](https://github.com/wintermuted/corpo)). The [accessibility statement](docs/accessibility.md) says what's checked, what isn't, what doesn't work yet and how to report a barrier, and how to run the checks.
