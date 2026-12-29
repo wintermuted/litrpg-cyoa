@@ -282,7 +282,7 @@ The old address keeps serving the reader for 90 days after the move, so readers 
 
 That release's update prompt also says the app has moved, which readers see if the notice is released again. A reader on the last Pages build before the notice sees that build's own prompt instead, since the prompt runs in the page they already have. If they choose Later, the waiting update starts once every reader tab is closed, so the notice shows on their next visit.
 
-A manual run's `pages` job published the notice to the old address, with `MOVED_STOP_DATE` 90 days after the run. Once it had, the Pages deploy was deleted (step 4, item 5), so nothing else publishes there. To publish the notice again, restore that job and the steps that turned the notice on from Git ([#239](https://github.com/wintermuted/litrpg-cyoa/pull/239)) and run the workflow by hand. The pseudo-locale checks still build with the notice, so every screen they open shows it.
+A manual run's `pages` job published the notice to the old address, with `MOVED_STOP_DATE` 90 days after the run. Once it had, the Pages deploy was deleted (step 4, item 5), so nothing else publishes there. To publish the notice again, restore that job and the steps that turned the notice on from Git, as [#242](https://github.com/wintermuted/litrpg-cyoa/pull/242) did, and run the workflow by hand. The pseudo-locale checks still build with the notice, so every screen they open shows it.
 
 ## Accessibility
 
