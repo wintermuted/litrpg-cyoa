@@ -69,7 +69,7 @@ test('the deploy, its health check and every build use the address in wrangler.j
   assert.ok(job('cloudflare').includes(`\n      url: ${address}\n`));
   assert.ok(job('cloudflare-health').includes(`url="${address}$1"`));
   assert.ok(job('cloudflare-health').includes(`'property="og:url" content="${address}"'`));
-  assert.ok(job('build').includes(`SITE_URL: ${address}\n`));
+  assert.ok(job('build').includes(`|| '${address}' }}\n`));
 });
 
 test('the health check retries a connection error and checks each page by its text', () => {
@@ -87,16 +87,24 @@ test('the site job uploads the folder the Worker serves, which the deploy downlo
   assert.match(job('cloudflare'), new RegExp(`\n {10}name: site\n {10}path: ${assets} `));
 });
 
-// The old address keeps the notice release until it's retired (corpo's hosting runbook, steps 4
-// and 6), so nothing publishes to GitHub Pages any more.
-test('nothing deploys to GitHub Pages', () => {
-  assert.ok(!jobIds().includes('pages'));
-  for (const { name, text } of workflows)
-    assert.doesNotMatch(
-      text,
-      /configure-pages|upload-pages-artifact|deploy-pages|pages: write/,
-      name,
-    );
+test('GitHub Pages deploys only from a manual run on main', () => {
+  const manualOnMain =
+    "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'";
+  assert.ok(job('pages').includes(`&& ${manualOnMain} }}\n`));
+  assert.ok(
+    job('site').includes(`if: ${manualOnMain}\n        uses: actions/upload-pages-artifact`),
+  );
+  assert.ok(job('build').includes("if: github.event_name == 'workflow_dispatch'\n"));
+  for (const id of jobIds().filter((id) => id !== 'pages'))
+    assert.doesNotMatch(job(id), /deploy-pages/, id);
+});
+
+// The cloudflare job deploys pushes only, so the notice never reaches the new address.
+test('only a manual run builds and scans the moved notice, pointing at the new address', () => {
+  const notice =
+    /\n {6}- name: Turn on the moved notice\n {8}if: github\.event_name == 'workflow_dispatch'\n {8}run: \|\n {10}echo "MOVED_TO=(\S+)" >> "\$GITHUB_ENV"\n {10}echo "MOVED_STOP_DATE=\$\(date -u -d '\+90 days' \+%F\)" >> "\$GITHUB_ENV"\n/;
+  for (const id of ['build', 'accessibility']) assert.equal(notice.exec(job(id))?.[1], address, id);
+  assert.equal(deploy.match(/MOVED_/g).length, 4);
 });
 
 test('CI needs every other job, so the required check covers the deploys', () => {
