@@ -1,5 +1,5 @@
 # Response headers for a wintermuted app on Cloudflare Workers, from corpo's hosting template.
-# They follow ADR 0007 and the move runbook:
+# They follow ADR 0008 and the move runbook:
 # https://github.com/wintermuted/corpo/blob/main/hosting/README.md
 #
 # Put this file in the folder the build copies unchanged to its output (public/ in Vite apps),

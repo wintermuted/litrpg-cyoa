@@ -66,9 +66,20 @@ test('the cloudflare job deploys only pushes to main, and runs only Wrangler', (
 
 test('the deploy, its health check and every build use the address in wrangler.jsonc', () => {
   assert.equal(address, 'https://litrpg-cyoa.jnyeholt.io/');
-  assert.match(job('cloudflare'), new RegExp(`\n {6}url: ${address}\n`));
-  assert.match(job('cloudflare-health'), new RegExp(`base="${address.slice(0, -1)}"`));
-  assert.match(job('build'), new RegExp(`SITE_URL: \\$\\{\\{ .* \\|\\| '${address}' \\}\\}`));
+  assert.ok(job('cloudflare').includes(`\n      url: ${address}\n`));
+  assert.ok(job('cloudflare-health').includes(`url="${address}$1"`));
+  assert.ok(job('cloudflare-health').includes(`'property="og:url" content="${address}"'`));
+  assert.ok(job('build').includes(`|| '${address}' }}\n`));
+});
+
+test('the health check retries a connection error and checks each page by its text', () => {
+  const health = job('cloudflare-health');
+  assert.match(
+    health,
+    /status="\$\(curl -s -o response -w "%\{http_code\}" -L "\$url" \|\| true\)"/,
+  );
+  assert.match(health, /if \[ "\$status" = "\$2" \] && grep -qF -- "\$3" response; then/);
+  assert.doesNotMatch(health, /environment:|secrets\./);
 });
 
 test('the site job uploads the folder the Worker serves, which the deploy downloads', () => {
