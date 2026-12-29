@@ -16,8 +16,9 @@ and an optional `Status note`, followed by the sections Context, Decision,
 Alternatives considered (optional) and Consequences. An accepted ADR isn't
 rewritten: a new ADR supersedes it.
 
-| ADR                                                                | Title                                              | Status   |
-| ------------------------------------------------------------------ | -------------------------------------------------- | -------- |
-| [0001](0001-record-architecture-decisions.md)                      | Record architecture decisions                      | Accepted |
-| [0002](0002-separate-engine-reader-and-authored-content.md)        | Separate the engine, reader and authored content   | Accepted |
-| [0003](0003-host-a-static-reader-with-browser-only-player-data.md) | Host a static reader with browser-only player data | Accepted |
+| ADR                                                                | Title                                                                       | Status     |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------- | ---------- |
+| [0001](0001-record-architecture-decisions.md)                      | Record architecture decisions                                               | Accepted   |
+| [0002](0002-separate-engine-reader-and-authored-content.md)        | Separate the engine, reader and authored content                            | Accepted   |
+| [0003](0003-host-a-static-reader-with-browser-only-player-data.md) | Host a static reader with browser-only player data                          | Superseded |
+| [0004](0004-host-the-static-reader-on-cloudflare-workers.md)       | Host the static reader on Cloudflare Workers, with browser-only player data | Accepted   |
