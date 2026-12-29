@@ -4,6 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { booksPlugin } from './src/build/booksPlugin';
 import { localizedMetadata, sourcePage } from './src/build/localizedMetadata';
 import { notFoundPage } from './src/build/notFoundPage';
+import { searchFiles } from './src/build/search';
 import { movedSettings, navigateFallbackAllowlist, siteUrl, siteUrlTag } from './src/build/site';
 
 const site = siteUrl(process.env.SITE_URL);
@@ -22,6 +23,17 @@ export default defineConfig({
     localizedMetadata(),
     siteUrlTag(site),
     notFoundPage(site),
+    // robots.txt and sitemap.xml. The reader's page shows the library, so its content comes from
+    // its HTML, its English text and the stories.
+    searchFiles(site, {
+      'index.html': [
+        'index.html',
+        'src/i18n/locales/en.ts',
+        'src/i18n/locales/en',
+        '../../books',
+        '../../campaigns',
+      ],
+    }),
     VitePWA({
       registerType: 'prompt',
       injectRegister: null,

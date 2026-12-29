@@ -69,7 +69,16 @@ test('the deploy, its health check and every build use the address in wrangler.j
   assert.ok(job('cloudflare').includes(`\n      url: ${address}\n`));
   assert.ok(job('cloudflare-health').includes(`url="${address}$1"`));
   assert.ok(job('cloudflare-health').includes(`'property="og:url" content="${address}"'`));
+  assert.ok(
+    job('cloudflare-health').includes(`check robots.txt 200 'Sitemap: ${address}sitemap.xml'`),
+  );
+  assert.ok(job('cloudflare-health').includes(`check sitemap.xml 200 '<loc>${address}</loc>'`));
   assert.ok(job('build').includes(`SITE_URL: ${address}\n`));
+});
+
+// A shallow clone dates every file to the newest commit, so the build would leave lastmod out.
+test("the build checks out the full history, for the sitemap's lastmod", () => {
+  assert.match(job('build'), /- uses: actions\/checkout@v4\n {8}with:\n {10}fetch-depth: 0\n/);
 });
 
 test('the health check retries a connection error and checks each page by its text', () => {
