@@ -7,7 +7,7 @@ import { resources, sourceLanguage } from '../i18n/resources';
 import { webManifest } from './webManifest';
 
 /** Catalogs keyed by language and then namespace, in the shape i18next loads them. */
-type Catalogs = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+export type Catalogs = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 
 /** One language's page metadata and installed-app manifest. */
 export interface LocalizedPage {
@@ -30,7 +30,7 @@ export function buildCatalogs(mode: string): Catalogs {
 }
 
 /** Returns the value at a dotted key, such as `app.title.library`, or `undefined`. */
-function lookup(catalog: unknown, key: string): unknown {
+export function lookup(catalog: unknown, key: string): unknown {
   let value: unknown = catalog;
   for (const part of key.split('.'))
     value =
@@ -65,7 +65,7 @@ export function sourcePage(): LocalizedPage {
 }
 
 /** Returns text with the characters that are special in HTML escaped. */
-function escapeHtml(text: string): string {
+export function escapeHtml(text: string): string {
   const entities: Record<string, string> = {
     '&': '&amp;',
     '<': '&lt;',

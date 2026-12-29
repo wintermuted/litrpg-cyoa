@@ -11,6 +11,8 @@ export default {
     kids: "Kids' Adventures · Lit RPG Adventures",
     bookNotFound: 'Book not found · Lit RPG Adventures',
     campaignNotFound: 'Campaign not found · Lit RPG Adventures',
+    /** The title of the 404 page the server shows at an address with no page. */
+    pageNotFound: 'Page not found · Lit RPG Adventures',
   },
   nav: {
     label: 'Main navigation',
@@ -27,6 +29,10 @@ export default {
     campaign: 'Campaign not found',
     book: 'Book not found',
     backToLibrary: 'Back to the library',
+    /** The 404 page's heading. */
+    page: 'Page not found',
+    /** The 404 page's text, under its heading. */
+    pageBody: "There's no page at this address. The link may be wrong, or the page may have moved.",
   },
   popover: {
     close: 'Close',

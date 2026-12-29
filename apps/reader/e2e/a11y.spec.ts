@@ -93,6 +93,25 @@ for (const theme of THEMES) {
   });
 }
 
+// The server's 404 page is plain HTML outside the reader, so it follows the system's colour scheme
+// rather than the reading settings.
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the 404 page has no axe violations in the ${colorScheme} colour scheme`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto('./404.html');
+    await expect(page.locator('h1')).toHaveText(catalogText('en')('app.notFound.page'));
+    const { violations } = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    expect(
+      violations.map(
+        ({ id, impact, help, nodes }) =>
+          `${id} (${impact}): ${help}: ${nodes.map(({ target }) => target.join(' ')).join(', ')}`,
+      ),
+    ).toEqual([]);
+  });
+}
+
 // WCAG 2.4.3 Focus Order and 2.1.2 No Keyboard Trap: a modal takes focus, keeps it, and gives it
 // back to the control that opened it.
 test('the saves dialog keeps keyboard focus while it is open', async ({ page }) => {

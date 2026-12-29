@@ -139,6 +139,24 @@ for (const locale of LOCALES) {
   });
 }
 
+// The build writes the server's 404 page in each language, at `<language>/404.html`, from that
+// language's catalog. The server shows it at a missing page's own address, at any depth, so its
+// icon and link start at the site's path, which this build serves under.
+for (const locale of LOCALES) {
+  test(`the 404 page is localized and links to the library in ${locale}`, async ({ page }) => {
+    const t = catalogText(locale);
+    await expectPseudoLocalized(page, `./${locale}/404.html`, { locale });
+    await expect(page.locator('h1')).toHaveText(t('app.notFound.page'));
+    await expect(page).toHaveTitle(t('app.title.pageNotFound'));
+    await expect
+      .poll(() => page.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth))
+      .toBeGreaterThan(0);
+    await page.getByRole('link', { name: t('app.notFound.backToLibrary') }).click();
+    await expect(page).toHaveURL(test.info().project.use.baseURL!);
+    await expect(page.locator('h1').first()).toBeVisible();
+  });
+}
+
 // The health bar drains toward the inline start, so its fill is anchored at the inline-start
 // edge: the left in en-XA and the right in en-Arab. The test halves the fill, then checks which
 // edge of the bar it still touches.

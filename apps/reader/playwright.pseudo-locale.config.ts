@@ -23,6 +23,8 @@ export default defineConfig({
   },
   webServer: {
     command: `npx vite build --mode e2e --outDir ${OUT_DIR} --emptyOutDir && npx vite preview --outDir ${OUT_DIR} --base ${BASE_PATH} --port ${PORT} --strictPort`,
+    // The 404 pages' links start at the site's path, which only SITE_URL gives.
+    env: { SITE_URL: `http://localhost:${PORT}${BASE_PATH}` },
     url: `http://localhost:${PORT}${BASE_PATH}`,
     reuseExistingServer: !process.env.CI,
     timeout: 240_000,

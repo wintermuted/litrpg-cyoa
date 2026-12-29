@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { booksPlugin } from './src/build/booksPlugin';
 import { localizedMetadata, sourcePage } from './src/build/localizedMetadata';
+import { notFoundPage } from './src/build/notFoundPage';
 import { siteUrl, siteUrlTag } from './src/build/site';
 
 export default defineConfig({
@@ -14,6 +15,7 @@ export default defineConfig({
     booksPlugin('../../books'),
     localizedMetadata(),
     siteUrlTag(siteUrl(process.env.SITE_URL)),
+    notFoundPage(siteUrl(process.env.SITE_URL)),
     VitePWA({
       registerType: 'prompt',
       injectRegister: null,
@@ -21,6 +23,8 @@ export default defineConfig({
       workbox: {
         // Books are compiled into the JS bundle; portraits and icons are public assets.
         globPatterns: ['**/*.{html,js,css,json,webmanifest,png,svg,webp,woff,woff2}'],
+        // The server sends the 404 pages itself, so the reader never needs them offline.
+        globIgnores: ['**/404.html'],
         navigateFallback: 'index.html',
         // Audio is optional and large, so it is cached the first time it plays.
         runtimeCaching: [
