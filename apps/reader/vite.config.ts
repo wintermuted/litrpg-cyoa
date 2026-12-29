@@ -4,7 +4,9 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { booksPlugin } from './src/build/booksPlugin';
 import { localizedMetadata, sourcePage } from './src/build/localizedMetadata';
 import { notFoundPage } from './src/build/notFoundPage';
-import { siteUrl, siteUrlTag } from './src/build/site';
+import { navigateFallbackAllowlist, siteUrl, siteUrlTag } from './src/build/site';
+
+const site = siteUrl(process.env.SITE_URL);
 
 export default defineConfig({
   // Relative, so the same build works at a domain's root or under any path, with no base-path
@@ -14,8 +16,8 @@ export default defineConfig({
     react(),
     booksPlugin('../../books'),
     localizedMetadata(),
-    siteUrlTag(siteUrl(process.env.SITE_URL)),
-    notFoundPage(siteUrl(process.env.SITE_URL)),
+    siteUrlTag(site),
+    notFoundPage(site),
     VitePWA({
       registerType: 'prompt',
       injectRegister: null,
@@ -25,7 +27,10 @@ export default defineConfig({
         globPatterns: ['**/*.{html,js,css,json,webmanifest,png,svg,webp,woff,woff2}'],
         // The server sends the 404 pages itself, so the reader never needs them offline.
         globIgnores: ['**/404.html'],
+        // Only the reader's page at the site's root, with any query, falls back to the cached
+        // index.html, so it opens offline. The server answers other missing pages with its 404.
         navigateFallback: 'index.html',
+        navigateFallbackAllowlist: navigateFallbackAllowlist(site),
         // Audio is optional and large, so it is cached the first time it plays.
         runtimeCaching: [
           {

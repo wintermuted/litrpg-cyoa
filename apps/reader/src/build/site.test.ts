@@ -1,6 +1,20 @@
 import type { HtmlTagDescriptor, IndexHtmlTransformContext, Plugin, UserConfig } from 'vite';
+import type { VitePWAOptions } from 'vite-plugin-pwa';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { siteUrl } from './site';
+import { navigateFallbackAllowlist, siteUrl } from './site';
+
+// Records the options vite.config.ts gives the PWA plugin, which the plugin doesn't expose.
+const pwa = vi.hoisted(() => ({ options: [] as Partial<VitePWAOptions>[] }));
+vi.mock('vite-plugin-pwa', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vite-plugin-pwa')>();
+  return {
+    ...actual,
+    VitePWA: (options: Partial<VitePWAOptions>) => {
+      pwa.options.push(options);
+      return actual.VitePWA(options);
+    },
+  };
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -72,5 +86,72 @@ describe('the build', () => {
 
   it('fails when SITE_URL is mistyped', async () => {
     await expect(loadConfig('example.com')).rejects.toThrow('SITE_URL must be an absolute URL');
+  });
+});
+
+/**
+ * Returns whether the service worker answers a navigation with its cached `index.html`, as
+ * Workbox's navigation route decides: by testing the allowlist against the path and query, not the
+ * hash.
+ */
+function fallsBack(allowlist: RegExp[], address: string): boolean {
+  const { pathname, search } = new URL(address);
+  return allowlist.some((pattern) => pattern.test(pathname + search));
+}
+
+/** The reader's page, as players and its own links open it, relative to the site's root. */
+const READER_PAGES = [
+  '',
+  'index.html',
+  '?debug',
+  '?lng=en-XA',
+  '#/book/sunken-vault?new',
+  '?debug&lng=en-Arab#/battler/lab',
+  'index.html?debug#/book/sunken-vault',
+];
+
+/** Missing pages, relative to the site's root, which the server answers with its 404 page. */
+const MISSING_PAGES = ['no-such-page', 'a/b/missing', 'a/', 'a/index.html', 'no-such-page?x=/'];
+
+describe('the service worker', () => {
+  /** Returns the navigation fallback allowlist the build gives Workbox with a `SITE_URL`. */
+  async function allowlist(setting: string | undefined): Promise<RegExp[]> {
+    pwa.options.length = 0;
+    await loadConfig(setting);
+    expect(pwa.options).toHaveLength(1);
+    return pwa.options[0].workbox?.navigateFallbackAllowlist ?? [];
+  }
+
+  it.each([
+    ['https://wintermuted.github.io/litrpg-cyoa', 'https://wintermuted.github.io/litrpg-cyoa/'],
+    ['https://litrpg-cyoa.jnyeholt.io/', 'https://litrpg-cyoa.jnyeholt.io/'],
+  ])(
+    'with SITE_URL %s, opens only the reader offline and leaves missing pages to the server',
+    async (setting, root) => {
+      const patterns = await allowlist(setting);
+      for (const page of READER_PAGES) expect(fallsBack(patterns, root + page), page).toBe(true);
+      for (const page of MISSING_PAGES) expect(fallsBack(patterns, root + page), page).toBe(false);
+    },
+  );
+
+  it('under a path, leaves the rest of the domain to the server', async () => {
+    const patterns = await allowlist('https://wintermuted.github.io/litrpg-cyoa/');
+    for (const address of ['/', '/?debug', '/other/', '/litrpg-cyoa/litrpg-cyoa/'])
+      expect(fallsBack(patterns, `https://wintermuted.github.io${address}`), address).toBe(false);
+  });
+
+  it("without SITE_URL, opens the reader at any folder's root", async () => {
+    const patterns = await allowlist(undefined);
+    for (const root of ['https://example.com/', 'http://localhost:4174/under/a/path/']) {
+      for (const page of READER_PAGES) expect(fallsBack(patterns, root + page), page).toBe(true);
+      for (const page of ['no-such-page', 'a/b/missing', 'no-such-page?x=/'])
+        expect(fallsBack(patterns, root + page), page).toBe(false);
+    }
+  });
+
+  it('matches the characters of the site path literally', () => {
+    const patterns = navigateFallbackAllowlist('https://example.com/a.b+c/');
+    expect(fallsBack(patterns, 'https://example.com/a.b+c/?debug')).toBe(true);
+    expect(fallsBack(patterns, 'https://example.com/aXbbc/')).toBe(false);
   });
 });
