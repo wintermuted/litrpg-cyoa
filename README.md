@@ -248,8 +248,11 @@ The `accessibility` and `pseudo-locales` jobs start Chromium, so they run in the
 The production build generates a manifest and a prompt-based Workbox service worker with
 `vite-plugin-pwa`. Relative manifest URLs and worker scope let it work at any path, such as a
 GitHub Pages subpath or a domain's root. Books live in the precached JS bundle; public portraits, icons
-and credits are also precached. Navigation falls back to the cached app shell, preserving
-`?debug` and hash-based book/seed links. The manifest splash uses the dark reading theme;
+and credits are also precached. Navigation to the reader's page at the site's root falls back to
+the cached app shell, preserving `?debug`, `?lng=` and hash-based book/seed links. Other
+addresses go to the server, so a missing page gets the server's 404 page rather than the app
+shell. The build takes the root from `SITE_URL` (see Hosting); without it, the root of any
+folder falls back. The manifest splash uses the dark reading theme;
 browser chrome follows the selected light/dark/sepia theme. The original geometric icon
 source is `apps/reader/public/icons/book.svg` (CC0, see Credits). Audio under
 `apps/reader/public/audio/` uses a cache-first runtime cache instead of precaching.
@@ -261,7 +264,7 @@ previously registered production workers on the same origin can still control th
 
 ### Hosting
 
-The build works at a domain's root or under any path with no setting, since its URLs are relative (Vite's `base: './'`) and the reader routes with the URL's hash. Only absolute URLs need the site's address, which the build takes from `SITE_URL`, such as `SITE_URL=https://example.com/games/ npm run build`. Today that's the `og:url` link previews use, which the build leaves out when `SITE_URL` isn't set. Any other absolute URL the site needs, such as a canonical link, an `og:image` or a sitemap, should come from `SITE_URL` too, through [`apps/reader/src/build/site.ts`](apps/reader/src/build/site.ts). A `SITE_URL` that isn't an absolute `http` or `https` address fails the build. Nx keys the cached build on `SITE_URL`.
+The build works at a domain's root or under any path with no setting, since its URLs are relative (Vite's `base: './'`) and the reader routes with the URL's hash. Only absolute URLs need the site's address, which the build takes from `SITE_URL`, such as `SITE_URL=https://example.com/games/ npm run build`. Today that's the `og:url` link previews use, which the build leaves out when `SITE_URL` isn't set, and the root the service worker opens offline (see the service worker paragraph above). Any other absolute URL the site needs, such as a canonical link, an `og:image` or a sitemap, should come from `SITE_URL` too, through [`apps/reader/src/build/site.ts`](apps/reader/src/build/site.ts). A `SITE_URL` that isn't an absolute `http` or `https` address fails the build. Nx keys the cached build on `SITE_URL`.
 
 CI's `build` job sets `SITE_URL` to the address in the repository's Pages settings, which `actions/configure-pages` reads, so the build follows a custom domain or a new address without a code change. The accessibility checks serve their build at the root and the pseudo-locale checks serve theirs under a path, so CI checks the reader works at both.
 

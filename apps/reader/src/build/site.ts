@@ -45,3 +45,20 @@ export function siteUrlTag(url: string | undefined): Plugin {
     },
   };
 }
+
+/**
+ * Returns the patterns of the addresses the service worker answers with its cached `index.html`
+ * when they aren't precached: the reader's own page at the site's root, with or without
+ * `index.html` and with any query, such as `?debug` or `?lng=en-XA`. Workbox tests each pattern
+ * against a navigation's path and query, without the hash, which holds the reader's routes. Every
+ * other address goes to the server, which answers a missing page with its 404 page, instead of
+ * showing the library or, a folder deeper, a blank page whose relative URLs don't resolve.
+ *
+ * @param url - The site's address from {@link siteUrl}, or `undefined` when it isn't known. Then
+ *   the root of any folder matches, since the build can be served under any path.
+ */
+export function navigateFallbackAllowlist(url: string | undefined): RegExp[] {
+  const root =
+    url === undefined ? '[^?]*/' : new URL(url).pathname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return [new RegExp(`^${root}(?:index\\.html)?(?:\\?.*)?$`)];
+}
