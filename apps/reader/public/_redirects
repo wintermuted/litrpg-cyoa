@@ -1,0 +1,12 @@
+# Redirects for the site on Cloudflare Workers, which reads this file and doesn't serve it:
+# https://developers.cloudflare.com/workers/static-assets/redirects/
+#
+# Put it in public/, so the build copies it to the root of the Worker's assets directory. Each rule
+# is "source destination code" on one line, and Cloudflare applies it before it looks for a file.
+# A page that moves answers a 301 from here, never a meta refresh or a script redirect, following
+# corpo's search standard and ADR 0008, which counts instant redirects as a phishing signal.
+
+# The credits moved into the reader, where they follow the reader's language (#249). /art-credits
+# is the address Cloudflare served art-credits.html at, without its .html.
+/art-credits.html /#/credits 301
+/art-credits /#/credits 301

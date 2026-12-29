@@ -237,10 +237,10 @@ jobs:
     permissions: {}
     steps:
       # Each check looks for text only that file has, as well as the status, since the app page or
-      # the 404 page could answer instead. `|| true` keeps a connection error, such as one before
-      # the custom domain's certificate is ready, from ending the job under Actions' `bash -e`
-      # instead of trying again.
-      - name: Check the home page, manifest, service worker, badge, search files and 404 page
+      # the 404 page could answer instead. Each moved page answers a 301 to its new address, which
+      # isn't followed. `|| true` keeps a connection error, such as one before the custom domain's
+      # certificate is ready, from ending the job under Actions' `bash -e` instead of trying again.
+      - name: Check the home page, manifest, service worker, badge, search files, redirects and 404 page
         run: |
           check() {
             url="https://litrpg-cyoa.jnyeholt.io/$1"
@@ -255,12 +255,27 @@ jobs:
             echo "::error::$url didn't return $2 with $3."
             return 1
           }
+          moved() {
+            url="https://litrpg-cyoa.jnyeholt.io/$1"
+            for attempt in 1 2 3 4 5; do
+              result="$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "$url" || true)"
+              echo "$url, attempt $attempt: HTTP $result"
+              if [ "$result" = "301 https://litrpg-cyoa.jnyeholt.io/$2" ]; then
+                return 0
+              fi
+              sleep 10
+            done
+            echo "::error::$url didn't answer 301 to /$2."
+            return 1
+          }
           check "" 200 'property="og:url" content="https://litrpg-cyoa.jnyeholt.io/"'
           check manifest.webmanifest 200 '"start_url"'
           check sw.js 200 'precacheAndRoute'
           check badges/accessibility.json 200 '"schemaVersion"'
           check robots.txt 200 'Sitemap: https://litrpg-cyoa.jnyeholt.io/sitemap.xml'
           check sitemap.xml 200 '<loc>https://litrpg-cyoa.jnyeholt.io/</loc>'
+          moved art-credits.html '#/credits'
+          moved art-credits '#/credits'
           check no-such-page 404 '<h1>Page not found</h1>'
 
   # The one check the default branch requires. List every other job in `needs`; a skipped job,
