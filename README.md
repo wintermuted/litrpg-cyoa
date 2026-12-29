@@ -1,13 +1,13 @@
 # Lit RPG Adventures
 
-[![WCAG 2.2 AA checks](https://img.shields.io/endpoint?url=https%3A%2F%2Fwintermuted.github.io%2Flitrpg-cyoa%2Fbadges%2Faccessibility.json)](docs/accessibility.md)
+[![WCAG 2.2 AA checks](https://img.shields.io/endpoint?url=https%3A%2F%2Flitrpg-cyoa.jnyeholt.io%2Fbadges%2Faccessibility.json)](docs/accessibility.md)
 [![Manual accessibility check: not yet](https://img.shields.io/badge/manual_check-not_yet-6e7781)](docs/accessibility.md#manual-checks)
 
 A static website for writing and playing lightweight lit-RPG choose-your-own-adventure books. You write each book as Markdown and YAML files, and readers play it in the browser. Their character sheet tracks stats and inventory, and dice decide the skill checks.
 
-**Play:** https://wintermuted.github.io/litrpg-cyoa/
+**Play:** https://litrpg-cyoa.jnyeholt.io/
 
-[Credits](https://wintermuted.github.io/litrpg-cyoa/#/credits)
+[Credits](https://litrpg-cyoa.jnyeholt.io/#/credits)
 
 ## Features
 
@@ -268,7 +268,7 @@ The build works at a domain's root or under any path with no setting, since its 
 
 CI's `build` job sets `SITE_URL` to `https://litrpg-cyoa.jnyeholt.io/`, the address the site deploys to, on pull requests too, so CI checks the build production gets. The accessibility checks serve their build at the root and the pseudo-locale checks serve theirs under a path, so CI checks the reader works at both.
 
-The site is hosted on Cloudflare Workers at `litrpg-cyoa.jnyeholt.io`, following corpo's [ADR 0008](https://github.com/wintermuted/corpo/blob/main/docs/adr/0008-host-each-app-on-cloudflare-workers-with-one-shared-deploy-token.md) and its [hosting runbook](https://github.com/wintermuted/corpo/blob/main/hosting/README.md) ([#231](https://github.com/wintermuted/litrpg-cyoa/issues/231)). Each push to `main` deploys it in the `cloudflare` job of `.github/workflows/deploy.yml`, once the `site` job has assembled the site and its badge. That job holds an account-wide Cloudflare token from the `cloudflare` environment, which only `main` can use, so it downloads the `site` artifact and runs only Wrangler, at the version the lockfile pins: no `npm ci`, no repository scripts and no pull request code. It skips itself when its commit is no longer `main`'s head or its run has a later attempt, so an older run never replaces a newer deploy; to deploy again, re-run the latest run on `main`. The `cloudflare-health` job then checks that the home page, the manifest, the service worker and the badge load and that a missing page returns 404. [`tools/cloudflare-deploy.test.mjs`](tools/cloudflare-deploy.test.mjs) checks these rules. The old address, `https://wintermuted.github.io/litrpg-cyoa/`, keeps the notice release below, and nothing deploys there any more. The Worker serves static files only, with no Worker code:
+The site is hosted on Cloudflare Workers at `litrpg-cyoa.jnyeholt.io`, as [ADR 0004](docs/adr/0004-host-the-static-reader-on-cloudflare-workers.md) records, following corpo's [ADR 0008](https://github.com/wintermuted/corpo/blob/main/docs/adr/0008-host-each-app-on-cloudflare-workers-with-one-shared-deploy-token.md) and its [hosting runbook](https://github.com/wintermuted/corpo/blob/main/hosting/README.md) ([#231](https://github.com/wintermuted/litrpg-cyoa/issues/231)). Each push to `main` deploys it in the `cloudflare` job of `.github/workflows/deploy.yml`, once the `site` job has assembled the site and its badge. That job holds an account-wide Cloudflare token from the `cloudflare` environment, which only `main` can use, so it downloads the `site` artifact and runs only Wrangler, at the version the lockfile pins: no `npm ci`, no repository scripts and no pull request code. It skips itself when its commit is no longer `main`'s head or its run has a later attempt, so an older run never replaces a newer deploy; to deploy again, re-run the latest run on `main`. The `cloudflare-health` job then checks that the home page, the manifest, the service worker and the badge load and that a missing page returns 404. [`tools/cloudflare-deploy.test.mjs`](tools/cloudflare-deploy.test.mjs) checks these rules. The old address, `https://wintermuted.github.io/litrpg-cyoa/`, keeps the notice release below, and nothing deploys there any more. The Worker serves static files only, with no Worker code:
 
 - [`wrangler.jsonc`](wrangler.jsonc) serves `site/`, the folder CI's `site` job assembles from the build and the WCAG checks badge. It has no Worker previews and no `workers.dev` address.
 - [`apps/reader/public/_headers`](apps/reader/public/_headers) sets the security headers on every response. The build copies it to the site's root, where Cloudflare reads it and GitHub Pages serves it as a plain file.
