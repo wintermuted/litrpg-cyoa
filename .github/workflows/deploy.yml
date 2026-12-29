@@ -23,7 +23,11 @@ jobs:
     # A stalled step can't hold the job for GitHub's 6-hour default.
     timeout-minutes: 30
     steps:
+      # The full history, so the sitemap's lastmod can say when each page's sources last changed.
+      # A shallow clone dates every file to the newest commit, so the build leaves lastmod out.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -41,9 +45,9 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       # Every build is for the production address, pull requests included, so CI checks the build
-      # production gets (corpo ADR 0008). The build gives link previews the address as og:url, and
-      # the 404 page and the service worker its path; it needs no base path, since its URLs are
-      # relative.
+      # production gets (corpo ADR 0008). The build gives link previews the address as og:url, the
+      # 404 page and the service worker its path, and robots.txt and sitemap.xml their URLs; it
+      # needs no base path, since its URLs are relative.
       - run: npm run build
         env:
           SITE_URL: https://litrpg-cyoa.jnyeholt.io/
@@ -232,10 +236,11 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      # Each check looks for text only that file has, as well as the status. `|| true` keeps a
-      # connection error, such as one before the custom domain's certificate is ready, from ending
-      # the job under Actions' `bash -e` instead of trying again.
-      - name: Check the home page, manifest, service worker, badge and 404 page
+      # Each check looks for text only that file has, as well as the status, since the app page or
+      # the 404 page could answer instead. `|| true` keeps a connection error, such as one before
+      # the custom domain's certificate is ready, from ending the job under Actions' `bash -e`
+      # instead of trying again.
+      - name: Check the home page, manifest, service worker, badge, search files and 404 page
         run: |
           check() {
             url="https://litrpg-cyoa.jnyeholt.io/$1"
@@ -254,6 +259,8 @@ jobs:
           check manifest.webmanifest 200 '"start_url"'
           check sw.js 200 'precacheAndRoute'
           check badges/accessibility.json 200 '"schemaVersion"'
+          check robots.txt 200 'Sitemap: https://litrpg-cyoa.jnyeholt.io/sitemap.xml'
+          check sitemap.xml 200 '<loc>https://litrpg-cyoa.jnyeholt.io/</loc>'
           check no-such-page 404 '<h1>Page not found</h1>'
 
   # The one check the default branch requires. List every other job in `needs`; a skipped job,
