@@ -265,6 +265,14 @@ The build works at a domain's root or under any path with no setting, since its 
 
 CI's `build` job sets `SITE_URL` to the address in the repository's Pages settings, which `actions/configure-pages` reads, so the build follows a custom domain or a new address without a code change. The accessibility checks serve their build at the root and the pseudo-locale checks serve theirs under a path, so CI checks the reader works at both.
 
+The site is moving to Cloudflare Workers at `litrpg-cyoa.jnyeholt.io`, following corpo's [ADR 0007](https://github.com/wintermuted/corpo/blob/main/docs/adr/0007-host-each-app-on-cloudflare-workers.md) and its [hosting runbook](https://github.com/wintermuted/corpo/blob/main/hosting/README.md). Until the deploy moves ([#231](https://github.com/wintermuted/litrpg-cyoa/issues/231)), CI still deploys to GitHub Pages. The Worker serves static files only, with no Worker code:
+
+- [`wrangler.jsonc`](wrangler.jsonc) serves `site/`, the folder CI's `site` job assembles from the build and the WCAG checks badge. It has no Worker previews and no `workers.dev` address.
+- [`apps/reader/public/_headers`](apps/reader/public/_headers) sets the security headers on every response. The build copies it to the site's root, where Cloudflare reads it and GitHub Pages serves it as a plain file.
+- The build writes a `404.html` from the catalog, which Cloudflare serves with status 404 for any address that has no file. The server shows it at the missing page's own address, so its link and icon start at the path in `SITE_URL`, or at `/` without it. Builds other than production also write `en-XA/404.html` and `en-Arab/404.html` for the pseudo-locale checks. The service worker doesn't cache them.
+
+To try the Cloudflare setup without a Cloudflare account, build, copy `dist/apps/reader` to `site/`, and run `npx wrangler dev`, which serves `site/` at <http://localhost:8787/> with the headers and the 404 page. `npx wrangler deploy --dry-run` checks the configuration without deploying.
+
 ## Accessibility
 
 The reader aims to meet [WCAG 2.2](https://www.w3.org/TR/WCAG22/) Level AA, following the wintermuted accessibility standard (`accessibility/STANDARD.md` in [wintermuted/corpo](https://github.com/wintermuted/corpo)). The [accessibility statement](docs/accessibility.md) says what's checked, what isn't, what doesn't work yet and how to report a barrier, and how to run the checks.
@@ -360,7 +368,7 @@ formatted for US English stands out. To look at them, run `npm run dev` and open
   keys and plurals as English, that interpolations match, and that every key used in `src/` exists.
 - **Pages.** `npm run test:pseudo-locale` builds the reader with `--mode e2e`, serves it under a
   path (see [Hosting](#hosting)) and opens every
-  screen in `apps/reader/e2e/screens.ts` in both pseudo-locales. It fails on visible text, a
+  screen in `apps/reader/e2e/screens.ts`, and the 404 page, in both pseudo-locales. It fails on visible text, a
   document title or a user-facing attribute that isn't pseudo-localized, on a page that scrolls
   sideways, on a container holding the main content, such as `.app-content`, that scrolls sideways
   or cuts content off, and on the wrong `<html lang>` or `dir`. It also fails on a date or number

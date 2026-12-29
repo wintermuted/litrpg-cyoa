@@ -7,3 +7,6 @@ test-results/
 playwright-report/
 a11y-report.json
 /badge/
+# The site as CI's site job assembles it, for `wrangler dev`, and Wrangler's local state.
+/site/
+.wrangler/

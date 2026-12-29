@@ -1,0 +1,43 @@
+// Cloudflare Worker configuration for a wintermuted app, from corpo's hosting template.
+// It follows ADR 0007 and the move runbook:
+// https://github.com/wintermuted/corpo/blob/main/hosting/README.md
+// Copy it to the repository root, replace <repo> with the repository's name, and set the
+// two values marked "Set per app". Wrangler 4.135.0 or later reads this file.
+// It's stored as oxfmt formats it, with trailing commas, so a filled-in copy passes the apps'
+// format checks. Wrangler reads it as it is.
+// Don't add "main" or "build". The deploy and preview jobs hold an account-wide Cloudflare
+// token, so they run only Wrangler on the site CI built, never code from the repository.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // The Worker's name, the same as the repository's.
+  "name": "litrpg-cyoa",
+  // The day you copy this file. Static assets don't depend on it, but Wrangler requires one.
+  "compatibility_date": "2026-12-28",
+  "assets": {
+    // Set per app: the folder the deploy job downloads the assembled site into. Match the
+    // build's output folder, such as "./dist" or "./dist/apps/<app>", so `wrangler dev` serves
+    // a local build from the same place.
+    // litrpg-cyoa's is site/, where the site job in .github/workflows/deploy.yml assembles the
+    // whole site: the reader's build from dist/apps/reader, with badges/ added to it.
+    "directory": "./site",
+    // Set per app:
+    // - "single-page-application" for apps with path routes (game-of-life, inventory,
+    //   overworld and sub-killer): unknown pages get index.html with a 200, and the
+    //   app's router shows its not-found view.
+    // - "404-page" for the others: unknown pages get the nearest 404.html with a 404.
+    // The reader routes with the URL's hash, so an unknown path is a missing page. The build
+    // writes 404.html, whose links start at the site's root.
+    "not_found_handling": "404-page",
+    // Cloudflare's default: /play serves play.html, and /play.html redirects to /play.
+    "html_handling": "auto-trailing-slash",
+  },
+  // Production is served only at the app's subdomain of jnyeholt.io. Never use "mail", which
+  // sign-in email uses.
+  "routes": [{ "pattern": "litrpg-cyoa.jnyeholt.io", "custom_domain": true }],
+  "workers_dev": false,
+  // Pull request previews are served only on workers.dev, at
+  // pr-<number>-<repo>.wintermuted.workers.dev. Never add a jnyeholt.io preview domain. Apps
+  // without previews set this to false.
+  // litrpg-cyoa has no previews, as ADR 0007's decision 3 says, so it has no "previews" block.
+  "preview_urls": false,
+}

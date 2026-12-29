@@ -41,7 +41,8 @@
     "typescript": "^5.9.3",
     "vite": "^8.4.4",
     "vite-plugin-pwa": "^2.0.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.176.2"
   },
   "//": [
     "overrides: workbox-build 7.4.1 (via vite-plugin-pwa) still depends on glob ^11, which is vulnerable (GHSA-c6wh-w8c3-cv3g) and pulls in a vulnerable minimatch 10. Remove this override when workbox-build allows glob >=14.0.6.",
@@ -56,6 +57,8 @@
     }
   },
   "allowScripts": {
-    "nx": true
+    "esbuild": false,
+    "nx": true,
+    "workerd": false
   }
 }
