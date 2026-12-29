@@ -73,7 +73,28 @@ test('the deploy, its health check and every build use the address in wrangler.j
     job('cloudflare-health').includes(`check robots.txt 200 'Sitemap: ${address}sitemap.xml'`),
   );
   assert.ok(job('cloudflare-health').includes(`check sitemap.xml 200 '<loc>${address}</loc>'`));
+  assert.ok(job('cloudflare-health').includes(`if [ "$result" = "301 ${address}$2" ]; then`));
   assert.ok(job('build').includes(`SITE_URL: ${address}\n`));
+});
+
+// Each rule in public/_redirects is checked live, without following it, so a rule Cloudflare
+// ignores fails the deploy's health check.
+test('the health check checks every redirect in _redirects', () => {
+  const redirects = readFileSync(join(root, 'apps', 'reader', 'public', '_redirects'), 'utf8')
+    .split(/\r?\n/)
+    .filter((line) => line.trim() && !line.startsWith('#'))
+    .map((line) => line.trim().split(/\s+/));
+  const health = job('cloudflare-health');
+  assert.match(
+    health,
+    /result="\$\(curl -s -o \/dev\/null -w "%\{http_code\} %\{redirect_url\}" "\$url" \|\| true\)"/,
+  );
+  assert.ok(redirects.length > 0);
+  for (const [source, destination] of redirects)
+    assert.ok(
+      health.includes(`moved ${source.slice(1)} '${destination.slice(1)}'\n`),
+      `${source} is checked`,
+    );
 });
 
 // A shallow clone dates every file to the newest commit, so the build would leave lastmod out.

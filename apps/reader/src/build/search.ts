@@ -93,29 +93,47 @@ function lists(value: string | undefined, word: string): boolean {
 }
 
 /**
+ * Checks that no page redirects with a meta refresh. corpo's search standard asks for a 301 from
+ * `_redirects` instead, and its ADR 0008 counts instant redirects as a phishing signal.
+ *
+ * @param pages - Every HTML page the build writes.
+ * @throws `Error` naming the first page, in file order, that has a meta refresh.
+ */
+export function assertNoMetaRefresh(pages: readonly BuiltPage[]): void {
+  const refresh = [...pages]
+    .sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0))
+    .find(({ html }) =>
+      tagsOf(html, 'meta').some((tag) => tag['http-equiv']?.toLowerCase() === 'refresh'),
+    );
+  if (refresh)
+    throw new Error(
+      `${refresh.file} redirects with a meta refresh. Answer its address with a 301 from public/_redirects instead.`,
+    );
+}
+
+/**
  * Returns the pages search engines may index, with their URLs, in file order: every page except
- * those marked `noindex`, those that redirect with a meta refresh, and those whose canonical URL
- * is another page. A page with no canonical URL is its own, so a new page is listed unless it says
- * otherwise.
+ * those marked `noindex` and those whose canonical URL is another page. A page with no canonical
+ * URL is its own, so a new page is listed unless it says otherwise.
  *
  * @param pages - Every HTML page the build writes.
  * @param url - The site's address from `siteUrl()` in `site.ts`.
+ * @throws `Error` from {@link assertNoMetaRefresh} if a page redirects with a meta refresh.
  */
 export function indexablePages(
   pages: readonly BuiltPage[],
   url: string,
 ): { file: string; url: string }[] {
+  assertNoMetaRefresh(pages);
   return [...pages]
     .sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0))
     .flatMap(({ file, html }) => {
-      const meta = tagsOf(html, 'meta');
-      const noindex = meta.some(
+      const noindex = tagsOf(html, 'meta').some(
         (tag) =>
           tag.name?.toLowerCase() === 'robots' &&
           (lists(tag.content, 'noindex') || lists(tag.content, 'none')),
       );
-      const redirects = meta.some((tag) => tag['http-equiv']?.toLowerCase() === 'refresh');
-      if (noindex || redirects) return [];
+      if (noindex) return [];
       const own = pageUrl(file, url);
       const canonical = tagsOf(html, 'link').find((tag) => lists(tag.rel, 'canonical'))?.href;
       if (canonical !== undefined && new URL(canonical, own).href !== own) return [];
@@ -190,7 +208,8 @@ function builtPages(dir: string): BuiltPage[] {
 /**
  * Returns a Vite plugin that writes `robots.txt` and `sitemap.xml` into the build once every other
  * file is written. The sitemap lists the pages {@link indexablePages} finds in the build, as the
- * server sends them, so a new page can't be left out.
+ * server sends them, so a new page can't be left out. Every build, with or without the site's
+ * address, fails if a page redirects with a meta refresh.
  *
  * @param url - The site's address from `siteUrl()` in `site.ts`. Both files need it for absolute
  *   URLs, so the build leaves them out when it's `undefined`, as in development and the test
@@ -198,8 +217,8 @@ function builtPages(dir: string): BuiltPage[] {
  * @param sources - The files and folders each page's content comes from, keyed by the page's path
  *   in the build and relative to Vite's root, for the page's `lastmod`. A page without them has no
  *   `lastmod`.
- * @throws `Error` from `writeBundle` if the build has no page search engines may index, which
- *   fails the build.
+ * @throws `Error` from `writeBundle` if a page redirects with a meta refresh, or the build has no
+ *   page search engines may index, which fails the build.
  */
 export function searchFiles(
   url: string | undefined,
@@ -215,8 +234,12 @@ export function searchFiles(
       outDir = resolve(config.root, config.build.outDir);
     },
     writeBundle() {
-      if (url === undefined) return;
-      const pages = indexablePages(builtPages(outDir), url);
+      const built = builtPages(outDir);
+      if (url === undefined) {
+        assertNoMetaRefresh(built);
+        return;
+      }
+      const pages = indexablePages(built, url);
       if (pages.length === 0)
         throw new Error('The build has no page search engines may index, for its sitemap.');
       const entries = pages.map(({ file, url: loc }) => ({

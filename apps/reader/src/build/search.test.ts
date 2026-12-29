@@ -1,13 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin, ResolvedConfig, UserConfig } from 'vite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildCatalogs } from './localizedMetadata';
 import { notFoundPages } from './notFoundPage';
 import {
+  assertNoMetaRefresh,
   indexablePages,
   lastChange,
   pageUrl,
@@ -33,15 +34,21 @@ function tempFolder(): string {
   return folder;
 }
 
-/** Returns every page a production build writes today: the reader, the old credits page and the 404 page. */
-function sitePages(): BuiltPage[] {
+/**
+ * Returns every page a build writes: the reader, every page in `public/`, which the build copies
+ * as it is, and the 404 pages of the mode's languages.
+ */
+function sitePages(mode = 'production'): BuiltPage[] {
+  const publicDir = join(reader, 'public');
   return [
     { file: 'index.html', html: readFileSync(join(reader, 'index.html'), 'utf8') },
-    {
-      file: 'art-credits.html',
-      html: readFileSync(join(reader, 'public', 'art-credits.html'), 'utf8'),
-    },
-    ...notFoundPages(buildCatalogs('production'), site).map(({ fileName, html }) => ({
+    ...readdirSync(publicDir, { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.html'))
+      .map((file) => ({
+        file: file.split(sep).join('/'),
+        html: readFileSync(join(publicDir, file), 'utf8'),
+      })),
+    ...notFoundPages(buildCatalogs(mode), site).map(({ fileName, html }) => ({
       file: fileName,
       html,
     })),
@@ -95,17 +102,10 @@ describe('pageUrl', () => {
 });
 
 describe('indexablePages', () => {
-  it('lists the reader and leaves out the redirecting credits page and every 404 page', () => {
-    const pages = [
-      ...sitePages().filter(({ file }) => file !== '404.html'),
-      ...notFoundPages(buildCatalogs('e2e'), site).map(({ fileName, html }) => ({
-        file: fileName,
-        html,
-      })),
-    ];
+  it('lists the reader and leaves out every 404 page', () => {
+    const pages = sitePages('e2e');
     expect(pages.map(({ file }) => file).sort()).toEqual([
       '404.html',
-      'art-credits.html',
       'en-Arab/404.html',
       'en-XA/404.html',
       'index.html',
@@ -126,7 +126,6 @@ describe('indexablePages', () => {
       page('share.html', '<link rel="canonical" href="https://example.com/games/?a=1&amp;b=2" />'),
       page('old.html', '<meta content="NOINDEX, follow" name="ROBOTS">'),
       page('hidden.html', '<meta name="robots" content="none">'),
-      page('moved.html', '<meta http-equiv="Refresh" content="0; url=./">'),
       page('notes.html', '<!-- <meta name="robots" content="noindex"> --><title>Notes</title>'),
     ];
     expect(indexablePages(pages, url)).toEqual([
@@ -134,6 +133,31 @@ describe('indexablePages', () => {
       { file: 'help.html', url: 'https://example.com/games/help' },
       { file: 'notes.html', url: 'https://example.com/games/notes' },
     ]);
+  });
+});
+
+describe('assertNoMetaRefresh', () => {
+  const page = (file: string, head: string) => ({
+    file,
+    html: `<!doctype html><html><head>${head}</head><body></body></html>`,
+  });
+
+  it("finds no meta refresh in any page the site's build writes", () => {
+    expect(() => assertNoMetaRefresh(sitePages('e2e'))).not.toThrow();
+  });
+
+  it('fails on a meta refresh with or without a delay, but not in a comment', () => {
+    const pages = [
+      page('index.html', '<!-- <meta http-equiv="refresh" content="0; url=./"> -->'),
+      page('slow.html', `<meta content='30' HTTP-EQUIV='Refresh'>`),
+      page('moved.html', '<meta http-equiv="refresh" content="0; url=./#/credits" />'),
+    ];
+    expect(() => assertNoMetaRefresh(pages.slice(0, 1))).not.toThrow();
+    expect(() => assertNoMetaRefresh(pages)).toThrow(
+      'moved.html redirects with a meta refresh. Answer its address with a 301 from public/_redirects instead.',
+    );
+    expect(() => assertNoMetaRefresh(pages.slice(0, 2))).toThrow(/^slow\.html /);
+    expect(() => indexablePages(pages, site)).toThrow(/^moved\.html /);
   });
 });
 
@@ -237,7 +261,19 @@ describe('searchFiles', () => {
     expect(() => runBuild(searchFiles(site, {}), reader, hidden)).toThrow(/no page/);
   });
 
-  it("is in the site's build, dating the reader's page from Git", async () => {
+  it('fails a build with a page that redirects with a meta refresh, with or without the address', () => {
+    const moved = {
+      file: 'credits.html',
+      html: '<!doctype html><meta http-equiv="refresh" content="0; url=./#/credits">',
+    };
+    for (const url of [site, undefined]) {
+      const outDir = writePages([...sitePages(), moved]);
+      expect(() => runBuild(searchFiles(url, {}), reader, outDir)).toThrow(/^credits\.html /);
+    }
+  });
+
+  // It loads vite.config.ts and runs Git over the books, which can take a while on Windows.
+  it("is in the site's build, dating the reader's page from Git", { timeout: 30_000 }, async () => {
     vi.stubEnv('SITE_URL', site);
     vi.resetModules();
     const config = (await import('../../vite.config')).default as UserConfig;
@@ -267,5 +303,33 @@ describe('_headers', () => {
     expect(headers).toContain(
       '\nhttps://:version.:subdomain.workers.dev/*\n  X-Robots-Tag: noindex\n',
     );
+  });
+});
+
+describe('_redirects', () => {
+  /** The rules in `public/_redirects`, each split into its source, destination and status. */
+  const rules = () =>
+    readFileSync(join(reader, 'public', '_redirects'), 'utf8')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== '' && !line.startsWith('#'))
+      .map((line) => line.split(/\s+/));
+
+  it("answers the old credits page, at both its addresses, with a 301 to the reader's credits", () => {
+    expect(rules()).toEqual([
+      ['/art-credits.html', '/#/credits', '301'],
+      ['/art-credits', '/#/credits', '301'],
+    ]);
+  });
+
+  // Cloudflare ignores a line it can't read, so a typo would silently drop the redirect.
+  it('has only rules Cloudflare reads: a path, a path or https URL, and a permanent redirect', () => {
+    for (const rule of rules()) {
+      expect(rule).toHaveLength(3);
+      const [source, destination, status] = rule;
+      expect(source).toMatch(/^\/\S*$/);
+      expect(destination).toMatch(/^(?:\/|https:\/\/)\S*$/);
+      expect(status).toBe('301');
+    }
   });
 });
