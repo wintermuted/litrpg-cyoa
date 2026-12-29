@@ -124,4 +124,15 @@ export default {
       cancel: 'Cancel',
     },
   },
+  /**
+   * The notice that only the old address's last release shows, after the app moved to a new
+   * address. That address stops serving the app on the given day.
+   */
+  moved: {
+    /** `address` is the new address, such as litrpg-cyoa.jnyeholt.io, and links there. */
+    heading: 'Lit RPG Adventures has moved to <site>{{address}}</site>.',
+    /** `date` is the day this address stops serving the app. */
+    body: 'Your reading progress stays in this browser, at this address. To keep it, back it up here and restore it at the new address. This address stops serving the app on <date>{{date}}</date>.',
+    backUp: 'Back up your progress',
+  },
 } as const;

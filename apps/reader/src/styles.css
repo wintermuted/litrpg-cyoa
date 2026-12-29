@@ -206,7 +206,8 @@ button.ghost,
   outline-offset: 2px;
 }
 
-.offline-status {
+.offline-status,
+.moved-notice {
   margin: 1rem auto;
   padding: 0.75rem 1rem;
   max-width: 72rem;
@@ -215,8 +216,13 @@ button.ghost,
   background: var(--wm-color-surface-solid);
 }
 
-.offline-status p {
+.offline-status p,
+.moved-notice p {
   margin: 0 0 0.5rem;
+}
+
+.moved-notice [role='status'] p {
+  margin: 0.5rem 0 0;
 }
 
 .offline-status button + button {

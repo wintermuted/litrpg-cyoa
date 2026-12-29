@@ -99,6 +99,14 @@ test('GitHub Pages deploys only from a manual run on main', () => {
     assert.doesNotMatch(job(id), /deploy-pages/, id);
 });
 
+// The cloudflare job deploys pushes only, so the notice never reaches the new address.
+test('only a manual run builds and scans the moved notice, pointing at the new address', () => {
+  const notice =
+    /\n {6}- name: Turn on the moved notice\n {8}if: github\.event_name == 'workflow_dispatch'\n {8}run: \|\n {10}echo "MOVED_TO=(\S+)" >> "\$GITHUB_ENV"\n {10}echo "MOVED_STOP_DATE=\$\(date -u -d '\+90 days' \+%F\)" >> "\$GITHUB_ENV"\n/;
+  for (const id of ['build', 'accessibility']) assert.equal(notice.exec(job(id))?.[1], address, id);
+  assert.equal(deploy.match(/MOVED_/g).length, 4);
+});
+
 test('CI needs every other job, so the required check covers the deploys', () => {
   const needs = /\n {4}needs: \[([^\]]+)\]/
     .exec(job('ci'))[1]

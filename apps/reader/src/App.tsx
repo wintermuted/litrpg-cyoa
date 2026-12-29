@@ -13,6 +13,7 @@ import { EnemyEditor } from './ui/EnemyEditor';
 import { BalanceLab } from './ui/BalanceLab';
 import { ReadingSettings, useSystemPreferences } from './ui/ReaderPreferences';
 import { BackupSettings } from './ui/BackupSettings';
+import { MovedNotice } from './ui/MovedNotice';
 import { OfflineStatus } from './ui/OfflineStatus';
 import { CONTENT_ID, scrollContentToTop } from './ui/layout';
 import { SoundSettings } from './ui/SoundSettings';
@@ -39,6 +40,12 @@ const generalCampaigns = campaigns.filter(
 
 /** The decorative icon before the reader's name in the top bar. */
 const BRAND_ICON = '📖';
+
+/**
+ * Where the app has moved, in the old address's last release only, which shows a notice and says
+ * so in its update prompt. `undefined` in every other build.
+ */
+const MOVED = __MOVED__ ?? undefined;
 
 /** The accessibility statement on GitHub, which the footer links to as "Accessibility". */
 const STATEMENT_URL = 'https://github.com/wintermuted/litrpg-cyoa/blob/main/docs/accessibility.md';
@@ -214,7 +221,8 @@ export function App() {
         </header>
       )}
       <div id={CONTENT_ID} className="app-content" tabIndex={-1}>
-        {!inBattle && <OfflineStatus />}
+        {!inBattle && MOVED && <MovedNotice moved={MOVED} />}
+        {!inBattle && <OfflineStatus moved={MOVED !== undefined} />}
         <Fragment key={restores}>
           {inCredits ? (
             <Credits />

@@ -2,9 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useFormatters } from '../i18n/formatters';
 import {
-  backupFileName,
   checkBackup,
-  createBackup,
+  downloadBackup,
   restoreBackup,
   summarizeBackup,
   type Backup,
@@ -53,21 +52,8 @@ export function BackupSettings({
 
   const backUp = () => {
     setPending(undefined);
-    const now = new Date();
-    const backup = createBackup(now);
-    if (!backup) {
-      setMessage({ kind: 'unavailable' });
-      return;
-    }
-    const file = backupFileName(now);
-    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = file;
-    link.click();
-    URL.revokeObjectURL(url);
-    setMessage({ kind: 'backedUp', file });
+    const file = downloadBackup();
+    setMessage(file === undefined ? { kind: 'unavailable' } : { kind: 'backedUp', file });
   };
 
   const pick = async (file: File) => {

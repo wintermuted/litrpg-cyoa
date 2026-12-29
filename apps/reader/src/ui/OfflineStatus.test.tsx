@@ -7,13 +7,13 @@ vi.mock('virtual:pwa-register/react', () => ({ useRegisterSW: vi.fn() }));
 
 const updateServiceWorker = vi.fn();
 
-function renderStatus(offlineReady: boolean, needRefresh: boolean) {
+function renderStatus(offlineReady: boolean, needRefresh: boolean, moved?: boolean) {
   vi.mocked(useRegisterSW).mockReturnValue({
     offlineReady: [offlineReady, vi.fn()],
     needRefresh: [needRefresh, vi.fn()],
     updateServiceWorker,
   });
-  return renderToStaticMarkup(<OfflineStatus />);
+  return renderToStaticMarkup(<OfflineStatus moved={moved} />);
 }
 
 beforeEach(() => vi.clearAllMocks());
@@ -40,5 +40,12 @@ describe('offline notifications', () => {
     expect(html).not.toContain('Ready offline.');
     expect(html).not.toContain('role="dialog"');
     expect(updateServiceWorker).not.toHaveBeenCalled();
+  });
+
+  it("says the app has moved in the old address's last release, so readers take the update", () => {
+    const html = renderStatus(true, true, true);
+    expect(html).toContain('Lit RPG Adventures has moved to a new address');
+    expect(html).toContain('Reload to update');
+    expect(renderStatus(true, true)).not.toContain('has moved');
   });
 });

@@ -77,6 +77,9 @@ export default {
     label: 'Offline reader',
     updateAvailable:
       'Update available. Reload when you reach a stopping point; open reader tabs will reload. Your saves stay on this device.',
+    /** The update prompt in the old address's last release, after the app moved. */
+    updateMoved:
+      'Update available. Lit RPG Adventures has moved to a new address, and this update shows how to take your saves there. Reload when you reach a stopping point; open reader tabs will reload.',
     failed:
       'Offline setup or update check failed. You can keep reading; reconnect and reload to retry.',
     ready: 'Ready offline. This library, its books and portraits are saved on this device.',
