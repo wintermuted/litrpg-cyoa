@@ -38,8 +38,8 @@ const generalCampaigns = campaigns.filter(
   (campaign) => !campaign.adventures.some((adventure) => kidsSlugs.has(adventure.book)),
 );
 
-/** The decorative icon before the reader's name in the top bar. */
-const BRAND_ICON = '📖';
+/** The URL of the app's logo, shown before the reader's name in the top bar. */
+const BRAND_ICON = `${import.meta.env.BASE_URL}icons/book.svg`;
 
 /**
  * Where the app has moved, in the old address's last release only, which shows a notice and says
@@ -194,7 +194,8 @@ export function App() {
       {!inBattle && (
         <header className="topbar">
           <a href="#/" className="brand">
-            <span aria-hidden="true">{BRAND_ICON}</span> {t('app.name')}
+            <img className="brand-icon" src={BRAND_ICON} alt="" width={24} height={24} />
+            {t('app.name')}
           </a>
           <nav className="topbar-links" aria-label={t('app.nav.label')}>
             <a href="#/" aria-current={inLibrary ? 'page' : undefined}>

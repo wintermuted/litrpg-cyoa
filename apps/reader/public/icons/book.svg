@@ -1,5 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="80" fill="#15161c"/>
-  <path d="M116 132h112q28 0 28 24q0-24 28-24h112v236H284q-28 0-28 20q0-20-28-20H116z" fill="#d9a650"/>
-  <path d="M256 156v220M144 176h64m-64 40h64m96-40h64m-64 40h64" fill="none" stroke="#15161c" stroke-width="12" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>LitRPG CYOA - Book Branch</title>
+  <desc>An open parchment book with a golden path forking from its spine into two choices.</desc>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#2B1D3A"/>
+  <path d="M64 100Q44 90 18 94V50Q44 46 64 56Z" fill="#EFE3C8"/>
+  <path d="M64 100Q84 90 110 94V50Q84 46 64 56Z" fill="#E2D3B0"/>
+  <path d="M64 56V42M64 42L46 24M64 42L82 24" fill="none" stroke="#E0B04A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="44" cy="22" r="6" fill="#3FA37A"/>
+  <circle cx="84" cy="22" r="6" fill="#C2453D"/>
 </svg>

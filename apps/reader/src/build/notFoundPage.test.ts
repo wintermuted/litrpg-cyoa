@@ -60,6 +60,9 @@ describe('notFoundPages', () => {
     expect(document.querySelector('a')?.getAttribute('href')).toBe(root);
     expect(document.querySelector('img')?.getAttribute('src')).toBe(`${root}icons/book-192.png`);
     expect(document.querySelector('img')?.getAttribute('alt')).toBe('');
+    expect(document.querySelector('link[rel="icon"]')?.getAttribute('href')).toBe(
+      `${root}icons/book.svg`,
+    );
   });
 
   it('escapes the catalog text', () => {

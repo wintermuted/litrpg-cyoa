@@ -253,8 +253,11 @@ the cached app shell, preserving `?debug`, `?lng=` and hash-based book/seed link
 addresses go to the server, so a missing page gets the server's 404 page rather than the app
 shell. The build takes the root from `SITE_URL` (see Hosting); without it, the root of any
 folder falls back. The manifest splash uses the dark reading theme;
-browser chrome follows the selected light/dark/sepia theme. The original geometric icon
-source is `apps/reader/public/icons/book.svg` (CC0, see Credits). Audio under
+browser chrome follows the selected light/dark/sepia theme. The app's logo, an open book with a
+path forking into two choices, is `apps/reader/public/icons/book.svg` (CC0, see Credits), designed
+in [Icon Builder](https://github.com/wintermuted/icon-builder) as `litrpg-cyoa-book-branch`. It's
+the favicon and the top bar's brand mark; the PNG sizes, the full-bleed maskable icon and the
+Apple touch icon beside it are rendered from it. Audio under
 `apps/reader/public/audio/` uses a cache-first runtime cache instead of precaching.
 
 Service workers are disabled in Vite development. To check offline behavior, build and
