@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { HtmlTagDescriptor, ResolvedConfig } from 'vite';
@@ -79,6 +79,15 @@ describe('the entry page', () => {
       lang: 'en',
       dir: 'ltr',
     });
+  });
+
+  it('lists icons that exist, with a separate full-bleed maskable icon', () => {
+    const icons = sourcePage().manifest.icons ?? [];
+    const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../public');
+    for (const icon of icons) expect(existsSync(path.join(publicDir, icon.src))).toBe(true);
+    expect(icons.filter((icon) => icon.purpose?.includes('maskable'))).toEqual([
+      expect.objectContaining({ src: 'icons/book-maskable-512.png', purpose: 'maskable' }),
+    ]);
   });
 });
 

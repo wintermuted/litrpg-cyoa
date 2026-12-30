@@ -27,12 +27,14 @@ export function webManifest(
     background_color: '#15161c',
     theme_color: '#15161c',
     icons: [
+      { src: 'icons/book.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
       { src: 'icons/book-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: 'icons/book-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
       {
-        src: 'icons/book-512.png',
+        src: 'icons/book-maskable-512.png',
         sizes: '512x512',
         type: 'image/png',
-        purpose: 'any maskable',
+        purpose: 'maskable',
       },
     ],
   };

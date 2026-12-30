@@ -5,7 +5,7 @@ export default {
   backToLibrary: 'Back to the library',
   icons: {
     heading: 'App icons',
-    body: 'The book icon and its PNG sizes are original geometric artwork created for this project, dedicated to the public domain under <license>{{license}}</license>. No generated AI artwork or third-party icon assets were used.',
+    body: 'The logo, an open book with a path forking from its spine into two choices, and its PNG sizes are original geometric artwork created for this project, dedicated to the public domain under <license>{{license}}</license>. No third-party icon assets were used.',
   },
   covers: {
     heading: 'Paperback covers',
