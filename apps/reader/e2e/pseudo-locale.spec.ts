@@ -60,6 +60,28 @@ for (const screen of SCREENS) {
   }
 }
 
+for (const locale of LOCALES) {
+  test(`the app switcher loads the live list and works by keyboard in ${locale}`, async ({
+    page,
+  }) => {
+    await page.route('https://jnyeholt.io/apps.json', (route) =>
+      route.fulfill({
+        json: [{ id: 'example', name: 'Example App', url: 'https://example.jnyeholt.io/' }],
+      }),
+    );
+    await page.goto(`./?lng=${locale}#/`);
+    const button = page.getByRole('button', { name: catalogText(locale)('app.footer.apps') });
+    await button.focus();
+    await page.keyboard.press('Enter');
+    const link = page.getByRole('link', { name: 'Example App' });
+    await expect(link).toHaveAttribute('href', 'https://example.jnyeholt.io/');
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(link).toBeHidden();
+    await expect(button).toBeFocused();
+  });
+}
+
 // The spelling puzzle's slots spell an English word, so they read h, e, n from left to right in
 // every language.
 for (const locale of ['en', ...LOCALES] as const) {

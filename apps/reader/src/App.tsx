@@ -1,5 +1,6 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { createElement, Fragment, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { defineAppSwitcher } from '@wintermuted/ui-app-switcher';
 import books from 'virtual:books';
 import campaigns from 'virtual:campaigns';
 import stockEnemies from 'virtual:bestiary';
@@ -29,6 +30,8 @@ import {
   writeReadingSettings,
   type ReadingSettings as Settings,
 } from './ui/readingSettings';
+
+defineAppSwitcher();
 
 const generalBooks = books.filter((book) => book.audience !== 'kids');
 const kidsSlugs = new Set(
@@ -302,6 +305,7 @@ export function App() {
       </div>
       {!inBattle && (
         <footer className="app-footer">
+          {!inKids && createElement('wm-app-switcher', { label: t('app.footer.apps') })}
           <div ref={setRunSlot} className="footer-slot" />
           <ReadingSettings
             settings={preferences.settings}

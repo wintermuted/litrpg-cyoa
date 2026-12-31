@@ -22,6 +22,8 @@ export default {
     credits: 'Credits',
   },
   footer: {
+    /** Accessible name of the app switcher button and list. */
+    apps: 'Apps',
     /** The link to the accessibility statement, an English page on GitHub. */
     accessibility: 'Accessibility',
   },
