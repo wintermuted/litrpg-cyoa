@@ -139,6 +139,23 @@ describe("Kids' Adventures", () => {
     expect(statementText).toMatch(/^# Accessibility statement for Lit RPG Adventures$/m);
   });
 
+  it("shows a localized app switcher outside Kids' Adventures", async () => {
+    const switcher = () => container.querySelector('footer wm-app-switcher');
+    expect(container.querySelector('footer')?.firstElementChild).toBe(switcher());
+    expect(switcher()?.getAttribute('label')).toBe('Apps');
+    expect(switcher()?.hasAttribute('built-in-only')).toBe(false);
+    await act(async () => {
+      await i18n.changeLanguage('en-XA');
+    });
+    expect(switcher()?.getAttribute('label')).toBe(i18n.t('app.footer.apps'));
+    navigate(shelfLink());
+    expect(switcher()).toBeNull();
+    navigate(bookLink());
+    expect(switcher()).toBeNull();
+    navigate(container.querySelector('nav a[href="#/"]'));
+    expect(switcher()?.getAttribute('label')).toBe(i18n.t('app.footer.apps'));
+  });
+
   const languagePicker = () =>
     Array.from(container.querySelectorAll('select')).find(
       (select) => select.closest('#reading-settings') && select.querySelector('option[lang]'),

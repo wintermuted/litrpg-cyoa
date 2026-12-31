@@ -271,6 +271,17 @@ button.ghost,
   background: var(--wm-color-border);
 }
 
+.app-footer wm-app-switcher {
+  display: flex;
+  background: var(--wm-color-surface-solid);
+}
+
+.app-footer wm-app-switcher::part(button) {
+  border: 0;
+  border-radius: 0;
+  padding-inline: 1rem;
+}
+
 /* Hosts the reader's run panel; contributes no box of its own. */
 .footer-slot {
   display: contents;
