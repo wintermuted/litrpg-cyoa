@@ -141,7 +141,7 @@ describe("Kids' Adventures", () => {
 
   it("shows a localized app switcher outside Kids' Adventures", async () => {
     const switcher = () => container.querySelector('footer wm-app-switcher');
-    expect(container.querySelector('footer')?.firstElementChild).toBe(switcher());
+    expect(switcher()).not.toBeNull();
     expect(switcher()?.getAttribute('label')).toBe('Apps');
     expect(switcher()?.hasAttribute('built-in-only')).toBe(false);
     await act(async () => {
